@@ -1181,6 +1181,20 @@ pub fn setting_key(plugin: &Plugin, key: &str) -> String {
     format!("{}.setting.{key}", plugin.identifier())
 }
 
+/// The settings of a plugin that were set, with what they read as now.
+pub(crate) fn settings_of(identifier: &str) -> Vec<(String, Value)> {
+    let Some(plugin) = find(identifier).map(|plugin| unsafe { &*plugin }) else {
+        return Vec::new();
+    };
+    let switches = plugin.switches.iter().map(|entry| &entry.key);
+    let texts = plugin.text_settings.iter().map(|entry| &entry.key);
+
+    switches
+        .chain(texts)
+        .filter_map(|key| Some((key.clone(), setting_value(&setting_key(plugin, key))?)))
+        .collect()
+}
+
 pub fn stored(key: &str) -> Option<Value> {
     with_store(None, |store| store.get("plugins", key))
 }

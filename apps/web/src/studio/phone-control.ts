@@ -47,7 +47,9 @@ import type { WorldFacts } from './world-panel';
 import type { Why } from './why';
 import type * as LuaPins from './engine/rust/lua-pins.gen';
 import type { Made } from './engine/rust/phone-pinned.gen';
+import { answersFor, keepAnswers } from './debugging/kept-answers';
 import type { Pin, PinTarget } from './debugging/pins';
+import type { Exchange, KeptAnswer } from './engine/rust/phone-har.gen';
 import { chunkOf } from './workspace/plugin-files';
 import type { Trail, WordQuestion } from './word-trail';
 import { LiveValues } from './debugging/live-values';
@@ -215,6 +217,7 @@ export class PhoneControl {
 	readonly values = new LiveValues((command, about) =>
 		this.askInstruments({ command, ...about }),
 	);
+	#answers = cell<{ plugin: string; answers: KeptAnswer[] } | undefined>(undefined);
 	#activity = cell<Activity>(NO_ACTIVITY);
 	#watching?: ReturnType<typeof setTimeout>;
 	#playing = 0;
@@ -540,17 +543,49 @@ export class PhoneControl {
 	 * @param shown Whether to keep them.
 	 */
 	async showValues(shown: boolean) {
+		const kept = this.values.wanted;
+
 		this.values.shown = shown;
+		await this.keepValues(kept && !shown);
+	}
+
+	/**
+	 * Follows an expression of the addon while the phone is used, or stops following it.
+	 * @param text The expression, such as `#waiting`.
+	 * @param on Whether to follow it.
+	 */
+	async follow(text: string, on: boolean) {
+		const kept = this.values.wanted;
+
+		if (on) {
+			this.values.follow(text);
+		} else {
+			this.values.unfollow(text);
+		}
+
+		await this.keepValues(kept);
+	}
+
+	private async keepValues(kept: boolean) {
+		const { wanted, expressions } = this.values;
 
 		if (!this.phone.on) {
 			return;
 		}
 
+		if (kept && wanted) {
+			await this.askInstruments({ command: 'follow', expressions });
+
+			return;
+		}
+
 		await this.askInstruments(
-			shown ? { command: 'watch', plugin: this.#id } : { command: 'unwatch' },
+			wanted
+				? { command: 'watch', plugin: this.#id, expressions }
+				: { command: 'unwatch' },
 		);
 
-		if (shown) {
+		if (wanted) {
 			await this.reload();
 		}
 	}
@@ -716,6 +751,43 @@ export class PhoneControl {
 		const har = await this.phone.tool('phone_har', { kind: 'export' });
 
 		return new Blob([JSON.stringify(har, null, 2)], { type: 'application/json' });
+	}
+
+	/**
+	 * Lists the requests the addon made since the phone started.
+	 * @returns The requests, newest first.
+	 */
+	async traffic(): Promise<Exchange[]> {
+		return (await this.phone.tool('phone_har', { kind: 'list' })) as Exchange[];
+	}
+
+	/**
+	 * Reads what a server answered.
+	 * @param id The request's id.
+	 * @returns The text, or null once the phone forgot it.
+	 */
+	async trafficBody(id: number): Promise<string | null> {
+		return (await this.phone.tool('phone_har', { kind: 'body', id })) as string | null;
+	}
+
+	/** The answers the author wrote for this addon's requests. */
+	get answers(): KeptAnswer[] {
+		const changed = this.#answers.get();
+
+		return changed?.plugin === this.#id ? changed.answers : answersFor(this.#id);
+	}
+
+	/**
+	 * Gives the author's answers to every later request for their addresses, also after a restart.
+	 * @param answers The answers, in place of those before.
+	 */
+	async answerWith(answers: KeptAnswer[]) {
+		keepAnswers(this.#id, answers);
+		this.#answers.set({ plugin: this.#id, answers });
+
+		if (this.phone.on) {
+			await this.phone.tool('phone_har', { kind: 'keep', answers });
+		}
 	}
 
 	/**
@@ -1487,7 +1559,7 @@ export class PhoneControl {
 			files: phoneFiles(addon),
 			setup: {
 				...this.setup(server),
-				watch: this.values.shown && addon ? addon.id : null,
+				watch: this.values.wanted && addon ? addon.id : null,
 				follow_text: true,
 			},
 			style: this.#look,
@@ -1496,6 +1568,7 @@ export class PhoneControl {
 			session: this.#session,
 			network: this.startsWith().network,
 			har: this.#replay.get() ?? undefined,
+			answers: addon ? answersFor(addon.id) : undefined,
 			chaos: this.chaos ?? undefined,
 		};
 	}
@@ -1591,7 +1664,7 @@ export class PhoneControl {
 	}
 
 	private async readActivity(request: JsonObject = {}) {
-		if (this.values.shown) {
+		if (this.values.wanted) {
 			await this.values.read();
 		}
 

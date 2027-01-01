@@ -19,6 +19,7 @@ import { performJob } from './phone-jobs';
 import { cutSockets, performSocket } from './phone-sockets';
 import { PanicNote } from './reliable';
 import { createPluto, type Pluto, type Resume, type ToolName } from './pluto';
+import type { KeptAnswer } from './rust/phone-har.gen';
 import type { Shown, Turn } from './rust/phone-page-loop.gen';
 import type { Frame } from './rust/phone-simulator.gen';
 import type { Style } from './rust/studio-phone.gen';
@@ -55,6 +56,8 @@ export type PhoneBoot = {
 	/** The phone's connection from its first moment on, online by default. */
 	network?: NetworkName;
 	har?: JsonValue;
+	/** The answers the author wrote for the addon's requests. */
+	answers?: KeptAnswer[];
 	chaos?: number;
 	mailbox?: FrameMailbox;
 };
@@ -443,12 +446,12 @@ function stableBytes(path: string, data: Uint8Array): Uint8Array {
 }
 
 function bootKey(identity: string, boot: PhoneBoot): Promise<string> {
-	const { files: given, opened, setup, style, session, network, har, chaos } = boot;
+	const { files: given, opened, setup, style, session, network, har, answers, chaos } = boot;
 
 	return snapshotKey([
 		identity,
 		JSON.stringify(SCREEN_URLS),
-		JSON.stringify({ setup, style, session, network, har, chaos }),
+		JSON.stringify({ setup, style, session, network, har, answers, chaos }),
 		...[...disk].flatMap(([path, data]) => [path, stableBytes(path, data)]),
 		...given.flatMap((file) => [file.name, file.bytes ?? file.text ?? '']),
 		opened ?? '',
@@ -501,7 +504,7 @@ function takeSnapshot(booted: JsonValue) {
 
 async function boot(asked: PhoneBoot) {
 	const { files: given, setup, style, opened, disk: key } = asked;
-	const { session, har, chaos, mailbox: shared } = asked;
+	const { session, har, answers, chaos, mailbox: shared } = asked;
 	const started = performance.now();
 
 	mailbox = shared;
@@ -553,6 +556,10 @@ async function boot(asked: PhoneBoot) {
 
 	if (har) {
 		run('phone_har', { kind: 'load', har });
+	}
+
+	if (answers?.length) {
+		run('phone_har', { kind: 'keep', answers });
 	}
 
 	if (chaos !== undefined) {

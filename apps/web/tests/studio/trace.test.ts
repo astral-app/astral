@@ -103,4 +103,55 @@ describe('trace', () => {
 		debug.lastChange('total');
 		expect(debug.index).toBe(1);
 	});
+
+	test('stops where a chosen part starts and where a stored value changes', async () => {
+		const shared = { frames: [[[0, 1]]], locals: [[]], texts: ['main'] };
+		const entry = (from: string, key: string, value: string) => ({ from, key, value });
+		const control = {
+			debug: async () => ({
+				...shared,
+				steps: [
+					[1, 0, 1, 0, 0],
+					[2, 1, 1, 0, 0],
+					[9, 2, 1, 0, 0],
+					[3, 3, 2, 0, 0],
+					[2, 4, 2, 0, 0],
+					[5, 4, 3, 0, 0],
+				],
+				runs: ['start', 'timer', 'gateway', 'timer', 'timer'],
+				starts: [true, true, true, false, true],
+				storage: [
+					[entry('storage', 'count', '1'), entry('settings', 'count', 'true')],
+					[entry('storage', 'count', '2'), entry('settings', 'count', 'true')],
+					[entry('storage', 'count', '2'), entry('settings', 'count', 'false')],
+					[entry('storage', 'count', '3'), entry('settings', 'count', 'false')],
+				],
+			}),
+		};
+		const debug = new Debugger();
+
+		await debug.stop({ control } as unknown as Session);
+		expect(debug.started).toEqual([
+			{ name: 'start', times: 1 },
+			{ name: 'timer', times: 2 },
+			{ name: 'gateway', times: 1 },
+		]);
+
+		debug.toggleStart('timer');
+		debug.continue();
+		expect(debug.index).toBe(1);
+		debug.continue();
+		expect(debug.index).toBe(4);
+		debug.toggleStart('timer');
+
+		debug.go(0);
+		debug.toggleChange({ from: 'storage', key: 'count', value: '1' });
+		debug.continue();
+		expect(debug.index).toBe(2);
+		debug.continue();
+		expect(debug.index).toBe(5);
+		debug.toggleChange({ from: 'settings', key: 'count', value: 'true' });
+		debug.reverseContinue();
+		expect(debug.index).toBe(4);
+	});
 });

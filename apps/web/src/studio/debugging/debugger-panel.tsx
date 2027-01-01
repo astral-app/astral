@@ -3,6 +3,7 @@ import { For, Show } from 'solid-js';
 import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
 
+import { FollowedValues } from './followed-values';
 import type { Debugger } from './trace';
 
 type DebuggerPanelProps = { session: Session; debug: Debugger };
@@ -25,6 +26,7 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 
 	return (
 		<div class='debugger-panel'>
+			<FollowedValues control={props.session.control} />
 			<div class='debugger-controls'>
 				<Button
 					variant='primary'
@@ -43,7 +45,7 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 						size='sm'
 						onClick={() => props.debug.reverseContinue()}
 					>
-						Back to breakpoint
+						Back to last stop
 					</Button>
 					<Button
 						variant='secondary'
@@ -69,6 +71,24 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 					</span>
 				</Show>
 			</div>
+			<Show when={!props.debug.recording && props.debug.started.length > 0}>
+				<div class='debugger-controls' role='group' aria-label='Stop where these start'>
+					<span class='console-muted'>Stop where these start:</span>
+					<For each={props.debug.started}>
+						{(part) => (
+							<button
+								type='button'
+								class='debugger-stop'
+								aria-pressed={props.debug.stopsAtStart(part.name) ? 'true' : 'false'}
+								onClick={() => props.debug.toggleStart(part.name)}
+							>
+								{part.name.replaceAll('_', ' ')}{' '}
+								<span class='console-muted'>{part.times}×</span>
+							</button>
+						)}
+					</For>
+				</div>
+			</Show>
 			<Show when={props.debug.recording}>
 				<p class='console-muted'>
 					The addon started over and every line it runs is kept. Use the phone, then stop.
@@ -115,7 +135,7 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 							</For>
 						</section>
 						<section>
-							<h4>Storage</h4>
+							<h4>Storage and settings</h4>
 							<For
 								each={props.debug.storageAt(step())}
 								fallback={<p class='console-muted'>nothing stored yet</p>}
@@ -124,6 +144,17 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 									<div class='console-row' data-changed={entry.changed}>
 										<code>{entry.key}</code>
 										<code class='console-muted'>{entry.value}</code>
+										<button
+											type='button'
+											class='debugger-stop'
+											aria-pressed={
+												props.debug.stopsAtChange(entry) ? 'true' : 'false'
+											}
+											aria-label={`Stop when ${entry.key} changes`}
+											onClick={() => props.debug.toggleChange(entry)}
+										>
+											Stop when it changes
+										</button>
 									</div>
 								)}
 							</For>

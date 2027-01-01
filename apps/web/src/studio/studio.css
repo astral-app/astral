@@ -1426,6 +1426,50 @@ button.console-row {
 	gap: 6px;
 }
 
+.traffic-panel,
+.traffic-answer {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.traffic-answer textarea {
+	width: 100%;
+	font-family: var(--font-mono);
+	font-size: 12px;
+}
+
+.traffic-request {
+	min-width: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.traffic-request:disabled {
+	cursor: default;
+}
+
+.debugger-stop {
+	padding: 1px 8px;
+	border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
+	border-radius: 999px;
+	background: none;
+	color: var(--fg-2);
+	font: inherit;
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.debugger-stop[aria-pressed='true'] {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+
 .debugger-state {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -1525,7 +1569,7 @@ button.console-row {
 	margin: 0;
 	padding: 10px 14px 10px 30px;
 	background: var(--pg-code);
-	border-top: 1px solid var(--line);
+	border-top: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
 	color: var(--danger);
 	font: 12px/1.5 var(--font-mono);
 }
@@ -1878,7 +1922,7 @@ button.console-row {
 	flex: 1;
 	min-width: 0;
 	padding: 2px 8px;
-	border: 1px solid var(--line);
+	border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
 	border-radius: var(--r-xs);
 	background: var(--wash);
 	color: inherit;

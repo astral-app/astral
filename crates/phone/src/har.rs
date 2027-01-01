@@ -1,6 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use astral_core::lua::host::api::gateway_timestamp;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::scenario::Heard;
@@ -18,11 +19,37 @@ struct Started {
     options: Value,
 }
 
+/// An answer the author wrote, given to every request for its address.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptAnswer {
+    pub method: String,
+    pub url: String,
+    pub status: i64,
+    pub body: String,
+}
+
+/// One request in the list of traffic.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Exchange {
+    pub id: u64,
+    pub method: String,
+    pub url: String,
+    pub status: i64,
+    /// Why no answer came.
+    pub error: Option<String>,
+    /// How long it took, in milliseconds.
+    pub took: i64,
+    /// Whether its answer is text, which can be edited.
+    pub is_text: bool,
+}
+
 #[derive(Default)]
 pub struct Har {
     started: HashMap<u64, Started>,
     entries: VecDeque<Value>,
     replay: HashMap<(String, String), VecDeque<Value>>,
+    kept: HashMap<(String, String), Value>,
+    last_id: u64,
 }
 
 fn method_of(options: &Value) -> String {
@@ -195,7 +222,9 @@ impl Har {
             self.entries.pop_front();
         }
 
+        self.last_id += 1;
         self.entries.push_back(json!({
+            "_id": self.last_id,
             "startedDateTime": gateway_timestamp(started.at_ms),
             "_began_ms": started.at_ms,
             "time": took,
@@ -248,6 +277,55 @@ impl Har {
         heard
     }
 
+    /// The requests that were answered, newest first.
+    pub fn list(&self) -> Vec<Exchange> {
+        self.entries
+            .iter()
+            .rev()
+            .filter_map(|entry| {
+                let (request, response) = (&entry["request"], &entry["response"]);
+
+                Some(Exchange {
+                    id: entry["_id"].as_u64()?,
+                    method: request["method"].as_str()?.to_owned(),
+                    url: request["url"].as_str()?.to_owned(),
+                    status: response["status"].as_i64()?,
+                    error: response["_error"].as_str().map(str::to_owned),
+                    took: entry["time"].as_i64()?,
+                    is_text: response["content"]["encoding"].is_null(),
+                })
+            })
+            .collect()
+    }
+
+    /// The text that answered a request.
+    pub fn body(&self, id: u64) -> Option<String> {
+        self.entries
+            .iter()
+            .find(|entry| entry["_id"] == id)
+            .and_then(|entry| entry["response"]["content"]["text"].as_str())
+            .map(str::to_owned)
+    }
+
+    /// Answers every later request for these addresses, in place of all kept before.
+    pub fn keep(&mut self, answers: &[KeptAnswer]) {
+        self.kept = answers
+            .iter()
+            .map(|answer| {
+                let url = answer.url.clone();
+                let response = json!({
+                    "status": answer.status,
+                    "ok": OK_STATUSES.contains(&answer.status),
+                    "url": url,
+                    "headers": {},
+                    "body": answer.body,
+                });
+
+                ((answer.method.to_ascii_uppercase(), url), response)
+            })
+            .collect();
+    }
+
     pub fn clear(&mut self) {
         self.entries.clear();
     }
@@ -275,9 +353,13 @@ impl Har {
     }
 
     pub fn answer(&mut self, options: &Value) -> Option<Value> {
-        let answers = self
-            .replay
-            .get_mut(&(method_of(options), url_of(options)))?;
+        let address = (method_of(options), url_of(options));
+
+        if let Some(kept) = self.kept.get(&address) {
+            return Some(kept.clone());
+        }
+
+        let answers = self.replay.get_mut(&address)?;
 
         if answers.len() > 1 {
             answers.pop_front()

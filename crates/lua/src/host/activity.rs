@@ -24,6 +24,7 @@ struct Entry {
 
 struct Open {
     run: u64,
+    entered: u64,
     stage: String,
     started: Instant,
 }
@@ -32,6 +33,7 @@ struct Activity {
     began: Instant,
     last_id: u64,
     last_run: u64,
+    last_entered: u64,
     revision: u64,
     entries: VecDeque<Entry>,
     open: Vec<Open>,
@@ -56,6 +58,7 @@ pub fn record(on: bool) {
             began: Instant::now(),
             last_id: 0,
             last_run: 0,
+            last_entered: 0,
             revision: 0,
             entries: VecDeque::new(),
             open: Vec::new(),
@@ -186,8 +189,10 @@ pub(crate) fn enter(plugin: &str, stage: &str, from: Option<u64>) {
 
             run
         });
+        activity.last_entered += 1;
         activity.open.push(Open {
             run,
+            entered: activity.last_entered,
             stage: stage.to_owned(),
             started: Instant::now(),
         });
@@ -268,13 +273,13 @@ pub(crate) fn logged(plugin: &str, line: &str) {
     note(plugin, "log", json!({ "text": line }));
 }
 
-/// The run under way, with the name of the part of the plugin it entered.
+/// Which of the plugins' runs is under way, counted from 1, with the name of the part it entered.
 pub fn current() -> Option<(u64, String)> {
     locked()
         .as_ref()?
         .open
         .last()
-        .map(|open| (open.run, open.stage.clone()))
+        .map(|open| (open.entered, open.stage.clone()))
 }
 
 fn argument(lua: &mut Lua, index: core::ffi::c_int) -> Value {

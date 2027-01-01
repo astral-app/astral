@@ -14,9 +14,15 @@ export type TraceStep = {
 	storage: number;
 };
 
-export type StoredValue = { key: string; value: string; changed: boolean };
+type Stored = { from: 'storage' | 'settings'; key: string; value: string };
 
-type StorageState = { key: string; value: string }[];
+/** A value in `astral.storage` or a setting, and whether the step's line changed it. */
+export type StoredValue = Stored & { changed: boolean };
+
+type StorageState = Stored[];
+
+/** A part of the plugin that ran, and how often it started. */
+export type Started = { name: string; times: number };
 
 type CompactStep = [line: number, run: number, storage: number, frames: number, locals: number];
 
@@ -29,11 +35,17 @@ type Recording = {
 	locals?: Pair[][];
 	storage?: StorageState[];
 	runs?: string[];
+	/** For each run whether it started there, rather than went on after another. */
+	starts?: boolean[];
 	full?: boolean;
 	error?: string;
 };
 
 type Compact = { steps: CompactStep[]; texts: string[]; frames: Pair[][]; locals: Pair[][] };
+
+function storedName({ from, key }: Stored): string {
+	return `${from}.${key}`;
+}
 
 const EMPTY: Compact = { steps: [], texts: [], frames: [], locals: [] };
 
@@ -43,6 +55,10 @@ const STORAGE = 2;
 const FRAMES = 3;
 const LOCALS = 4;
 
+function toggled(names: string[], name: string): string[] {
+	return names.includes(name) ? names.filter((entry) => entry !== name) : [...names, name];
+}
+
 /** A recording of main.lua on the phone, line by line, that the studio steps through forwards and back. */
 export class Debugger {
 	private readonly breakpointsSignal = createSignal<number[]>([]);
@@ -51,6 +67,9 @@ export class Debugger {
 	private readonly indexSignal = createSignal(0);
 	private readonly recordedSignal = createSignal<string | undefined>(undefined);
 	private readonly runsSignal = createSignal<string[]>([]);
+	private readonly startsSignal = createSignal<boolean[]>([]);
+	private readonly stopNamesSignal = createSignal<string[]>([]);
+	private readonly stopKeysSignal = createSignal<string[]>([]);
 	private readonly recordingSignal = createSignal(false);
 	private readonly errorSignal = createSignal<string | undefined>(undefined);
 
@@ -127,7 +146,100 @@ export class Debugger {
 	private stopsAt(index: number): boolean {
 		const line = this.lineAt(index);
 
-		return line !== undefined && this.breakpoints.includes(line);
+		return (
+			line !== undefined &&
+			(this.breakpoints.includes(line) || this.entersChosen(index) || this.writes(index))
+		);
+	}
+
+	private startAt(index: number): string | undefined {
+		const { steps } = this.compactSignal[0]();
+		const run = steps[index]?.[RUN];
+
+		if (run === undefined || run === steps[index - 1]?.[RUN] || !this.startsSignal[0]()[run]) {
+			return undefined;
+		}
+
+		return this.runsSignal[0]()[run] || undefined;
+	}
+
+	private entersChosen(index: number): boolean {
+		const name = this.startAt(index);
+
+		return name !== undefined && this.stopNamesSignal[0]().includes(name);
+	}
+
+	private writes(index: number): boolean {
+		const names = this.stopKeysSignal[0]();
+
+		if (names.length === 0) {
+			return false;
+		}
+
+		const { steps } = this.compactSignal[0]();
+		const states = this.storageSignal[0]();
+		const before = steps[index]?.[STORAGE] ?? 0;
+		const after = steps[index + 1]?.[STORAGE] ?? states.length;
+
+		if (before === after) {
+			return false;
+		}
+
+		const valueIn = (state: number, name: string) =>
+			states[state - 1]?.find((entry) => storedName(entry) === name)?.value;
+
+		return names.some((name) => valueIn(before, name) !== valueIn(after, name));
+	}
+
+	/** The parts of the plugin the recording can stop at, with how often each started. */
+	get started(): Started[] {
+		const times = new Map<string, number>();
+
+		for (let index = 0; index < this.count; index += 1) {
+			const name = this.startAt(index);
+
+			if (name) {
+				times.set(name, (times.get(name) ?? 0) + 1);
+			}
+		}
+
+		return [...times].map(([name, count]) => ({ name, times: count }));
+	}
+
+	/**
+	 * Whether the recording stops where a part of the plugin starts.
+	 * @param name The part, such as `timer`.
+	 * @returns True when it was chosen.
+	 */
+	stopsAtStart(name: string): boolean {
+		return this.stopNamesSignal[0]().includes(name);
+	}
+
+	/**
+	 * Stops where a part of the plugin starts, or no longer.
+	 * @param name The part.
+	 */
+	toggleStart(name: string) {
+		this.stopNamesSignal[1]((names) => toggled(names, name));
+		flush();
+	}
+
+	/**
+	 * Whether the recording stops at lines that change a stored value.
+	 * @param entry The stored value or setting.
+	 * @returns True when it was chosen.
+	 */
+	stopsAtChange(entry: Stored): boolean {
+		return this.stopKeysSignal[0]().includes(storedName(entry));
+	}
+
+	/**
+	 * Stops at lines that change a stored value, or no longer.
+	 * @param entry The stored value or setting.
+	 */
+	toggleChange(entry: Stored) {
+		this.stopKeysSignal[1]((names) => toggled(names, storedName(entry)));
+		flush();
 	}
 
 	/** Whether the phone is recording now. */
@@ -153,10 +265,13 @@ export class Debugger {
 		const states = this.storageSignal[0]();
 		const state = states[step.storage - 1] ?? [];
 		const before = new Map(
-			(states[step.storage - 2] ?? []).map((entry) => [entry.key, entry.value]),
+			(states[step.storage - 2] ?? []).map((entry) => [storedName(entry), entry.value]),
 		);
 
-		return state.map((entry) => ({ ...entry, changed: before.get(entry.key) !== entry.value }));
+		return state.map((entry) => ({
+			...entry,
+			changed: before.get(storedName(entry)) !== entry.value,
+		}));
 	}
 
 	/**
@@ -229,6 +344,7 @@ export class Debugger {
 		this.compactSignal[1](() => compact);
 		this.storageSignal[1](() => recorded.storage ?? []);
 		this.runsSignal[1](() => recorded.runs ?? []);
+		this.startsSignal[1](() => recorded.starts ?? []);
 		this.errorSignal[1](
 			recorded.error ??
 				(recorded.full
@@ -279,14 +395,14 @@ export class Debugger {
 		this.go(previous === -1 ? 0 : previous);
 	}
 
-	/** Moves to the next step that stops on a breakpoint, or the last step. */
+	/** Moves to the next step that stops, or the last step. */
 	continue() {
 		const next = this.find(this.index + 1, 1, (index) => this.stopsAt(index));
 
 		this.go(next === -1 ? this.count - 1 : next);
 	}
 
-	/** Moves to the previous step that stops on a breakpoint, or the first step. */
+	/** Moves to the previous step that stops, or the first step. */
 	reverseContinue() {
 		const previous = this.find(this.index - 1, -1, (index) => this.stopsAt(index));
 

@@ -8,12 +8,15 @@ import {
 	type Tooltip,
 } from '@codemirror/view';
 
-import type { EarlierRun, LiveLine, LiveValue } from '~/studio/debugging/live-values';
+import type { EarlierRun, LiveLine, LiveValue, Unran } from '~/studio/debugging/live-values';
 
 type ReadEarlier = (line: number) => Promise<EarlierRun[]>;
 
 /** Puts the last values beside the lines that ran. */
 export const setLiveValues = StateEffect.define<ReadonlyMap<number, LiveLine>>();
+
+/** Shades the lines that have not run. */
+export const setUnran = StateEffect.define<Unran>();
 
 const setEarlier = StateEffect.define<Tooltip | null>();
 
@@ -56,6 +59,63 @@ class ValuesWidget extends WidgetType {
 		return false;
 	}
 }
+
+class MissingWidget extends WidgetType {
+	constructor(
+		readonly missing: number,
+		readonly all: number,
+	) {
+		super();
+	}
+
+	override eq(other: MissingWidget) {
+		return other.missing === this.missing && other.all === this.all;
+	}
+
+	override toDOM() {
+		const note = document.createElement('span');
+
+		note.className = 'pg-unran-count';
+		note.textContent =
+			this.missing === this.all
+				? 'never ran'
+				: `${this.missing} of ${this.all} lines never ran`;
+
+		return note;
+	}
+}
+
+const UNRAN_LINE = Decoration.line({ class: 'pg-unran-line' });
+
+function shaded(state: EditorState, unran: Unran): DecorationSet {
+	const { doc } = state;
+	const lines = unran.lines
+		.filter((line) => line <= doc.lines)
+		.map((line) => UNRAN_LINE.range(doc.line(line).from));
+	const counts = unran.functions
+		.filter(({ line }) => line <= doc.lines)
+		.map(({ line, missing, all }) =>
+			Decoration.widget({ widget: new MissingWidget(missing, all), side: 2 }).range(
+				doc.line(line).to,
+			),
+		);
+
+	return Decoration.set([...lines, ...counts], true);
+}
+
+const unranField = StateField.define<DecorationSet>({
+	create: () => Decoration.none,
+	update(shown, transaction) {
+		for (const effect of transaction.effects) {
+			if (effect.is(setUnran)) {
+				return shaded(transaction.state, effect.value);
+			}
+		}
+
+		return transaction.docChanged ? shown.map(transaction.changes) : shown;
+	},
+	provide: (field) => EditorView.decorations.from(field),
+});
 
 function decorated(state: EditorState, lines: ReadonlyMap<number, LiveLine>): DecorationSet {
 	return Decoration.set(
@@ -140,6 +200,7 @@ async function showEarlier(view: EditorView, position: number, read: ReadEarlier
 export function liveValues(read: ReadEarlier): Extension {
 	return [
 		valuesField,
+		unranField,
 		earlierField,
 		EditorView.domEventHandlers({
 			mousedown(event, view) {

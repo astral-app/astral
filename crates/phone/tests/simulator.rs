@@ -1455,7 +1455,7 @@ fn an_addons_runs_calls_and_lines_are_recorded() {
     assert_eq!(recorded["runs"][index_of(&inside[1])], "timer");
     assert_eq!(
         recorded["storage"][index_of(&inside[2]) - 1],
-        json!([{ "key": "count", "value": "1" }])
+        json!([{ "from": "storage", "key": "count", "value": "1" }])
     );
     ask(&mut run, "POST", "/activity", &json!({ "record": false }));
 }
