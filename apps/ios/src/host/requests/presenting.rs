@@ -1,7 +1,10 @@
+use core::time::Duration;
+
 use astral_core::app;
 use astral_core::app::host::Reply;
 use astral_core::support::question::Question;
 use block2::RcBlock;
+use dispatch2::{DispatchQueue, DispatchTime};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send, sel};
@@ -12,6 +15,7 @@ use serde_json::{Map, Value};
 use super::main_thread::{background, main_async};
 use super::press::scene_windows;
 use super::{FILE_SCHEME, ns, optional_text, url};
+use crate::runtime::shared::Sendable;
 
 const NO_ARROW: usize = 0;
 
@@ -163,6 +167,9 @@ pub(super) fn edit_text(
     Reply::Flag(true)
 }
 
+const GONE_CHECK: Duration = Duration::from_millis(50);
+const GONE_CHECKS: u32 = 40;
+
 type Presentation = (Retained<AnyObject>, Retained<AnyObject>);
 
 fn shown_over(root: &AnyObject) -> Vec<Retained<AnyObject>> {
@@ -196,6 +203,42 @@ fn tell_dismissed(presentations: &[Presentation]) {
             };
         }
     }
+}
+
+/// Closes the topmost sheet so that Discord knows, and answers once it is gone.
+pub fn close_top(top: Retained<AnyObject>, completion: RcBlock<dyn Fn()>) {
+    let escaped: bool = unsafe { msg_send![&*top, accessibilityPerformEscape] };
+
+    if escaped {
+        when_gone(top, completion, GONE_CHECKS);
+        return;
+    }
+
+    let presentations: Vec<Presentation> = presentation_of(&top).into_iter().collect();
+    let dismissed = RcBlock::new(move || {
+        tell_dismissed(&presentations);
+        completion.call(());
+    });
+
+    let _: () =
+        unsafe { msg_send![&*top, dismissViewControllerAnimated: true, completion: &*dismissed] };
+}
+
+fn when_gone(top: Retained<AnyObject>, completion: RcBlock<dyn Fn()>, checks: u32) {
+    let presenting: Option<Retained<AnyObject>> =
+        unsafe { msg_send![&*top, presentingViewController] };
+
+    if presenting.is_none() || checks == 0 {
+        completion.call(());
+        return;
+    }
+
+    let later = DispatchTime::try_from(GONE_CHECK).unwrap_or(DispatchTime::NOW);
+    let pending = Sendable((top, completion));
+    let _ = DispatchQueue::main().after(later, move || {
+        let (top, completion) = pending.into_inner();
+        when_gone(top, completion, checks - 1);
+    });
 }
 
 /// Discord closes its own sheets the way VoiceOver's escape gesture does. A sheet that is taken
