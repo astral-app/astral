@@ -516,6 +516,8 @@ fn usual(times: &[u64]) -> Option<u64> {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Report {
     pub known: usize,
+    /// Tests that ran although they were known, and passed again.
+    pub agreed: usize,
     pub ran: usize,
     /// Tests that failed although a skipping run would have counted them as passed.
     pub wrong: Vec<String>,
@@ -554,6 +556,7 @@ pub fn report(log: &str, before: &str) -> Report {
         }
 
         report.ran += 1;
+        report.agreed += usize::from(outcome == "agrees");
 
         if outcome == "wrong" {
             report.wrong.push(name.to_owned());
@@ -636,8 +639,8 @@ impl Session {
         let _ = std::fs::remove_dir_all(&self.run);
 
         let mut text = format!(
-            "Tests that passed before with the same files: {}. Tests run: {}.\n",
-            report.known, report.ran
+            "Tests skipped because they passed before with the same files: {}. Tests run: {}, {} of them only to check that.\n",
+            report.known, report.ran, report.agreed
         );
 
         for (reason, count) in report.reasons.iter().take(MOST_REASONS) {
