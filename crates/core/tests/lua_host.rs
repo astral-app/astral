@@ -8751,6 +8751,7 @@ fn addons_order_rows_and_act_on_messages() {
     );
     start_host(&root, developer_settings(&root), None);
     let run = |code: &str| eval("astral.rows", code);
+
     let refused = |code: &str| {
         run(&format!(
             "local ok, message = pcall(fn() {code} end) return tostring(ok) .. ' ' .. tostring(message)"
@@ -8879,4 +8880,73 @@ fn a_required_transform_keeps_messages_when_it_fails() {
         work,
         "astral.messages.transform(fn(text) if text == 'secret' then error('no secret') end end, { required = true })\n",
     );
+}
+
+#[test]
+fn a_checked_subscription_only_hears_events_with_what_discord_always_sends() {
+    let (_turn, work) = &scenario("checked_events");
+    let root = work.join("checked-host");
+    plugin(
+        &root,
+        "checked",
+        "id = 'astral.checked'\nname = 'Checked'\nversion = '1.0'\nmain = 'main.lua'\npermissions = ['events.gateway']\nmin_api_version = '0.42.0'\n",
+        "astral.state.heard = ''\nlocal fn note(mark) astral.state.heard ..= mark end\nastral.events.on(astral.Event.Gateway, fn(event) note(event.data.author.id) end, { 'MESSAGE_CREATE', checked = true })\nastral.events.on(astral.Event.Gateway, fn() note('.') end, { 'MESSAGE_CREATE' })\nastral.events.gateway({ PRESENCE_UPDATE = fn(data) note(data.user.id) end, SESSIONS_REPLACE = fn(data) note('s' .. #data) end }, { checked = true })\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+
+    let heard = |kind: &str, data: &str| {
+        process(&format!(r#"{{"op":0,"t":"{kind}","s":1,"d":{data}}}"#));
+        eval(
+            "astral.checked",
+            "local heard = astral.state.heard astral.state.heard = '' return heard",
+        )
+    };
+
+    assert_eq!(
+        heard(
+            "MESSAGE_CREATE",
+            r#"{"id":"1","channel_id":"2","author":{"id":"3"}}"#
+        ),
+        "3."
+    );
+
+    for broken in [
+        "null",
+        "[]",
+        r#""text""#,
+        "{}",
+        r#"{"id":"1","channel_id":"2"}"#,
+        r#"{"id":"1","channel_id":"2","author":null}"#,
+        r#"{"id":"1","channel_id":"2","author":{}}"#,
+        r#"{"id":1,"channel_id":"2","author":{"id":"3"}}"#,
+    ] {
+        assert_eq!(heard("MESSAGE_CREATE", broken), ".", "{broken}");
+    }
+
+    assert_eq!(heard("PRESENCE_UPDATE", r#"{"user":{"id":"4"}}"#), "4");
+    assert_eq!(heard("PRESENCE_UPDATE", r#"{"user":{}}"#), "");
+    assert_eq!(heard("SESSIONS_REPLACE", r#"[{},{}]"#), "s2");
+    assert_eq!(heard("SESSIONS_REPLACE", "null"), "");
+    stop_host();
+}
+
+#[test]
+fn a_loop_over_a_missing_list_does_nothing() {
+    let (_turn, work) = &scenario("each");
+    let root = work.join("each-host");
+    plugin(
+        &root,
+        "each",
+        "id = 'astral.each'\nname = 'Each'\nversion = '1.0'\nmain = 'main.lua'\n",
+        "fn told(list) local said = '' for value, place in astral.each(list) do said ..= place .. tostring(value) end return said end\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert_eq!(
+        eval(
+            "astral.each",
+            "return told({'a', false, 'c', nil, 'e'}) .. '|' .. told({}) .. told(nil) .. told('abc') .. told(7)"
+        ),
+        "1a2false3c|"
+    );
+    stop_host();
 }

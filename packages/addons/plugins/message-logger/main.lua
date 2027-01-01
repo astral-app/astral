@@ -72,13 +72,7 @@ local deleted_channels = {}
 local dismissed = {}
 local recent, recent_order = {}, {}
 
-local fn setting(key, fallback)
-	local value = astral.settings.get(key, fallback)
-	if value == nil then
-		return fallback
-	end
-	return value
-end
+local setting = astral.settings.get
 
 local fn uploaded(attachment)
 	local url = type(attachment.url) == "string" and attachment.url or ""

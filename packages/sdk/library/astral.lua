@@ -2288,6 +2288,18 @@ function astral.files.info(name) end
 ---@return { used: integer, quota: integer }
 function astral.files.usage() end
 
+---Goes through a list that may be missing: nothing happens when it is nil or not a list. Gives each value and its place,
+---up to the first nil, like `ipairs`. For a list that is always there, `ipairs` says so. API 0.42.0.
+---```lua
+---for attachment in astral.each(message.attachments) do
+---	show(attachment)
+---end
+---```
+---@generic T
+---@param list T[]?
+---@return fun(): T, integer
+function astral.each(list) end
+
 astral.events = {}
 ---@class astral.GatewayEvent
 ---@field type astral.DispatchType|string the dispatch type, such as `astral.DispatchType.MessageCreate`
@@ -2332,7 +2344,9 @@ astral.events = {}
 ---`astral.Event.ScreenChange` (needs `events.lifecycle`, API 0.1.43) fires when the device folds or unfolds, and on Android when the window resizes. It can fire more than once for one change.
 ---@param event astral.Event
 ---@param callback fun(event: any): any
----@param types? (astral.DispatchType|string)[] gateway event types to receive, such as `astral.DispatchType.MessageCreate`
+---@class astral.EventTypes: { [integer]: astral.DispatchType|string }
+---@field checked? boolean only for `astral.Event.Gateway`: leaves out events without what Discord always sends, so the callback needs no checks. `data` is a table then, and messages, reactions, typing, presences, users, servers and channels have their IDs as text, `author` and `user` with an `id`. The developer log names what was left out (API 0.42.0)
+---@param types? astral.EventTypes gateway event types to receive, such as `astral.DispatchType.MessageCreate`
 ---@return integer subscription
 function astral.events.on(event, callback, types) end
 ---Receives Discord's gateway events with one function for each, called with the event's payload and then the whole event;
@@ -2345,8 +2359,9 @@ function astral.events.on(event, callback, types) end
 ---})
 ---```
 ---@param handlers table<astral.DispatchType, fun(data: any, event: astral.GatewayEvent): any>
+---@param options? { checked: boolean? } `checked` is the same as for `astral.events.on` (API 0.42.0)
 ---@return integer subscription for `astral.events.off`
-function astral.events.gateway(handlers) end
+function astral.events.gateway(handlers, options) end
 
 astral.gateway = {}
 ---@class astral.DispatchIssue

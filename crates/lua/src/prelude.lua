@@ -346,8 +346,21 @@ local fn closest_dispatch(name)
 	return native.closest(tostring(name), table.concat(names, "\n"))
 end
 
+local fn nothing() end
+
+fn astral.each(list)
+	if type(list) != "table" then
+		return nothing
+	end
+	local index = 0
+	return fn()
+		index += 1
+		return list[index], index
+	end
+end
+
 if astral.events then
-	fn astral.events.gateway(handlers)
+	fn astral.events.gateway(handlers, options)
 		local types = {}
 		for name, handler in type(handlers) == "table" and handlers or {} do
 			if not known_dispatch(name) then
@@ -361,6 +374,7 @@ if astral.events then
 			error("astral.events.gateway: give a table with a function for each event", 2)
 		end
 		table.sort(types)
+		types.checked = options?.checked == true
 		return astral.events.on(astral.Event.Gateway, |event| -> handlers[event.type](event.data, event), types)
 	end
 end

@@ -31,26 +31,23 @@ local fn remember_me(user)
 end
 
 local fn remember(message)
-	if type(message) != "table" or not message.id or not message.channel_id then
-		return
-	end
 	latest[message.channel_id] = {
 		id = message.id,
-		author = type(message.author) == "table" and message.author.id or nil,
+		author = message.author.id,
 		content = message.content or "",
 		attachments = #(message.attachments or {}),
 	}
 end
 
 local fn update(message)
-	local last = type(message) == "table" and latest[message.channel_id]
+	local last = latest[message.channel_id]
 	if last and last.id == message.id and type(message.content) == "string" then
 		last.content = message.content
 	end
 end
 
 local fn forget(data)
-	local last = type(data) == "table" and latest[data.channel_id]
+	local last = latest[data.channel_id]
 	if last and last.id == data.id then
 		latest[data.channel_id] = nil
 	end
@@ -59,7 +56,7 @@ end
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
 	if event.type == astral.DispatchType.Ready then
-		remember_me(type(data) == "table" and data.user)
+		remember_me(data.user)
 	elseif event.type == astral.DispatchType.UserUpdate then
 		remember_me(data)
 	elseif event.type == astral.DispatchType.MessageCreate then
@@ -76,6 +73,7 @@ end, {
 	astral.DispatchType.MessageCreate,
 	astral.DispatchType.MessageUpdate,
 	astral.DispatchType.MessageDelete,
+	checked = true,
 })
 
 local fn plain(body)

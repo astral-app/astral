@@ -2654,6 +2654,13 @@ pub fn subscribe_event(lua: &mut Lua) -> Outcome {
     }
 
     let mut types = BTreeSet::new();
+    let mut checked = false;
+
+    if event == Event::Gateway && lua.is_table(3) {
+        lua.get_field(3, "checked");
+        checked = lua.to_bool(-1);
+        lua.pop(1);
+    }
 
     if matches!(
         event,
@@ -2690,6 +2697,7 @@ pub fn subscribe_event(lua: &mut Lua) -> Outcome {
             event,
             reference,
             types,
+            checked,
         },
     );
     host::refresh_event_mask(plugin);

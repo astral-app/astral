@@ -9,6 +9,19 @@ pub const UNBOUNDED_CACHE: &str =
 
 pub const LOOP_CONCAT: &str = "joining text with `..` inside a loop copies the whole string each pass; collect it with Pluto's buffer.new(), buffer.append and buffer.tostring";
 
+pub const PICTURE_ADDRESS: &str = "astral.discord.image_url builds the addresses of Discord's pictures, also the animated ones and those of a server";
+
+const PICTURES: &str = "\"https://cdn.discordapp.com/";
+
+const PICTURE_FOLDERS: [&str; 6] = [
+    "avatars",
+    "banners",
+    "emojis",
+    "icons",
+    "role-icons",
+    "stickers",
+];
+
 const LIMIT_WORDS: [&str; 5] = ["limit", "length", "max", "maximum", "longest"];
 const CACHE_WORDS: [&str; 4] = ["cache", "cached", "memo", "resolved"];
 
@@ -295,11 +308,62 @@ fn track(
     }
 }
 
+/// What follows a picture folder's address in quotes, such as ` .. id` after `"…/emojis/"` or `{id}"`.
+fn after_folder(line: &str) -> Option<&str> {
+    let (_, path) = line.split_once(PICTURES)?;
+    let (folder, rest) = path.split_once('/')?;
+
+    PICTURE_FOLDERS.contains(&folder).then_some(rest)
+}
+
+/// Whether a line puts something behind the address of a picture folder, or behind a name that holds it.
+fn writes_picture_address(line: &str, folders: &[String]) -> bool {
+    let joins = |rest: &str| {
+        rest.strip_prefix('"')
+            .is_some_and(|rest| rest.trim_start().starts_with(".."))
+    };
+
+    let named = folders.iter().any(|name| {
+        line.match_indices(name.as_str()).any(|(index, _)| {
+            let after = line[index + name.len()..].trim_start();
+
+            starts_word(line, index)
+                && (after.starts_with("..")
+                    || (line[..index].ends_with('{') && after.starts_with('}')))
+        })
+    });
+
+    named
+        || after_folder(line)
+            .is_some_and(|rest| joins(rest) || (rest.starts_with('{') && line.contains("$\"")))
+}
+
+/// The name a line gives to the address of a picture folder.
+fn folder_name(line: &str) -> Option<String> {
+    let (name, _) = line
+        .trim_start()
+        .strip_prefix("local ")?
+        .split_once(" = ")?;
+
+    (after_folder(line)?.trim_end() == "\"").then(|| name.to_owned())
+}
+
 pub fn findings(source: &str, is_function: &dyn Fn(&str) -> bool) -> Vec<Finding> {
     let mask = code_mask(source);
     let mut found = Vec::new();
     let mut blocks = Vec::new();
     let mut declarations = Vec::new();
+
+    let folders: Vec<String> = source.lines().filter_map(folder_name).collect();
+
+    for (index, line) in source.lines().enumerate() {
+        if writes_picture_address(line, &folders) {
+            found.push(Finding {
+                line: index + 1,
+                message: PICTURE_ADDRESS.to_owned(),
+            });
+        }
+    }
 
     for (index, line) in mask.lines().enumerate() {
         let number = index + 1;

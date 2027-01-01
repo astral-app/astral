@@ -1,5 +1,5 @@
 use astral_lint::modern::{
-    BYTE_CUT, Finding, GUARD, LOOP_CONCAT, UNBOUNDED_CACHE, UTF8_LENGTH, findings,
+    BYTE_CUT, Finding, GUARD, LOOP_CONCAT, PICTURE_ADDRESS, UNBOUNDED_CACHE, UTF8_LENGTH, findings,
 };
 
 fn sdk(path: &str) -> bool {
@@ -90,4 +90,14 @@ fn joining_text_in_a_function_defined_inside_a_loop_is_not_flagged() {
     let source = "while true do\n\tlocal label = fn()\n\t\tlocal text = \"a\"\n\t\ttext = text .. \"b\"\n\t\treturn text\n\tend\n\tbreak\nend\n";
 
     assert_eq!(lines(source), Vec::new());
+}
+
+#[test]
+fn a_picture_address_written_by_hand_is_flagged_but_a_pattern_is_not() {
+    let source = "local EMOJIS = \"https://cdn.discordapp.com/emojis/\"\nlocal a = EMOJIS .. id .. \".png\"\nlocal b = \"https://cdn.discordapp.com/avatars/\" .. id\nlocal c = $\"https://cdn.discordapp.com/icons/{id}.png\"\nlocal d = { \"https://cdn.discordapp.com/avatars/\", EMOJIS }\nlocal e = \"https://cdn.discordapp.com/badge-icons/\" .. id\n";
+
+    assert_eq!(
+        lines(source),
+        [2, 3, 4].map(|line| (line, PICTURE_ADDRESS.to_owned()))
+    );
 }

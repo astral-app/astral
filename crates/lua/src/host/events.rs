@@ -731,6 +731,7 @@ fn ask_gateway_subscribers(
         let wanted = subscriptions(plugin, |callback| {
             callback.event == Event::Gateway
                 && (callback.types.is_empty() || callback.types.contains(&kind))
+                && !(callback.checked && breaks_promise(plugin, &kind, &envelope["d"]))
         });
 
         for subscription in wanted {
@@ -793,6 +794,16 @@ fn ask_gateway_subscribers(
     }
 
     verdict
+}
+
+fn breaks_promise(plugin: *mut Plugin, kind: &str, data: &Value) -> bool {
+    let Some(problem) = super::gateway_events::broken_promise(kind, data) else {
+        return false;
+    };
+
+    super::gateway_events::report(unsafe { (*plugin).identifier() }, kind, problem);
+
+    true
 }
 
 fn note_dispatch(plugin: *mut Plugin, lua: &Lua, kind: &str) {

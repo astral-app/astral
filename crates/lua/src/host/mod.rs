@@ -558,6 +558,8 @@ pub struct EventCallback {
     pub event: crate::enums::Event,
     pub reference: c_int,
     pub types: BTreeSet<String>,
+    /// Only takes gateway events that have the fields astral promises.
+    pub checked: bool,
 }
 
 pub const OVERLAY_ACTION_PREFIX: &str = "astral.action.overlay.";

@@ -28,7 +28,7 @@ local fn clear_message(message)
 		return false
 	end
 	local changed = clear_user(message.author)
-	for _, user in ipairs(message.mentions or {}) do
+	for user in astral.each(message.mentions) do
 		changed = clear_user(user) or changed
 	end
 	if type(message.referenced_message) == "table" then
@@ -39,7 +39,7 @@ end
 
 local fn clear_users(users)
 	local changed = false
-	for _, user in ipairs(type(users) == "table" and users or {}) do
+	for user in astral.each(users) do
 		changed = clear_user(user) or changed
 	end
 	return changed
@@ -50,5 +50,5 @@ astral.messages.hook({
 })
 
 astral.events.on(astral.Event.Gateway, fn(event)
-	return type(event.data) == "table" and clear_users(event.data.users) and event.data or nil
-end, { astral.DispatchType.Ready, astral.DispatchType.ReadySupplemental })
+	return clear_users(event.data.users) and event.data or nil
+end, { astral.DispatchType.Ready, astral.DispatchType.ReadySupplemental, checked = true })

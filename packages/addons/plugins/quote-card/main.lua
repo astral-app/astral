@@ -55,13 +55,7 @@ section:switch("service", t("USE_SERVICE"), true, t("USE_SERVICE_SUBTITLE"))
 section:switch("color", t("COLOR_AVATAR"), true)
 section:switch("server_avatar", t("SERVER_AVATAR"), false, t("SERVER_AVATAR_SUBTITLE"))
 
-local fn setting(key, fallback)
-	local value = astral.settings.get(key, fallback)
-	if value == nil then
-		return fallback
-	end
-	return value
-end
+local setting = astral.settings.get
 
 -- Text ------------------------------------------------------------------------
 

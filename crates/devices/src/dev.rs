@@ -7,6 +7,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::adb;
+use crate::saved_files::SavedFiles;
 use crate::usbmux;
 use crate::vphone_client::{Client, DISCORD_BUNDLE_ID};
 use crate::vphone_pretend;
@@ -18,6 +19,8 @@ use astral_tools_build::signing;
 
 /// A busy computer answers late, and one without a simulated phone refuses at once.
 const SIMULATED_PATIENCE: Duration = Duration::from_secs(20);
+
+const POLL: Duration = Duration::from_millis(500);
 
 const PAIRING_CODE_LENGTH: usize = 8;
 const DEVICE_PORT: u16 = 9324;
@@ -477,30 +480,18 @@ impl Dev {
     }
 
     fn watch(&self, folder: &Path) -> Result<(), String> {
-        let changed_since = |folder: &Path, since: SystemTime| {
-            let mut changed = Vec::new();
-            let mut newest = since;
-            files::walk(folder, &|_| false, &mut |file| {
-                if let Ok(modified) =
-                    std::fs::metadata(file).and_then(|metadata| metadata.modified())
-                    && modified > since
-                {
-                    newest = newest.max(modified);
-                    changed.push(file.to_path_buf());
-                }
-            });
-            (changed, newest)
-        };
-
+        let saved = SavedFiles::in_folders(&[folder.to_path_buf()], &[], POLL);
+        let mut seen = saved_at(folder);
         self.push(folder)?;
-        let mut seen = changed_since(folder, SystemTime::UNIX_EPOCH).1;
 
         loop {
-            std::thread::sleep(Duration::from_millis(500));
-            let (changed, newest) = changed_since(folder, seen);
+            saved.wait();
+            saved.settle();
+            let now = saved_at(folder);
+            let changed = changed_between(&seen, &now);
+            seen = now;
 
             if !changed.is_empty() {
-                seen = newest;
                 self.push_changes(folder, &changed);
             }
         }
@@ -532,6 +523,35 @@ impl Dev {
             std::thread::sleep(Duration::from_secs(1));
         }
     }
+}
+
+type SavedAt = BTreeMap<PathBuf, SystemTime>;
+
+/// When each file of a folder was last saved.
+fn saved_at(folder: &Path) -> SavedAt {
+    let mut found = BTreeMap::new();
+
+    files::walk(folder, &|_| false, &mut |file| {
+        if let Ok(modified) = std::fs::metadata(file).and_then(|metadata| metadata.modified()) {
+            found.insert(file.to_path_buf(), modified);
+        }
+    });
+
+    found
+}
+
+/// The files that are new, saved again or gone, also when one was replaced by an older copy.
+pub fn changed_between(before: &SavedAt, now: &SavedAt) -> Vec<PathBuf> {
+    let saved = now
+        .iter()
+        .filter(|(file, at)| before.get(*file) != Some(*at))
+        .map(|(file, _)| file.clone());
+    let gone = before
+        .keys()
+        .filter(|file| !now.contains_key(*file))
+        .cloned();
+
+    saved.chain(gone).collect()
 }
 
 /// The files of a push the phone did not take, with its reasons.

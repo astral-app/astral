@@ -84,25 +84,29 @@ local FIRST_SERVER <const> = "INITIAL_GUILD"
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
 	if event.type == FIRST_SERVER then
-		if type(data) == "table" and data.id then
-			known[data.id] = true
-		end
+		known[data.id] = true
 	elseif event.type == astral.DispatchType.Ready then
 		ready = true
-		for _, guild in ipairs(type(data) == "table" and data.guilds or {}) do
+		for guild in astral.each(data.guilds) do
 			known[guild.id] = true
 		end
-	elseif event.type == astral.DispatchType.GuildCreate and type(data) == "table" and data.id then
+	elseif event.type == astral.DispatchType.GuildCreate then
 		local fresh = ready and not known[data.id]
 		known[data.id] = true
 		if fresh then
 			apply(data.id, false)
 		end
-	elseif event.type == astral.DispatchType.GuildDelete and type(data) == "table" and data.id and not data.unavailable then
+	elseif event.type == astral.DispatchType.GuildDelete and not data.unavailable then
 		known[data.id] = nil
 	end
 	return nil
-end, { FIRST_SERVER, astral.DispatchType.Ready, astral.DispatchType.GuildCreate, astral.DispatchType.GuildDelete })
+end, {
+	FIRST_SERVER,
+	astral.DispatchType.Ready,
+	astral.DispatchType.GuildCreate,
+	astral.DispatchType.GuildDelete,
+	checked = true,
+})
 
 astral.ui.menu_action(t("APPLY"), fn(menu)
 	apply(menu.guild_id, true)

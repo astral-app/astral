@@ -43,13 +43,7 @@ notify_section:switch("system", t("SYSTEM_NOTIFICATIONS"), true, t("SYSTEM_NOTIF
 local in_background = false
 local self_actions = {}
 
-local fn setting(key, fallback)
-	local value = astral.settings.get(key, fallback)
-	if value == nil then
-		return fallback
-	end
-	return value
-end
+local setting = astral.settings.get
 
 local fn user_name(user)
 	if type(user) != "table" then
