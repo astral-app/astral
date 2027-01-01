@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 pub use astral_base::ids::{avatar_user, parse_id, prefixed};
 
@@ -15,6 +15,16 @@ pub fn on_channel_open(opened: fn(u64)) {
 }
 
 static PRESSED_CHANNEL: AtomicU64 = AtomicU64::new(0);
+static CHANNEL_ROW_PRESSED_LAST: AtomicBool = AtomicBool::new(false);
+
+/// The rows whose long press opens a channel's menu: a server's channels, then direct messages.
+const CHANNEL_ROWS: [&str; 2] = ["navigation.channel:", "dm.row:"];
+
+pub fn is_channel_row(identifier: &str) -> bool {
+    CHANNEL_ROWS
+        .iter()
+        .any(|prefix| identifier.starts_with(prefix))
+}
 
 pub fn current_channel() -> u64 {
     CURRENT_CHANNEL.load(Ordering::Relaxed)
@@ -28,6 +38,15 @@ pub fn pressed_channel() -> u64 {
     PRESSED_CHANNEL.load(Ordering::Relaxed)
 }
 
+pub fn channel_row_pressed_last() -> bool {
+    CHANNEL_ROW_PRESSED_LAST.load(Ordering::Relaxed)
+}
+
+/// A press on something without an identifier, which is no channel's row either.
+pub fn note_unnamed_press() {
+    CHANNEL_ROW_PRESSED_LAST.store(false, Ordering::Relaxed);
+}
+
 pub unsafe fn astral_wire_note_pressed_identifier(text: *const u8, length: usize) {
     if text.is_null() {
         return;
@@ -36,11 +55,15 @@ pub unsafe fn astral_wire_note_pressed_identifier(text: *const u8, length: usize
     let identifier = unsafe { core::slice::from_raw_parts(text, length) };
     log_press(&String::from_utf8_lossy(identifier));
 
-    if let Some(channel) = identifier
-        .strip_prefix(b"navigation.channel:")
+    let channel = CHANNEL_ROWS
+        .iter()
+        .find_map(|prefix| identifier.strip_prefix(prefix.as_bytes()))
         .map(parse_id)
-        .filter(|id| *id != 0)
-    {
+        .filter(|id| *id != 0);
+
+    CHANNEL_ROW_PRESSED_LAST.store(channel.is_some(), Ordering::Relaxed);
+
+    if let Some(channel) = channel {
         PRESSED_CHANNEL.store(channel, Ordering::Relaxed);
     }
 
