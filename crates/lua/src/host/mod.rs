@@ -4076,6 +4076,17 @@ fn discard(identifier: &str) {
     drop(unsafe { Box::from_raw(existing) });
 }
 
+/// Replaces the files of an addon. Until it is reloaded, it keeps to the code it was loaded with.
+pub fn while_files_change<T>(identifier: &str, replace: impl FnOnce() -> T) -> T {
+    let _held = lock();
+
+    if let Some(plugin) = find(identifier) {
+        unsafe { &*plugin }.package.read_modules();
+    }
+
+    replace()
+}
+
 pub fn reload(identifier: &str) {
     reload_all(&[identifier.to_owned()]);
 }
