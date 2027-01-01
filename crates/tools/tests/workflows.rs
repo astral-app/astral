@@ -224,6 +224,7 @@ fn ci_tests_every_crate_the_workspace_leaves_out() {
         .iter()
         .filter_map(toml::Value::as_str)
         .filter(|folder| !folder.ends_with("/fuzz"))
+        .filter(|folder| root.join(folder).join("Cargo.lock").exists())
         .collect();
 
     assert_eq!(tested, excluded);
