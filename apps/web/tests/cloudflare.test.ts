@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { addressSafe, headersFile, redirectsFile, slashlessCopy } from '../build/cloudflare';
-import { SECURITY_HEADERS, inlineScripts, securityText } from '../build/security';
+import { SECURITY_HEADERS, inlineScripts, pageHeaders, securityText } from '../build/security';
 import { robots, sitemap } from '../build/sitemap';
 import worker, { engine } from '../worker';
 
@@ -133,5 +133,18 @@ test('the sitemap lists pages by their address and leaves moved ones out', () =>
 test('the security contact counts for a year', () => {
 	expect(securityText(new Date('2027-01-01T00:00:00Z'))).toContain(
 		'Expires: 2028-01-01T00:00:00.000Z',
+	);
+});
+
+test("the website's own server sends the same page headers", () => {
+	const sent = (path: string) =>
+		Object.entries(pageHeaders(path, STUDIO_PAGE)).map(([name, value]) => `${name}: ${value}`);
+
+	expect(sent('/')).toEqual(rules('/*'));
+	expect(sent('/studio/index.html').toSorted()).toEqual(
+		[
+			...rules('/*').filter((line) => !line.startsWith('content-security')),
+			...rules('/studio'),
+		].toSorted(),
 	);
 });
