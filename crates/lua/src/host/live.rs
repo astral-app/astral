@@ -195,14 +195,32 @@ fn update(
     }
 }
 
-fn each_view(mut act: impl FnMut(*mut Plugin, u64, LiveSource)) {
-    for plugin in super::plugins() {
-        let views: Vec<(u64, LiveSource)> = unsafe { &(*plugin).live_views }
-            .iter()
-            .map(|view| (view.id, view.source))
-            .collect();
+/// The views of every addon that runs, in the order they are told.
+fn views_by_addon() -> Vec<(String, Vec<(u64, LiveSource)>)> {
+    let _held = super::lock();
 
+    super::plugins()
+        .into_iter()
+        .map(|plugin| unsafe { &*plugin })
+        .filter(|plugin| plugin.running() && !plugin.live_views.is_empty())
+        .map(|plugin| {
+            let views = plugin.live_views.iter().map(|view| (view.id, view.source));
+
+            (plugin.identifier().to_owned(), views.collect())
+        })
+        .collect()
+}
+
+/// Does something for each view and lets others in between: to draw, or to run another addon.
+fn each_view(mut act: impl FnMut(*mut Plugin, u64, LiveSource)) {
+    for (identifier, views) in views_by_addon() {
         for (id, source) in views {
+            let _held = super::lock();
+
+            let Some(plugin) = super::find(&identifier) else {
+                break;
+            };
+
             if unsafe { (*plugin).running() } {
                 act(plugin, id, source);
             }
@@ -254,8 +272,6 @@ fn with_names(source: LiveSource, step: Step) -> Step {
 }
 
 fn deliver(account: Option<&str>, steps: Steps) {
-    let _held = super::lock();
-
     if let Some(account) = account {
         each_view(|plugin, id, _| sign_in(plugin, id, account));
     }
