@@ -24,3 +24,8 @@ astral.settings.button("hold", "Hold the send button", fn()
 	local sent, problem = astral.ui.send_event("send", "longPress")
 	astral.log(sent and "held it" or problem)
 end)
+
+astral.settings.button("last_first", "Put the last direct message first", fn()
+	local rows = astral.ui.row_keys("dm.row:")
+	astral.ui.order_rows("dm.row:", { rows[#rows] })
+end)
