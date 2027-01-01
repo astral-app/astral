@@ -59,6 +59,9 @@ insert = "recent-changes"
 insert = "startup-timings"
 
 [[general.sections.rows]]
+insert = "scrolling"
+
+[[general.sections.rows]]
 insert = "space"
 
 [[general.sections]]

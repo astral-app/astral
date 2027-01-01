@@ -412,6 +412,7 @@ impl Bridge for JniBridge {
             Request::FpsOverlay { on } => {
                 self.flag_from(|env| crate::interface::fps_overlay::show(env, on))
             }
+            Request::CountScrollFrames => self.run(crate::interface::scroll_frames::count),
             Request::SetCutout { visible } => {
                 self.flag_from(|env| crate::interface::cutout_overlay::set_enabled(env, visible))
             }

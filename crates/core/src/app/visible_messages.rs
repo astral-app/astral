@@ -11,7 +11,6 @@ use crate::lua::host::events;
 use crate::support::executor;
 use crate::wire::children::node_record;
 use crate::wire::message_menu::astral_wire_message_for_row;
-use crate::wire::view_events;
 
 const CHAT_LIST: &str = "chat.timeline:";
 const LANE: &str = "visible messages";
@@ -95,7 +94,7 @@ pub fn read(channel: &str, range: &Value, message_at: impl Fn(i64) -> u64) -> Op
     })
 }
 
-pub fn moved(list: i32, payload: &[u8], names: &[(String, u16)]) {
+pub fn moved(list: i32, range: &Value) {
     if !events::subscribed(Event::MessagesVisible) {
         return;
     }
@@ -112,11 +111,7 @@ pub fn moved(list: i32, payload: &[u8], names: &[(String, u16)]) {
         return;
     };
 
-    let range = view_events::payload(payload, names).arguments;
-
-    let Some(visible) = read(channel, &range, |row| {
-        astral_wire_message_for_row(list, row)
-    }) else {
+    let Some(visible) = read(channel, range, |row| astral_wire_message_for_row(list, row)) else {
         return;
     };
 

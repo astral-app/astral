@@ -92,17 +92,21 @@ fn frame_callback<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
     Ok(callback)
 }
 
-fn post_frame(env: &mut Env) -> Result<()> {
+pub(super) fn post(env: &mut Env, callback: &JObject) -> Result<()> {
     let choreographer = choreographer(env)?;
-    let callback = frame_callback(env)?;
     env.call_method(
         &choreographer,
         jni::jni_str!("postFrameCallback"),
         jni::jni_sig!("(Landroid/view/Choreographer$FrameCallback;)V"),
-        &[JValue::Object(&callback)],
+        &[JValue::Object(callback)],
     )?;
 
     Ok(())
+}
+
+fn post_frame(env: &mut Env) -> Result<()> {
+    let callback = frame_callback(env)?;
+    post(env, &callback)
 }
 
 fn dp(env: &mut Env, context: &JObject, value: f32) -> Result<i32> {

@@ -15,3 +15,4 @@ pub mod plugin_sheet;
 pub mod power_saving;
 pub mod reduced_motion;
 pub mod saved_media_album;
+pub mod scroll_frames;

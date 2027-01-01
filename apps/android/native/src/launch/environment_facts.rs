@@ -212,7 +212,7 @@ fn is_harmony(env: &mut Env) -> Result<bool> {
     Ok(java::text(env, &brand)? == HARMONY_BRAND)
 }
 
-fn refresh_rate(env: &mut Env, context: &JObject) -> Result<i32> {
+pub fn refresh_rate(env: &mut Env, context: &JObject) -> Result<i32> {
     let windows = service(env, context, "android/view/WindowManager")?;
     let display = env
         .call_method(

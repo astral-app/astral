@@ -611,12 +611,34 @@ pub fn device_name() -> String {
         .unwrap_or_default()
 }
 
+/// From how many frames on a report says how smooth scrolling was.
+const ENOUGH_FRAMES: u64 = 120;
+
 fn note_runtime_engine(environment: &mut Value) {
     if environment["engine"] != "react-native" {
         return;
     }
 
-    let marker = json!("Discord on React Native");
+    add_marker(environment, "Discord on React Native".to_owned());
+}
+
+fn note_scrolling(environment: &mut Value) {
+    let seen = crate::diagnostics::frame_blame::smoothness();
+
+    if seen.frames >= ENOUGH_FRAMES {
+        add_marker(
+            environment,
+            format!(
+                "scrolling {:.1}% late, longest {} ms",
+                seen.late_percent(),
+                seen.longest.as_millis()
+            ),
+        );
+    }
+}
+
+fn add_marker(environment: &mut Value, marker: String) {
+    let marker = json!(marker);
 
     match environment["markers"].as_array_mut() {
         Some(markers) => markers.push(marker),
@@ -640,6 +662,7 @@ pub fn environment() -> Value {
     environment["commit"] = json!(current.commit);
     environment["image"] = json!(current.platform.image_name());
     note_runtime_engine(&mut environment);
+    note_scrolling(&mut environment);
     let now = std::time::UNIX_EPOCH
         .elapsed()
         .map_or(0.0, |elapsed| elapsed.as_secs_f64());

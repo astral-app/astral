@@ -221,6 +221,7 @@ pub enum Request<'a> {
     FpsOverlay {
         on: bool,
     },
+    CountScrollFrames,
     SetCutout {
         visible: bool,
     },
