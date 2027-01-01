@@ -28,8 +28,10 @@ use astral_phone::page_loop::{PageLoop, Painter, Shown, Turn, is_kept};
 use astral_phone::pinned;
 use astral_phone::requests::{Arrived, Failed, Leaving, Next, Requests};
 use astral_phone::silence;
+use astral_phone::timeline::{self, Edit, Playing, Timeline};
 use astral_phone::together::{self, Added, Difference, Step};
 use astral_phone::walk;
+use astral_phone::web_answers::{self, Known};
 
 use astral_phone::{
     App, Chaos, Frame, Har, Input, Listed, Look, Object, ObjectChange, ObjectPlace, ObservedCall,
@@ -54,10 +56,13 @@ static REQUESTS: Mutex<Option<Requests>> = Mutex::new(None);
 const FIRST_SCREEN: &str = "chat";
 
 static LOOP: Mutex<PageLoop<Frame>> = Mutex::new(PageLoop::new());
+static PLAYING: Mutex<Option<Playing>> = Mutex::new(None);
+static WAITING: Mutex<Vec<(u64, Value)>> = Mutex::new(Vec::new());
 static CHAOS: Mutex<Option<Chaos>> = Mutex::new(None);
 static VERSION: Mutex<String> = Mutex::new(String::new());
 
 const TEST_TICK_MS: f64 = 5.0;
+const TIMELINE_TICK_MS: f64 = 30.0;
 
 thread_local! {
     static HUNT: RefCell<Option<Hunt>> = const { RefCell::new(None) };
@@ -101,6 +106,22 @@ fn connect_network() {
             })
             .or_else(|| mischief(options));
 
+            let planned = if streamed {
+                Known::Nothing
+            } else {
+                web_answers::find(options)
+            };
+
+            if planned == Known::Later {
+                locked(&WAITING).push((request, options.clone()));
+                return;
+            }
+
+            let replayed = match planned {
+                Known::Now(response) => Some(response),
+                _ => replayed,
+            };
+
             match replayed {
                 Some(response) if !streamed => locked(&REPLAYED).push((request, response)),
                 _ => locked(&HTTP).push(json!({
@@ -109,6 +130,7 @@ fn connect_network() {
             }
         },
         cancel: |request| {
+            locked(&WAITING).retain(|(waiting, _)| *waiting != request);
             with_har(|har| har.cancelled(request));
             locked(&HTTP).push(json!({ "kind": "cancelHttp", "request": request }));
         },
@@ -136,7 +158,36 @@ fn connect_network() {
     });
 }
 
+/// Hands a planned answer to the requests that waited for it. Without a test nothing is planned, and they leave the phone.
+fn answer_waiting() {
+    let waiting = std::mem::take(&mut *locked(&WAITING));
+
+    for (request, options) in waiting {
+        match web_answers::find(&options) {
+            Known::Now(response) => finish_http(request, &response),
+            Known::Later => locked(&WAITING).push((request, options)),
+            Known::Nothing => locked(&HTTP).push(json!({
+                "kind": "http", "request": request, "options": options, "streamed": false,
+            })),
+        }
+    }
+}
+
+fn finish_planned(request: u64, options: &Value) -> Option<Value> {
+    let mut waiting = locked(&WAITING);
+    let place = waiting.iter().position(|(held, _)| *held == request)?;
+    waiting.remove(place);
+
+    web_answers::at_once(options)
+}
+
 fn finish_held(request: u64, options: &Value) -> Option<Value> {
+    if let Some(response) = finish_planned(request, options) {
+        with_har(|har| har.completed(request, &response, epoch_ms()));
+
+        return Some(response);
+    }
+
     let held = claim(&mut locked(&HTTP), &mut locked(&REPLAYED), request, options);
 
     let response = match held {
@@ -207,8 +258,18 @@ pub fn saving(paths: Vec<String>) -> Vec<String> {
 
 pub fn tick(now_ms: f64) -> Result<Delivery, String> {
     answer_replayed();
+    answer_waiting();
     stir_system(now_ms)?;
+    let plays = go_on_playing(now_ms)?;
     let mut tick = with_phone(|simulator| simulator.tick(now_ms))?;
+
+    if plays {
+        tick.next = tick
+            .next
+            .into_iter()
+            .chain([TIMELINE_TICK_MS])
+            .reduce(f64::min);
+    }
 
     if let Some(report) = go_on_testing()? {
         let is_running = matches!(report.progress, Progress::Running { .. });
@@ -1135,7 +1196,14 @@ pub fn journal(recall: Recall) -> Result<JournalReply, String> {
                 folder,
                 from,
                 to,
-            } => JournalReply::Written(write_scenario(journal, &name, &folder, from, to)),
+            } => JournalReply::Written(write_scenario(
+                journal,
+                &with_har(|har| har.heard()),
+                &name,
+                &folder,
+                from,
+                to,
+            )),
             Recall::PluginTest { plugin, from, to } => JournalReply::Written(write_plugin_test(
                 journal,
                 &plugin,
@@ -1145,6 +1213,71 @@ pub fn journal(recall: Recall) -> Result<JournalReply, String> {
             )),
         }
     })
+}
+
+fn go_on_playing(now_ms: f64) -> Result<bool, String> {
+    let mut playing = locked(&PLAYING);
+
+    let Some(playing) = playing
+        .as_mut()
+        .filter(|playing| playing.progress().playing)
+    else {
+        return Ok(false);
+    };
+
+    with_phone(|simulator| playing.advance(simulator, now_ms))?;
+
+    Ok(true)
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case")]
+pub enum TimelineCommand {
+    Read { text: String },
+    Edit { text: String, edit: Edit },
+    Play { text: String, plugin: String },
+    Progress,
+    Stop,
+}
+
+#[derive(Serialize)]
+pub struct Edited {
+    text: String,
+    timeline: Timeline,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum TimelineReply {
+    Read(Edited),
+    Progress(Option<timeline::Progress>),
+}
+
+fn read_timeline(text: String) -> Result<TimelineReply, String> {
+    let timeline = timeline::read(&text)?;
+
+    Ok(TimelineReply::Read(Edited { text, timeline }))
+}
+
+pub fn timeline(command: TimelineCommand) -> Result<TimelineReply, String> {
+    match command {
+        TimelineCommand::Read { text } => return read_timeline(text),
+        TimelineCommand::Edit { text, edit } => {
+            return read_timeline(timeline::edited(&text, &edit)?);
+        }
+        TimelineCommand::Play { text, plugin } => {
+            *locked(&PLAYING) = Some(Playing::new(&text, &plugin)?);
+        }
+        TimelineCommand::Stop => {
+            web_answers::plan([]);
+            *locked(&PLAYING) = None;
+        }
+        TimelineCommand::Progress => {}
+    }
+
+    Ok(TimelineReply::Progress(
+        locked(&PLAYING).as_ref().map(Playing::progress),
+    ))
 }
 
 pub fn came_from(question: &Question) -> Result<Option<Trail>, String> {

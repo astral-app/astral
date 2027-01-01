@@ -233,6 +233,8 @@ tools! {
     #[cfg(feature = "preview")]
     "phone_apps": Json<phone::InstalledApps> => () = |Json(installed)| phone::install_apps(installed);
     #[cfg(feature = "preview")]
+    "phone_timeline": Json<phone::TimelineCommand> => phone::TimelineReply = |Json(command)| phone::timeline(command);
+    #[cfg(feature = "preview")]
     "phone_journal": Json<phone::Recall> => phone::JournalReply = |Json(recall)| phone::journal(recall);
     #[cfg(feature = "preview")]
     "phone_bridge": Json<phone::BridgeRequest> => Vec<Value> = |Json(request)| phone::bridge(&request);

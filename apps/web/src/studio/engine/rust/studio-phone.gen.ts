@@ -19,6 +19,8 @@ import type * as PhonePinned from './phone-pinned.gen';
 import type * as PhoneScenario from './phone-scenario.gen';
 import type * as PhoneSilence from './phone-silence.gen';
 import type * as PhoneSimulatorObjects from './phone-simulator-objects.gen';
+import type * as PhoneTimeline from './phone-timeline.gen';
+import type * as PhoneTimelinePlay from './phone-timeline-play.gen';
 import type * as PhoneTogether from './phone-together.gen';
 import type * as PhoneWalk from './phone-walk.gen';
 import type * as WorldCrowd from './world-crowd.gen';
@@ -41,6 +43,8 @@ export type Crawl = { now: number };
 export type CrowdJob = { seed?: number | null; pace?: WorldCrowd.Pace; model?: boolean };
 
 export type DataPackage = { files: PhoneDataPackage.Files; server?: string | null };
+
+export type Edited = { text: string; timeline: PhoneTimeline.Timeline };
 
 export type HarJob = { kind: 'export' } | { kind: 'clear' } | { kind: 'load'; har: JsonValue } | { kind: 'stop_replay' };
 
@@ -83,6 +87,10 @@ export type SilenceReply = Array<LuaCallbacks.Handler> | PhoneSilence.Replay | P
 export type Style = { theme: string; shader: string; emoji: string };
 
 export type TestFile = { file: string; source: string };
+
+export type TimelineCommand = { command: 'read'; text: string } | { command: 'edit'; text: string; edit: PhoneTimeline.Edit } | { command: 'play'; text: string; plugin: string } | { command: 'progress' } | { command: 'stop' };
+
+export type TimelineReply = Edited | PhoneTimelinePlay.Progress | null;
 
 export type TogetherCommand = { command: 'lead'; on: boolean } | { command: 'follow'; step: PhoneTogether.Step; same_language: boolean } | { command: 'added'; plugin: string };
 

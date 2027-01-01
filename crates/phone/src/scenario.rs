@@ -4,11 +4,20 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::journal::{Cause, Control, Journal};
+use crate::web_answers::WebReply;
 
 const PROBE: &str = "packages/e2e/plugins/probe";
 const PROBE_ID: &str = "astral.e2e-probe";
 const COMPOSER: &str = "composer";
-const FIRST_SCREENS: [(&str, &str); 3] = [
+const TYPES_BEFORE: &str = "return tostring(insert(";
+const TYPES_AFTER: &str = "))";
+const LONGEST_GAP_MS: f64 = 3000.0;
+const LARGEST_ANSWER: usize = 16 << 10;
+const SECOND_MS: f64 = 1000.0;
+const FIRST_AFTER: f64 = 0.5;
+const HUNDREDTHS: f64 = 100.0;
+
+pub(crate) const FIRST_SCREENS: [(&str, &str); 3] = [
     ("chat", "test-channel"),
     ("settings", "settings"),
     ("messages", "messages"),
@@ -25,6 +34,29 @@ fn lua_text(text: &str) -> String {
         .replace('\n', "\\n");
 
     format!("'{escaped}'")
+}
+
+/// The text a recorded step types into the composer, when `code` is such a step.
+pub(crate) fn typed(code: &str) -> Option<String> {
+    let escaped = code
+        .strip_prefix(TYPES_BEFORE)?
+        .strip_suffix(TYPES_AFTER)?
+        .strip_prefix('\'')?
+        .strip_suffix('\'')?;
+    let mut text = String::new();
+    let mut letters = escaped.chars();
+
+    while let Some(letter) = letters.next() {
+        text.push(match letter {
+            '\\' => match letters.next()? {
+                'n' => '\n',
+                other => other,
+            },
+            other => other,
+        });
+    }
+
+    Some(text)
 }
 
 fn step(lines: &mut String, fields: &[(&str, String)]) {
@@ -63,22 +95,96 @@ fn inline(value: &Value) -> Option<String> {
         .map(|value| value.to_string())
 }
 
+/// A web answer an addon got while something was recorded.
+#[derive(Clone, Debug)]
+pub struct Heard {
+    pub reply: WebReply,
+    pub at_ms: f64,
+}
+
+/// Time as a recording keeps it: long pauses between two things are cut short.
+struct Elapsed {
+    last_ms: Option<f64>,
+    seconds: f64,
+}
+
+impl Elapsed {
+    fn until(&mut self, at_ms: f64) -> f64 {
+        let gap = at_ms - self.last_ms.replace(at_ms).unwrap_or(at_ms);
+        self.seconds += gap.clamp(0.0, LONGEST_GAP_MS) / SECOND_MS;
+
+        (self.seconds * HUNDREDTHS).round() / HUNDREDTHS
+    }
+}
+
+fn place(steps: &mut String, seconds: f64) {
+    let _ = writeln!(steps, "at = {seconds:?}");
+}
+
+fn answer(steps: &mut String, missed: &mut Vec<String>, heard: &Heard, seconds: f64) {
+    let WebReply { url, status, body } = &heard.reply;
+
+    if body.len() > LARGEST_ANSWER {
+        missed.push(format!("the long answer of {url}"));
+        return;
+    }
+
+    step(
+        steps,
+        &[
+            ("answer", quoted(url)),
+            ("status", status.to_string()),
+            ("body", quoted(body)),
+        ],
+    );
+    place(steps, seconds);
+}
+
 #[derive(Serialize)]
 pub struct Written {
     pub text: String,
     pub missed: Vec<String>,
 }
 
-pub fn write_scenario(journal: &Journal, name: &str, folder: &str, from: u64, to: u64) -> Written {
+/// Writes what happened as a scenario, with the web answers in `heard` at the time they came.
+pub fn write_scenario(
+    journal: &Journal,
+    heard: &[Heard],
+    name: &str,
+    folder: &str,
+    from: u64,
+    to: u64,
+) -> Written {
     let mut steps = String::new();
     let mut missed = Vec::new();
     let mut types = false;
     let mut field = String::new();
 
-    for moment in journal
+    let mut elapsed = Elapsed {
+        last_ms: None,
+        seconds: FIRST_AFTER,
+    };
+
+    let mut moments = journal
         .moments()
         .filter(|moment| moment.id > from && moment.id <= to)
-    {
+        .peekable();
+    let began_ms = moments.peek().and_then(|moment| moment.at_ms);
+    let mut heard = heard
+        .iter()
+        .filter(|heard| began_ms.is_some_and(|began| heard.at_ms >= began))
+        .peekable();
+
+    for moment in moments {
+        let at_ms = moment.at_ms.or(elapsed.last_ms).unwrap_or_default();
+
+        while let Some(heard) = heard.next_if(|heard| heard.at_ms < at_ms) {
+            let seconds = elapsed.until(heard.at_ms);
+            answer(&mut steps, &mut missed, heard, seconds);
+        }
+
+        let written = steps.len();
+
         match &moment.cause {
             Cause::Tap {
                 control: Some(control),
@@ -94,7 +200,7 @@ pub fn write_scenario(journal: &Journal, name: &str, folder: &str, from: u64, to
                     &[
                         (
                             "eval",
-                            quoted(&format!("return tostring(insert({}))", lua_text(text))),
+                            quoted(&format!("{TYPES_BEFORE}{}{TYPES_AFTER}", lua_text(text))),
                         ),
                         ("plugin", quoted(PROBE_ID)),
                         ("expect", quoted("true")),
@@ -157,9 +263,18 @@ pub fn write_scenario(journal: &Journal, name: &str, folder: &str, from: u64, to
             _ => continue,
         }
 
+        if steps.len() > written {
+            place(&mut steps, elapsed.until(at_ms));
+        }
+
         if let Some(identifier) = journal.new_identifier(moment.id) {
             step(&mut steps, &[("wait", quoted(&format!("id:{identifier}")))]);
         }
+    }
+
+    for heard in heard {
+        let seconds = elapsed.until(heard.at_ms);
+        answer(&mut steps, &mut missed, heard, seconds);
     }
 
     let mut text = format!("name = {}\n", quoted(name));

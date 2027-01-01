@@ -44,11 +44,13 @@ mod store;
 mod suggest;
 mod theme;
 mod theme_choice;
+pub mod timeline;
 pub mod together;
 mod uploads;
 mod voice;
 pub mod walk;
 mod web;
+pub mod web_answers;
 mod why;
 
 pub use astral_world::{Object, ObjectPlace, Pace};
@@ -67,7 +69,7 @@ pub use plugin_test::{
 
 pub use rest::uncover;
 pub use routes::{ANDROID_CAPTURE, Motion, SCREENS, Screen, Touch};
-pub use scenario::{Written, write_scenario};
+pub use scenario::{Heard, Written, write_scenario};
 pub use web::WebAnswer;
 
 pub use session::{Phone, Pressed, Pumped, Route, Start};

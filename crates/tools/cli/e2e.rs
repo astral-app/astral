@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use astral_phone::timeline;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -10,8 +11,10 @@ use crate::flags::Flags;
 use crate::studio_phone::{Look, RunningPhone};
 
 const DEFAULT_WAIT_SECONDS: u64 = 10;
+
 /// How much longer a simulated phone may take, since it shares the computer with every other test.
 const SIMULATED_PATIENCE: u64 = 4;
+
 const OUTPUT: &str = "e2e-output";
 const TEST_CHANNEL: &str = "test-channel";
 const VOICE_CHANNEL: &str = "voice-channel";
@@ -22,11 +25,13 @@ const POSTER_FOLDER: &str = "packages/e2e/plugins/poster";
 const TEST_CHANNEL_ID: &str = "709062739581992971";
 const TEST_CHANNEL_ROW: &str = "navigation.channel:709062739581992971";
 const WAY_TO_LIST: [&str; 2] = ["nav.back", "navigation.server:709061970078335027"];
+
 const WAY_TO_SETTINGS: [&str; 3] = [
     "you_tab_settings_button",
     "you_bar_profile_button",
     "nav.back",
 ];
+
 const HOME_LISTS: [&str; 2] = ["id:navigation.channel:*", "id:dm-add-friends"];
 const WALK_LIMIT: Duration = Duration::from_secs(40);
 const SCREEN_CHANGE: Duration = Duration::from_millis(900);
@@ -58,6 +63,13 @@ pub struct Step {
     person: Option<Value>,
     receive: Option<String>,
     data: Option<String>,
+    answer: Option<String>,
+    #[expect(dead_code, reason = "the timeline plans the answer")]
+    status: Option<u16>,
+    #[expect(dead_code, reason = "the timeline plans the answer")]
+    body: Option<String>,
+    #[expect(dead_code, reason = "the timeline orders the steps")]
+    at: Option<f64>,
     after: Option<u64>,
     wait: Option<String>,
     gone: Option<String>,
@@ -230,6 +242,7 @@ fn tap_emulator(identifier: &str, after: &str) -> Result<bool, String> {
     let reply = astral(Device::Avd, &["dev", "find", identifier, "--after", after])?;
     let found: Value = serde_json::from_str(&reply)
         .map_err(|error| format!("Failed to read where {identifier} is: {error}"))?;
+
     let (Some(x), Some(y)) = (found["x"].as_f64(), found["y"].as_f64()) else {
         return Ok(false);
     };
@@ -292,9 +305,11 @@ fn press(device: Device, target: &str, after: u64) -> Result<(), String> {
     } else {
         Value::Null
     };
+
     let identifier =
         &press_target(&tree, target).ok_or_else(|| format!("nothing to press shows {target}"))?;
     let after = after.to_string();
+
     let pressed = match device {
         Device::Avd => tap_emulator(identifier, &after)?,
         Device::Vphone | Device::Studio => press_by_name(device, identifier, &after)?,
@@ -333,6 +348,7 @@ fn touched(device: Device, label: &str) -> Result<bool, String> {
         Device::Vphone => {
             let phone = crate::vphone_client::Client::new()?;
             let shown = phone.call("ui.tree", json!({}))?;
+
             let Some((x, y)) = center_of(&shown, label) else {
                 return Ok(false);
             };
@@ -349,6 +365,7 @@ fn touched(device: Device, label: &str) -> Result<bool, String> {
 /// label as its title, a comma and its description, so the title alone names the row.
 pub fn center_of(shown: &Value, label: &str) -> Option<(f64, f64)> {
     let elements = shown["elements"].as_array()?;
+
     let labelled = |clickable: bool| {
         elements.iter().rfind(|element| {
             element["clickable"] == clickable
@@ -358,6 +375,7 @@ pub fn center_of(shown: &Value, label: &str) -> Option<(f64, f64)> {
                     .is_some_and(|rest| rest.is_empty() || rest.starts_with(", "))
         })
     };
+
     let element = labelled(true).or_else(|| labelled(false))?;
 
     Some((element["x"].as_f64()?, element["y"].as_f64()?))
@@ -443,6 +461,7 @@ fn open_voice_channel(device: Device) -> Result<(), String> {
     open(device, TEST_CHANNEL)?;
     press(device, "nav.back", 0)?;
     std::thread::sleep(SCREEN_CHANGE);
+
     let row = if device == Device::Studio {
         STUDIO_VOICE_ROW
     } else {
@@ -493,6 +512,7 @@ fn evaluate(
 
     loop {
         let result = astral(device, &["dev", "eval", plugin, code])?;
+
         let Some(expected) = expect.filter(|expected| result != *expected) else {
             return Ok(());
         };
@@ -509,11 +529,13 @@ fn evaluate(
 
 fn screenshot(device: Device, output: &Path, name: &str) -> Result<(), String> {
     std::fs::create_dir_all(output).map_err(|error| format!("{}: {error}", output.display()))?;
+
     let extension = if device == Device::Studio {
         "png"
     } else {
         "jpg"
     };
+
     let file = output.join(format!("{name}.{extension}"));
     astral(
         device,
@@ -597,6 +619,11 @@ fn studio_step(device: Device, step: &Step, seconds: u64) -> Option<Result<Strin
                 format!("receive {event}"),
                 Box::new(move || crate::mcp_sim::receive(event, data)),
             )
+        } else if let Some(url) = &step.answer {
+            (
+                format!("answer {url}"),
+                Box::new(move || crate::mcp_sim::answer(url)),
+            )
         } else {
             return None;
         };
@@ -614,6 +641,7 @@ pub fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, St
     } else {
         1
     };
+
     let seconds = step.seconds.unwrap_or(DEFAULT_WAIT_SECONDS) * patience;
 
     if let Some(done) = studio_step(device, step, seconds) {
@@ -667,15 +695,17 @@ pub fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, St
     }
 
     Err(
-        "a step needs one of push, open, press, touch, hold, type, submit, slide, back, person, receive, wait, gone, eval, screenshot or pause"
+        "a step needs one of push, open, press, touch, hold, type, submit, slide, back, person, receive, answer, wait, gone, eval, screenshot or pause"
             .into(),
     )
 }
 
-fn read_scenario(file: &Path) -> Result<Scenario, String> {
+fn read_scenario(file: &Path) -> Result<(Scenario, String), String> {
     let text =
         std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
-    toml::from_str(&text).map_err(|error| format!("{}: {error}", file.display()))
+    let scenario = toml::from_str(&text).map_err(|error| format!("{}: {error}", file.display()))?;
+
+    Ok((scenario, text))
 }
 
 pub type AfterStep<'a> = dyn FnMut(usize, &Step) -> Result<(), String> + 'a;
@@ -695,7 +725,8 @@ fn play_into(
     output: &Path,
     after: &mut AfterStep,
 ) -> Result<(), String> {
-    let scenario = read_scenario(file)?;
+    let (scenario, text) = read_scenario(file)?;
+    let plan = timeline::plan(&text)?;
     let _phone = (device == Device::Studio)
         .then(|| {
             RunningPhone::start(
@@ -716,10 +747,19 @@ fn play_into(
         restart(device)?;
     }
 
+    let replies = timeline::replies(&text)?;
+
+    if !replies.is_empty() && device == Device::Studio {
+        crate::mcp_sim::plan_answers(&replies)?;
+    }
+
     let started = Instant::now();
     println!("{}", scenario.name);
 
-    for (index, step) in scenario.steps.iter().enumerate() {
+    for (index, at) in plan {
+        let step = &scenario.steps[index];
+        std::thread::sleep(Duration::from_secs_f64(at).saturating_sub(started.elapsed()));
+
         match run_step(device, step, output) {
             Ok(done) => println!("  ✓ {done}"),
             Err(error) => {

@@ -20,6 +20,7 @@ use crate::introduced;
 use crate::simulator::locate;
 use crate::theme::LIGHT;
 use crate::uploads;
+use crate::web_answers;
 use crate::why::{Why, original, why};
 
 const IDENTIFIER: &str = "accessibilityId";
@@ -99,7 +100,9 @@ impl Phone {
         let bridge = Arc::new(PhoneBridge::new(start.device.clone(), ask));
         bridge.set_secrets(start.secrets);
         app::set_bridge(bridge.clone());
-        astral_core::network::http_answer::stand_in_with(uploads::stored);
+        astral_core::network::http_answer::stand_in_with(|options| {
+            uploads::stored(options).or_else(|| web_answers::waited(options))
+        });
         app::set_reduced_motion(start.device.reduced_motion);
 
         if let Some(version) = start.api.as_deref().and_then(ApiVersion::parse) {

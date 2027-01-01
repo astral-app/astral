@@ -149,6 +149,7 @@ export type Tools = {
 	phone_view_as: { input: StudioPhone.ViewAs; reply: null };
 	phone_object: { input: StudioPhone.ObjectCommand; reply: StudioPhone.ObjectReply };
 	phone_apps: { input: StudioPhone.InstalledApps; reply: null };
+	phone_timeline: { input: StudioPhone.TimelineCommand; reply: StudioPhone.TimelineReply };
 	phone_journal: { input: StudioPhone.Recall; reply: StudioPhone.JournalReply };
 	phone_bridge: { input: StudioPhone.BridgeRequest; reply: Array<JsonValue> };
 	phone_keyboard: { input: number; reply: null };
