@@ -619,6 +619,7 @@ impl<'a> Composer<'a> {
 
     pub fn page_body(&self, title: &str) -> Option<&'a Value> {
         let tree = self.tree;
+        last(tree, title)?;
 
         all(tree, &|node| {
             let held: Vec<&Value> = children(node).collect();
