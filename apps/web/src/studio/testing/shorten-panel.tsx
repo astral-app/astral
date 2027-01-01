@@ -30,7 +30,9 @@ export function ShortenedAddon(props: { session: Session; crash: Crash }) {
 		setWorking(false);
 	}
 
-	onCleanup(stop);
+	onCleanup(() => {
+		turn += 1;
+	});
 
 	async function start() {
 		const mine = (turn += 1);

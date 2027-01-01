@@ -37,7 +37,9 @@ export function ReadyPanel(props: ReadyPanelProps) {
 		setIsRunning(false);
 	}
 
-	onCleanup(stop);
+	onCleanup(() => {
+		turn += 1;
+	});
 	createEffect(
 		() => props.workspace.projects.open?.addon,
 		() => {

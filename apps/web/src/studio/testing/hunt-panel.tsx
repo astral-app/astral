@@ -21,6 +21,8 @@ type HuntPanelProps = { session: Session; plugin: string };
 
 const LARGEST_SEED = 1_000_000;
 
+const causeOf = ({ failure }: Crash) => `${failure.stage} ${failure.line} ${failure.message}`;
+
 /**
  * Tries events, messages and settings on a second phone until the addon fails, and lists the shortest way to each
  * failure.
@@ -33,13 +35,17 @@ export function HuntPanel(props: HuntPanelProps) {
 	const [problem, setProblem] = createSignal<string>();
 	let spare: SimulatedPhone | undefined;
 
-	function stop() {
-		setHunting(false);
+	function letGo() {
 		spare?.stop();
 		spare = undefined;
 	}
 
-	onCleanup(stop);
+	function stop() {
+		setHunting(false);
+		letGo();
+	}
+
+	onCleanup(letGo);
 
 	async function start() {
 		setHunting(true);
@@ -91,43 +97,43 @@ export function HuntPanel(props: HuntPanelProps) {
 		props.session.keepFile(on_phone ? PHONE_TEST_FILE : TEST_FILE, text);
 	}
 
-	const found = (crash: Crash, doubtful = false) => (
+	const found = (crash: () => Crash, doubtful = false) => (
 		<div class={['tests-result', { failed: !doubtful }]}>
 			<div class='console-row'>
 				<strong>
-					{crash.failure.stage === 'rule' || crash.failure.line === null
-						? `The ${crash.failure.stage}`
-						: `Line ${crash.failure.line}`}
+					{crash().failure.stage === 'rule' || crash().failure.line === null
+						? `The ${crash().failure.stage}`
+						: `Line ${crash().failure.line}`}
 				</strong>
-				<Button variant='secondary' size='sm' onClick={() => void play(crash)}>
+				<Button variant='secondary' size='sm' onClick={() => void play(crash())}>
 					Play on the phone
 				</Button>
-				<Show when={!doubtful && crash.failure.stage !== 'rule'}>
+				<Show when={!doubtful && crash().failure.stage !== 'rule'}>
 					<Button
 						variant='secondary'
 						size='sm'
 						title={
-							hasMadeUpAnswer(crash.attempt)
+							hasMadeUpAnswer(crash().attempt)
 								? `Replaces ${PHONE_TEST_FILE}`
 								: 'Replaces the test file above'
 						}
-						onClick={() => void keepTest(crash)}
+						onClick={() => void keepTest(crash())}
 					>
 						Save as test
 					</Button>
 				</Show>
 			</div>
-			<pre class='console-pre tests-error'>{crash.failure.message}</pre>
-			<Show when={hasMadeUpAnswer(crash.attempt)}>
+			<pre class='console-pre tests-error'>{crash().failure.message}</pre>
+			<Show when={hasMadeUpAnswer(crash().attempt)}>
 				<p class='console-muted'>
 					The answer from the web is made up. The real server may never send it.
 				</p>
 			</Show>
 			<ol class='console-muted'>
-				<For each={describeAttempt(crash.attempt)}>{(step) => <li>{step}</li>}</For>
+				<For each={describeAttempt(crash().attempt)}>{(step) => <li>{step}</li>}</For>
 			</ol>
-			<Show when={!doubtful && crash.failure.stage !== 'rule'}>
-				<ShortenedAddon session={props.session} crash={crash} />
+			<Show when={!doubtful && crash().failure.stage !== 'rule'}>
+				<ShortenedAddon session={props.session} crash={crash()} />
 			</Show>
 		</div>
 	);
@@ -163,14 +169,18 @@ export function HuntPanel(props: HuntPanelProps) {
 					</p>
 				)}
 			</Show>
-			<For each={report()?.crashes ?? quietCrashes()}>{(crash) => found(crash)}</For>
+			<For each={report()?.crashes ?? quietCrashes()} keyed={causeOf}>
+				{(crash) => found(crash)}
+			</For>
 			<Show when={report()?.unrepeated.length}>
 				<p class='console-muted'>
 					These failed once, but not when the same steps were done again. The cause may be
 					the time or something from outside the addon.
 				</p>
 			</Show>
-			<For each={report()?.unrepeated ?? []}>{(crash) => found(crash, true)}</For>
+			<For each={report()?.unrepeated ?? []} keyed={causeOf}>
+				{(crash) => found(crash, true)}
+			</For>
 			<Show when={!hunting() && (report()?.missed.length ?? 0) > 0 && report()}>
 				{(found) => (
 					<details>
