@@ -48,6 +48,15 @@ fn hunted(name: &str) -> (Simulator, PathBuf) {
 }
 
 fn phone_with(name: &str, install: impl FnOnce(&Path)) -> (Simulator, PathBuf) {
+    phone_at(NOW_MS, |_| Value::Null, name, install)
+}
+
+pub fn phone_at(
+    now_ms: f64,
+    answer: fn(&Value) -> Value,
+    name: &str,
+    install: impl FnOnce(&Path),
+) -> (Simulator, PathBuf) {
     let root = std::env::temp_dir().join(format!("astral-hunt-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let plugins = root.join("plugins");
@@ -59,17 +68,17 @@ fn phone_with(name: &str, install: impl FnOnce(&Path)) -> (Simulator, PathBuf) {
     .expect("settings");
     install(&plugins.join(name));
     let setup: Setup = serde_json::from_value(json!({
-        "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": NOW_MS, "scene": "lounge",
+        "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": now_ms, "scene": "lounge",
     }))
     .expect("a setup");
-    let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
+    let mut simulator = Simulator::start(setup, answer).expect("a phone");
     simulator.boot();
-    simulator.tick(NOW_MS);
+    simulator.tick(now_ms);
 
     (simulator, root)
 }
 
-fn copy_all(from: &Path, to: &Path) {
+pub fn copy_all(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("a folder");
 
     for entry in std::fs::read_dir(from).expect("a folder").flatten() {
@@ -172,7 +181,7 @@ fn leave_out(main: &Path, line: usize) {
     std::fs::write(main, changed.join("\n")).expect("a changed source");
 }
 
-fn id_in(addon: &Path) -> String {
+pub fn id_in(addon: &Path) -> String {
     std::fs::read_to_string(addon.join("manifest.toml"))
         .expect("a manifest")
         .lines()
@@ -182,7 +191,7 @@ fn id_in(addon: &Path) -> String {
         .to_owned()
 }
 
-fn add_screens(simulator: &mut Simulator) {
+pub fn add_screens(simulator: &mut Simulator) {
     for name in astral_phone::hunt::captures() {
         let bytes = std::fs::read(
             Path::new(env!("CARGO_MANIFEST_DIR"))

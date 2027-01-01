@@ -9,6 +9,9 @@ mod device;
 mod dress;
 
 #[cfg(target_os = "macos")]
+mod effects;
+
+#[cfg(target_os = "macos")]
 mod fast_clock;
 
 mod har;
