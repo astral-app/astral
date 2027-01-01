@@ -258,7 +258,8 @@ pub fn write_plugin_test(
     }
 }
 
-fn name_of(deed: &Deed) -> String {
+/// What a step does, in a few words.
+pub fn name_of(deed: &Deed) -> String {
     match deed {
         Deed::Gateway { event } => format!("receiving {}", event["t"].as_str().unwrap_or_default()),
         Deed::Setting { key, .. } => format!("setting {key}"),
@@ -273,6 +274,7 @@ fn name_of(deed: &Deed) -> String {
         Deed::Type { label, .. } => format!("typing into {label}"),
         Deed::Answer(answer) => format!("an answer from {}", answer.url),
         Deed::Restart => "a restart".to_owned(),
+        Deed::Unstored => "messages Discord has not stored".to_owned(),
     }
 }
 

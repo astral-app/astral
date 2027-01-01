@@ -88,6 +88,8 @@ pub enum Deed {
         element: String,
     },
     Restart,
+    /// Discord draws messages that are not in its store.
+    Unstored,
     /// A server answers requests for one address, those that wait for it included.
     Answer(WebAnswer),
 }
@@ -1000,6 +1002,7 @@ pub fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
         Deed::Say { text } => simulator.say(text),
         Deed::System { event } => simulator.announce(event),
         Deed::Restart => restart(plugin),
+        Deed::Unstored => simulator.lose_stored_messages(),
         Deed::Link { url } => {
             host::events::open_link(url);
         }

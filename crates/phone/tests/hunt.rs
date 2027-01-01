@@ -7,7 +7,7 @@ use astral_core::lua::fn_keyword::desugar;
 use astral_phone::addon_test::{AddonTest, Progress, Rules, Standing};
 use astral_phone::hunt::{Attempt, Deed, Hunt};
 use astral_phone::judge::trial::{Trial, Trying};
-use astral_phone::{Setup, Simulator, write_hunted_phone_test, write_hunted_test};
+use astral_phone::{Setup, Simulator, step_name, write_hunted_phone_test, write_hunted_test};
 use astral_world::World;
 use serde_json::{Value, json};
 
@@ -117,7 +117,31 @@ fn released() {
         Err(problem) => println!("{name}: {problem}"),
         Ok(mut hunt) => {
             hunt.step(&mut simulator, trials);
+            let tests: Vec<Value> = hunt
+                .crashes()
+                .map(|crash| json!(write_hunted_test(&crash.attempt, &crash.failure.message).text))
+                .collect();
+            let steps: Vec<Value> = hunt
+                .crashes()
+                .map(|crash| {
+                    json!(
+                        crash
+                            .attempt
+                            .deeds
+                            .iter()
+                            .map(step_name)
+                            .collect::<Vec<_>>()
+                    )
+                })
+                .collect();
             let mut report = json!(hunt.report());
+
+            for (at, (test, steps)) in tests.into_iter().zip(steps).enumerate() {
+                report["crashes"][at]["test"] = test;
+                report["crashes"][at]["steps"] = steps;
+            }
+
+            report["id"] = json!(id);
             report["missed"] = json!(report["missed"].as_array().map_or(0, Vec::len));
             report["name"] = json!(name);
             report["seconds"] = json!(begun.elapsed().as_secs());
@@ -353,6 +377,7 @@ hunts! {
     zero_slowmode 3,
     unicode_emoji 3,
     unseen_message 6,
+    unstored_message 6,
     endless_loop 5,
     failing_start 1,
     being_mentioned 3,

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::repo;
 
-const USAGE: &str = "usage: astral issues <triage <number> | stale | forms [--check]> (triage and stale read GITHUB_REPOSITORY and GH_TOKEN)";
+const USAGE: &str = "usage: astral issues <triage <number> | stale | bugs <reports> | forms [--check]> (triage, stale and bugs read GITHUB_REPOSITORY and GH_TOKEN)";
 const NEEDS_PLUGIN: &str = "needs-plugin";
 const INVALID: &str = "invalid";
 const TEMPLATE_MARKER: &str = "<!-- astral-triage:template -->";
@@ -14,6 +14,8 @@ const PLUGIN_MARKER: &str = "<!-- astral-triage:plugin -->";
 const STALE_MARKER: &str = "<!-- astral-triage:stale -->";
 const AUTHORS_MARKER: &str = "<!-- astral-triage:authors -->";
 const STALE_DAYS: i64 = 7;
+const BUG_FINDER: &str = "bug-finder";
+const MOST_BUGS: usize = 10;
 const NO_PLUGIN: [&str; 4] = ["", "None", "Not a plugin", "_No response_"];
 const PLUGIN_AREA: &str = "A plugin";
 const AREA_LABEL: &str = "Where is the problem?";
@@ -573,6 +575,128 @@ fn stale() -> Result<(), String> {
     Ok(())
 }
 
+/// A way the nightly bug finder made a released addon fail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bug {
+    pub marker: String,
+    pub title: String,
+    pub text: String,
+}
+
+/// Reads what the bug finder printed: one `REPORT` line with JSON for each addon.
+pub fn bugs_in(reports: &str) -> Vec<Bug> {
+    reports
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line.strip_prefix("REPORT ")?).ok())
+        .flat_map(|report| {
+            let id = text_of(&report["id"]);
+            let crashes = report["crashes"].as_array().cloned().unwrap_or_default();
+
+            crashes
+                .into_iter()
+                .map(move |crash| bug_of(&id, &crash))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+fn text_of(value: &Value) -> String {
+    value.as_str().unwrap_or_default().to_owned()
+}
+
+fn bug_of(id: &str, crash: &Value) -> Bug {
+    let message = text_of(&crash["failure"]["message"]);
+    let first = message.lines().next().unwrap_or_default().trim().to_owned();
+    let steps: String = crash["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .enumerate()
+        .map(|(at, step)| format!("{}. {step}\n", at + 1))
+        .collect();
+    let test = text_of(&crash["test"]);
+
+    Bug {
+        marker: format!("<!-- astral-bug-finder:{} -->", first.replace("--", "- -")),
+        title: format!("{id} fails: {first}"),
+        text: format!(
+            "The nightly bug finder made `{id}` fail on the simulated phone.\n\n```\n{message}\n```\n\nSteps:\n\n{steps}\nA test that repeats it, for the addon's `tests` folder:\n\n```lua\n{test}```\n\nIt is reported once. Close it as not planned to never hear of it again."
+        ),
+    }
+}
+
+/// The bugs nobody was told about: neither open nor closed as not planned.
+pub fn new_bugs(found: Vec<Bug>, known: &[Value]) -> Vec<Bug> {
+    let mut seen = BTreeSet::new();
+
+    found
+        .into_iter()
+        .filter(|bug| {
+            let is_known = known.iter().any(|issue| {
+                issue["body"]
+                    .as_str()
+                    .is_some_and(|body| body.contains(&bug.marker))
+            });
+
+            !is_known && seen.insert(bug.marker.clone())
+        })
+        .collect()
+}
+
+fn bugs(reports: &Path) -> Result<(), String> {
+    let text = std::fs::read_to_string(reports)
+        .map_err(|error| format!("Failed to read {}: {error}", reports.display()))?;
+    let found = bugs_in(&text);
+
+    if found.is_empty() {
+        println!("no addon failed");
+        return Ok(());
+    }
+
+    let github = GitHub::from_environment()?;
+    let mut known = Vec::new();
+
+    for page in 1.. {
+        let issues = github.get(&format!(
+            "issues?state=all&labels={BUG_FINDER}&per_page=100&page={page}"
+        ))?;
+        let issues = issues.as_array().cloned().unwrap_or_default();
+        let is_last = issues.len() < 100;
+        known.extend(
+            issues
+                .into_iter()
+                .filter(|issue| issue["state"] == "open" || issue["state_reason"] == "not_planned"),
+        );
+
+        if is_last {
+            break;
+        }
+    }
+
+    let fresh = new_bugs(found, &known);
+    let left_out = fresh.len().saturating_sub(MOST_BUGS);
+
+    for bug in fresh.iter().take(MOST_BUGS) {
+        github.send(
+            "POST",
+            "issues",
+            Some(json!({
+                "title": bug.title,
+                "body": format!("{}\n{}", bug.marker, bug.text),
+                "labels": [BUG_FINDER],
+            })),
+        )?;
+        println!("reported: {}", bug.title);
+    }
+
+    if left_out > 0 {
+        println!("{left_out} more were not reported tonight");
+    }
+
+    Ok(())
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments
         .iter()
@@ -582,6 +706,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     {
         ["triage", number] => triage(number.parse().map_err(|_| USAGE.to_owned())?),
         ["stale"] => stale(),
+        ["bugs", reports] => bugs(Path::new(reports)),
         ["forms"] => forms(false),
         ["forms", "--check"] => forms(true),
         _ => Err(USAGE.to_owned()),

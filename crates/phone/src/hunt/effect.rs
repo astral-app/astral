@@ -329,7 +329,7 @@ fn is_felt(effect: &Value) -> bool {
 fn is_showable(deed: &Deed) -> bool {
     !matches!(
         deed,
-        Deed::Shown { .. } | Deed::Restart | Deed::Timer { .. }
+        Deed::Shown { .. } | Deed::Restart | Deed::Timer { .. } | Deed::Unstored
     )
 }
 
