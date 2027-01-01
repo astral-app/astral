@@ -27,7 +27,7 @@ pub fn output_directory() -> PathBuf {
 }
 
 pub fn symbols_path() -> PathBuf {
-    repo::path(&["target", TRIPLE, &repo::rust_profile(), SYMBOLS])
+    repo::build_path(&[TRIPLE, &repo::rust_profile(), SYMBOLS])
 }
 
 fn linux_environment(minimum_ios: &str) -> Result<Vec<(String, String)>, String> {
@@ -161,7 +161,7 @@ fn cross_build_with_profile(
     }
 
     repo::build_phone_library(profile, &variables, &arguments)?;
-    Ok(repo::path(&["target", TRIPLE, profile, artifact]))
+    Ok(repo::build_path(&[TRIPLE, profile, artifact]))
 }
 
 fn tool(name: &str) -> Result<String, String> {
@@ -305,7 +305,7 @@ pub fn build(suffix: &str) -> Result<Vec<PathBuf>, String> {
     let built = build_library(&version)?;
     let library = std::fs::read(&built).map_err(|error| format!("{}: {error}", built.display()))?;
     check_swift_part(&library, &repo::rust_profile())?;
-    let work = repo::path(&["target", TRIPLE, &repo::rust_profile(), "package"]);
+    let work = repo::build_path(&[TRIPLE, &repo::rust_profile(), "package"]);
 
     if work.exists() {
         std::fs::remove_dir_all(&work).map_err(|error| error.to_string())?;
