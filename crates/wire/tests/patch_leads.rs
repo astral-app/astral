@@ -2,6 +2,7 @@ use core::ffi::{CStr, c_char, c_int};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use astral_wire::abi::{AstralNodePatch, AstralPatchTarget, PATCH_EVENTS, PATCH_PROPS};
+use astral_wire::children::{wire_expand_child_edits, wire_reset_child_lists};
 use astral_wire::format::{MAX_SPANS, Span, wire_scan};
 use astral_wire::out::{AstralWireBuffer, Out};
 
@@ -51,8 +52,16 @@ fn frame(write: impl FnOnce(&mut Out)) -> String {
 
     let mut out = Out::default();
     let mut changed = 0;
+    let mut expanded = 0;
 
     unsafe {
+        wire_expand_child_edits(
+            bytes.as_ptr(),
+            bytes.len(),
+            spans.as_mut_ptr(),
+            &mut count,
+            &mut expanded,
+        );
         wire_patch_nodes(
             bytes.as_ptr(),
             spans.as_ptr(),
@@ -242,4 +251,58 @@ fn a_row_patched_by_its_id_is_still_known_by_the_path_to_it() {
         "{drawn}"
     );
     set_prefixes(&[]);
+}
+
+#[test]
+fn a_path_reaches_a_row_drawn_before_the_addon_started() {
+    const STACK: i32 = 31;
+    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    name_properties();
+    wire_reset_child_lists();
+    *PATCH.lock().unwrap() = None;
+    astral_wire_set_node_patcher(Some(row_patcher));
+    set_prefixes(&[]);
+
+    frame(|out| {
+        out.create(STACK, b"stack", 1);
+        out.prop_number(current().height, 50.0);
+        out.create(STACK + 1, b"view", 2);
+        out.prop_string(current().accessibility_id, b"dm.row:100000000000000009");
+        out.prop_quad(current().margin, [8.0, 4.0, 8.0, 1.0]);
+        out.create(STACK + 2, b"stack", 1);
+        out.prop_number(current().gap, 2.0);
+        out.put_children(STACK, &[STACK + 1, STACK + 2]);
+    });
+    frame(|out| {
+        out.update(STACK, 1);
+        out.prop_number(current().height, 53.0);
+    });
+
+    const PATHS: [&CStr; 3] = [c"dm.row:\x1e^", c"dm.row:\x1e^>", c"dm.row:\x1e^>+"];
+
+    for known in 1..=PATHS.len() {
+        set_prefixes(&PATHS[..known]);
+    }
+
+    let drawn = with_new_patch(Some(
+        json!({ "height": 93, "margin": [8, 44, 8, 1], "gap": 6 }),
+    ))
+    .expect("the addon reaches the row");
+    assert!(
+        drawn.contains(&format!("[{},5,6]", current().gap)),
+        "the layer beside the row: {drawn}"
+    );
+    assert!(
+        drawn.contains(&format!("[{},5,93]", current().height))
+            && drawn.contains(&format!("[{},9,[8,44,8,1]]", current().margin)),
+        "{drawn}"
+    );
+
+    set_prefixes(&[]);
+    let restored = with_new_patch(None).expect("puts the row back");
+    assert!(
+        restored.contains(&format!("[{},5,53]", current().height))
+            && restored.contains(&format!("[{},9,[8,4,8,1]]", current().margin)),
+        "{restored}"
+    );
 }
