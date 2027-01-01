@@ -193,6 +193,7 @@ pub fn clear() -> u64 {
     let Some(directory) = directory() else {
         return 0;
     };
+
     let kept: BTreeSet<String> = pins()
         .iter()
         .flat_map(|pinned| pinned.keys().cloned())
@@ -447,6 +448,7 @@ mod tests {
             let used = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(age);
             (used, PICTURE_BYTES, PathBuf::from(name))
         };
+
         let files = vec![file(1, "a"), file(2, "b"), file(3, "c"), file(4, "d")];
         let pinned = ["a", "b", "c", "d"]
             .into_iter()
@@ -472,6 +474,7 @@ mod tests {
             .to_vec(),
             busy: Vec::new(),
         };
+
         let taken: Vec<String> = std::iter::from_fn(|| queue.take()).collect();
         assert_eq!(
             taken,
