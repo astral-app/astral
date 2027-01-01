@@ -21,7 +21,7 @@ const GRAVITY_CENTER: i32 = 17;
 const GRAVITY_TOP_START: i32 = 48 | 8_388_611;
 const MEASURE_UNSPECIFIED: i32 = 0;
 const ACTION_DOWN: i32 = 0;
-const NOTED_PREFIXES: [&str; 2] = ["navigation.channel:", "message.sticker:"];
+const NOTED_PREFIX: &str = "message.sticker:";
 const MAXIMUM_VISITED: usize = 4096;
 
 struct Touch {
@@ -103,9 +103,8 @@ fn under(env: &mut Env, root: &JObject, x: i32, y: i32, density: f64) -> Result<
                 .l()?;
             let identifier = java::text(env, &name)?;
 
-            if NOTED_PREFIXES
-                .iter()
-                .any(|prefix| identifier.starts_with(prefix))
+            if identifier.starts_with(NOTED_PREFIX)
+                || astral_core::wire::ids::is_channel_row(&identifier)
             {
                 under.identifier = Some(identifier);
                 return Ok(under);
@@ -192,6 +191,8 @@ fn note_pressed(env: &mut Env, activity: &JObject, x: f32, y: f32) -> Result<Opt
                 identifier.len(),
             )
         };
+    } else {
+        astral_core::wire::ids::note_unnamed_press();
     }
 
     Ok(found.area)

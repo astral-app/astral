@@ -20,7 +20,6 @@ use crate::runtime::shared::Sendable;
 use crate::runtime::swizzle::{Kind, replace};
 
 const OVERFLOW_ACTION_PREFIX: &str = "astral.tap.overflow.";
-const CHANNEL_PREFIX: &str = "navigation.channel:";
 const TOUCHES: isize = 0;
 const BEGAN: isize = 0;
 const MESSAGE_DEPTH: u32 = 12;
@@ -210,12 +209,14 @@ fn message_at(view: &AnyObject) -> u64 {
 
 fn note_pressed_identifier(view: &AnyObject) {
     let channel = ancestors(view).find_map(|current| {
-        identifier_of(&current).filter(|identifier| identifier.starts_with(CHANNEL_PREFIX))
+        identifier_of(&current)
+            .filter(|identifier| astral_core::wire::ids::is_channel_row(identifier))
     });
 
     let Some(identifier) =
         channel.or_else(|| ancestors(view).find_map(|current| identifier_of(&current)))
     else {
+        astral_core::wire::ids::note_unnamed_press();
         return;
     };
 
