@@ -619,7 +619,7 @@ fn note_runtime_engine(environment: &mut Value) {
         return;
     }
 
-    add_marker(environment, "Discord on React Native".to_owned());
+    add_marker(environment, "Discord on React Native");
 }
 
 fn note_scrolling(environment: &mut Value) {
@@ -628,7 +628,7 @@ fn note_scrolling(environment: &mut Value) {
     if seen.frames >= ENOUGH_FRAMES {
         add_marker(
             environment,
-            format!(
+            &format!(
                 "scrolling {:.1}% late, longest {} ms",
                 seen.late_percent(),
                 seen.longest.as_millis()
@@ -637,7 +637,7 @@ fn note_scrolling(environment: &mut Value) {
     }
 }
 
-fn add_marker(environment: &mut Value, marker: String) {
+fn add_marker(environment: &mut Value, marker: &str) {
     let marker = json!(marker);
 
     match environment["markers"].as_array_mut() {
