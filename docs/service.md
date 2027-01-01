@@ -55,7 +55,7 @@ whizzler astral worker secret apps/service GITHUB_APP_KEY < key.pem
 whizzler astral worker secret apps/crash-intake GITHUB_APP_KEY < key.pem
 ```
 
-Without the key each server logs an error on every try, and `GET /v1/workflows/timer` and `https://crash.astral.llc/v1/filing` answer `{"works": false}`, which fails the nightly run.
+Without the key each server logs an error on every try, and `GET /v1/workflows/timer` and `https://crash.astral.llc/v1/filing` answer `{"works": false, "key": false}`. The nightly run then only warns. It fails when a server has the key and still can't act on GitHub.
 
 ## Crash reports
 
