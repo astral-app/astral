@@ -79,10 +79,17 @@ fn owner_of(relative: &Path) -> Owner {
     }
 }
 
-fn identity(metadata: &Metadata) -> (u64, u64) {
+#[cfg(unix)]
+fn identity(metadata: &Metadata) -> Option<(u64, u64)> {
     use std::os::unix::fs::MetadataExt;
 
-    (metadata.dev(), metadata.ino())
+    Some((metadata.dev(), metadata.ino()))
+}
+
+/// The studio's phone keeps its files in memory, where no two share a place.
+#[cfg(not(unix))]
+fn identity(_metadata: &Metadata) -> Option<(u64, u64)> {
+    None
 }
 
 fn walk(folder: &Path, depth: usize, found: &mut Vec<(PathBuf, Metadata)>) {
@@ -118,7 +125,7 @@ pub fn measure(root: &Path) -> Use {
     let mut used = Use::default();
 
     for (owner, metadata) in owned {
-        if counted.insert(identity(&metadata)) {
+        if identity(&metadata).is_none_or(|file| counted.insert(file)) {
             used.total += metadata.len();
             *used.owners.entry(owner).or_default() += metadata.len();
         }
