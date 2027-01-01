@@ -1,7 +1,9 @@
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use astral_core::lua::host::rooms::{Key, leave_for_good, listed};
+use astral_core::lua::host::rooms::{
+    Key, MESSAGES_PER_WINDOW, Order, Pace, WINDOW, leave_for_good, listed,
+};
 use astral_core::lua::host::sockets::{Host, Outgoing, host_event, set_host};
 use astral_core::lua::host::{self as lua_host, sheet_event};
 use serde_json::{Value, json};
@@ -16,6 +18,13 @@ const JOIN: &str =
 static SHEETS: Mutex<Vec<(u64, Value)>> = Mutex::new(Vec::new());
 static OPENED: Mutex<Vec<(u64, String)>> = Mutex::new(Vec::new());
 static SENT: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
+}
 
 fn eventually(what: &str, ready: impl Fn() -> bool) {
     let started = Instant::now();
@@ -76,13 +85,16 @@ fn an_invite_opens_the_same_room_only_for_the_same_plugin_and_name() {
     let guest = Key::from_invite(&key.invite()).unwrap();
     let here = key.seal("one", "board");
     let there = guest.seal("one", "board");
-    let sealed = here.close("a1", b"hello").unwrap();
+    let sealed = here.close("a1", 7, b"hello").unwrap();
 
     assert_eq!(guest, key);
     assert_eq!(here.room, there.room);
     assert_eq!(here.room.len(), 32);
     assert!(!sealed.contains("hello"));
-    assert_eq!(there.open("a1", &sealed).as_deref(), Some("hello"));
+    assert_eq!(
+        there.open("a1", &sealed),
+        Some((Some(7), "hello".to_owned()))
+    );
     assert_eq!(there.open("b2", &sealed), None);
     assert_ne!(guest.seal("two", "board").room, here.room);
     assert_eq!(guest.seal("one", "chess").open("a1", &sealed), None);
@@ -125,7 +137,7 @@ fn a_room_opens_only_after_a_yes_and_carries_sealed_messages() {
     assert!(!url.contains(invite.trim_start_matches("astral-room:")));
     assert_eq!(listed(PLUGIN)[0].members, 2);
 
-    let hello = guest.close("b2", b"hi").unwrap();
+    let hello = guest.close("b2", now_ms(), b"hi").unwrap();
     from_server(
         request,
         &json!({ "event": "message", "from": "c3", "data": hello }),
@@ -149,7 +161,10 @@ fn a_room_opens_only_after_a_yes_and_carries_sealed_messages() {
         "true"
     );
     let sent = SENT.lock().unwrap().pop().unwrap();
-    assert_eq!(guest.open("a1", &sent).as_deref(), Some("move"));
+    assert_eq!(
+        guest.open("a1", &sent).map(|(_, text)| text).as_deref(),
+        Some("move")
+    );
 
     host_event(
         request,
@@ -180,4 +195,34 @@ fn a_room_opens_only_after_a_yes_and_carries_sealed_messages() {
     asked();
     assert!(OPENED.lock().unwrap().is_empty());
     stop_host();
+}
+
+#[test]
+fn a_message_passed_on_twice_late_or_out_of_order_is_refused() {
+    const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+    let now = 10 * DAY_MS;
+    let mut order = Order::default();
+
+    assert!(order.accepts("a1", Some(now), now));
+    assert!(!order.accepts("a1", Some(now), now));
+    assert!(order.accepts("a1", Some(now + 2), now));
+    assert!(!order.accepts("a1", Some(now + 1), now));
+    assert!(!order.accepts("a1", None, now));
+    assert!(!order.accepts("b2", Some(now - 2 * DAY_MS), now));
+    assert!(order.accepts("an older astral", None, now));
+    assert!(order.accepts("an older astral", None, now));
+}
+
+#[test]
+fn a_phone_never_sends_more_than_the_limit_in_any_ten_seconds() {
+    let start = Instant::now();
+    let mut pace = Pace::default();
+    let late = WINDOW - Duration::from_millis(1);
+
+    for _ in 0..MESSAGES_PER_WINDOW {
+        assert!(pace.may_send(start + late));
+    }
+
+    assert!(!pace.may_send(start + WINDOW));
+    assert!(pace.may_send(start + late + WINDOW));
 }

@@ -17,6 +17,9 @@ version = "1.2"
 default-features = false
 features = ["parse", "serde"]
 
+[dependencies.astral-github-app]
+path = "../../crates/github-app"
+
 [dependencies.astral-sync-format]
 path = "../../crates/sync-format"
 

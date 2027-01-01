@@ -170,8 +170,14 @@ pub fn review_text(review: &Review) -> String {
     }
 
     if let Some(reply) = &review.reply {
+        let text = if review.changed_after_reply() {
+            "ASTRAL_REVIEW_REPLY_BEFORE"
+        } else {
+            "ASTRAL_REVIEW_REPLY_FROM"
+        };
+
         lines.push(tr_with(
-            "ASTRAL_REVIEW_REPLY_FROM",
+            text,
             &[
                 ("name", review.reply_author.clone().unwrap_or_default()),
                 ("reply", reply.clone()),

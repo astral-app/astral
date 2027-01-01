@@ -1,12 +1,20 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use astral_search_rank::{Entry, popularity, rank_scored};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Deserialize;
 use tokio::sync::Mutex;
 
 use crate::Error;
 
 const ADDRESS: &str = "https://astral.llc/catalog/index.toml";
+const SIGNATURE: &str = "https://astral.llc/catalog/index.toml.sig";
+const INSTALLS: &str = "https://api.astral.llc/v1/addons/installs";
+const KEY: &str = include_str!("../../../keys/plugin-signing.pub");
 const PAGES: &str = "https://astral.llc/addons";
 const FRESH: Duration = Duration::from_secs(30 * 60);
 const KINDS: [(&str, &str); 8] = [
@@ -40,6 +48,8 @@ pub struct Addon {
     pub updated: i64,
     #[serde(skip)]
     pub kind: &'static str,
+    #[serde(skip)]
+    pub installs: u64,
 }
 
 impl Addon {
@@ -80,34 +90,45 @@ pub fn parse(text: &str) -> Result<Vec<Addon>, toml::de::Error> {
     Ok(addons)
 }
 
-fn rank(addon: &Addon, wanted: &str) -> Option<u8> {
-    let name = addon.name.to_lowercase();
+/// Checks astral's signature on the catalog, so nobody in between can change what the bot recommends.
+pub fn is_signed(catalog: &[u8], signature: &str) -> bool {
+    let key = STANDARD
+        .decode(KEY.trim())
+        .ok()
+        .and_then(|key| <[u8; 32]>::try_from(key).ok())
+        .and_then(|key| VerifyingKey::from_bytes(&key).ok());
+    let signature = STANDARD
+        .decode(signature.trim())
+        .ok()
+        .and_then(|bytes| Signature::from_slice(&bytes).ok());
 
-    if name == wanted || addon.id == wanted {
-        Some(0)
-    } else if name.starts_with(wanted) {
-        Some(1)
-    } else if name.split_whitespace().any(|word| word.starts_with(wanted)) {
-        Some(2)
-    } else if name.contains(wanted) || addon.id.contains(wanted) {
-        Some(3)
-    } else if addon.description.to_lowercase().contains(wanted) {
-        Some(4)
-    } else {
-        None
-    }
+    key.zip(signature)
+        .is_some_and(|(key, signature)| key.verify_strict(catalog, &signature).is_ok())
 }
 
-/// The addons that match what someone typed, the closest names first.
+/// The addons that match what someone typed, in the order the marketplace shows them.
 pub fn search<'a>(addons: &'a [Addon], typed: &str) -> Vec<&'a Addon> {
-    let wanted = typed.trim().to_lowercase();
-    let mut found: Vec<(u8, &Addon)> = addons
-        .iter()
-        .filter_map(|addon| rank(addon, &wanted).map(|rank| (rank, addon)))
-        .collect();
-    found.sort_by_key(|(rank, addon)| (*rank, addon.name.to_lowercase()));
+    if let Some(addon) = addons.iter().find(|addon| addon.id == typed.trim()) {
+        return vec![addon];
+    }
 
-    found.into_iter().map(|(_, addon)| addon).collect()
+    let makers: Vec<String> = addons.iter().map(Addon::makers).collect();
+    let entries: Vec<Entry> = addons
+        .iter()
+        .zip(&makers)
+        .map(|(addon, makers)| Entry {
+            name: &addon.name,
+            id: &addon.id,
+            description: &addon.description,
+            authors: makers,
+            popularity: popularity(addon.installs, None),
+        })
+        .collect();
+
+    rank_scored(typed, &entries, &|_| 0.0)
+        .into_iter()
+        .map(|index| &addons[index])
+        .collect()
 }
 
 type Kept = Option<(Instant, Arc<[Addon]>)>;
@@ -144,9 +165,31 @@ impl Catalog {
         }
     }
 
-    async fn fetch(&self) -> Result<Vec<Addon>, Error> {
-        let answer = self.client.get(ADDRESS).send().await?.error_for_status()?;
+    async fn read(&self, address: &str) -> Result<String, Error> {
+        let answer = self.client.get(address).send().await?.error_for_status()?;
 
-        Ok(parse(&answer.text().await?)?)
+        Ok(answer.text().await?)
+    }
+
+    async fn installs(&self) -> Result<HashMap<String, u64>, Error> {
+        Ok(serde_json::from_str(&self.read(INSTALLS).await?)?)
+    }
+
+    async fn fetch(&self) -> Result<Vec<Addon>, Error> {
+        let catalog = self.read(ADDRESS).await?;
+
+        if !is_signed(catalog.as_bytes(), &self.read(SIGNATURE).await?) {
+            return Err("The catalog doesn't carry astral's signature.".into());
+        }
+
+        let installs = self.installs().await.unwrap_or_default();
+
+        Ok(parse(&catalog)?
+            .into_iter()
+            .map(|addon| Addon {
+                installs: installs.get(&addon.id).copied().unwrap_or(0),
+                ..addon
+            })
+            .collect())
     }
 }

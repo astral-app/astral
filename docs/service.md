@@ -46,9 +46,20 @@ A cron run every 15 minutes scans up to 6 changed `#support` threads and reads 3
 
 ## Timed workflows
 
-GitHub starts scheduled workflows hours late or not at all. The same cron run therefore starts them itself (`src/workflows.rs`): `crash-issues.yml` and `dependabot-merge.yml` every 15 minutes, `discord-pin.yml` and `beta.yml` every hour, and `discord-compat.yml` every six hours. The workflows keep their own schedules as a fallback, and their concurrency groups stop two runs from overlapping.
+GitHub starts scheduled workflows hours late or not at all. The same cron run therefore starts them itself (`src/workflows.rs`): `dependabot-merge.yml` every 15 minutes, `discord-pin.yml` and `beta.yml` every hour, and `discord-compat.yml` every six hours. The workflows keep their own schedules as a fallback, and their concurrency groups stop two runs from overlapping.
 
-It needs the secret `GITHUB_WORKFLOWS_TOKEN`, a fine-grained GitHub token for `astral-app/astral` with only the repository permission Actions: Read and write. Without the secret nothing is started. To set it: `whizzler astral worker secret apps/service GITHUB_WORKFLOWS_TOKEN` with the token on standard input.
+Both servers act on GitHub as the astral app (`crates/github-app`): they sign in with its private key and buy a token that lasts an hour. The app needs the repository permissions Actions: Read and write and Issues: Read and write. Create a key under the app's settings, Private keys, then give it to both servers:
+
+```sh
+whizzler astral worker secret apps/service GITHUB_APP_KEY < key.pem
+whizzler astral worker secret apps/crash-intake GITHUB_APP_KEY < key.pem
+```
+
+Without the key each server logs an error on every try, and `GET /v1/workflows/timer` and `https://crash.astral.llc/v1/filing` answer `{"works": false}`, which fails the nightly run.
+
+## Crash reports
+
+`apps/crash-intake` answers `https://crash.astral.llc`. One Durable Object (`src/ledger.rs`) keeps every crash, so reports that arrive together are all counted. Twenty seconds after a new crash, or a known one in a new version, it opens an issue or comments on the one with the same fingerprint or the same frames. Every hour it reads which pull request closed a crash issue and records the first version with the fix, so phones can say that an update helps. Write "Fixed in #123" in a comment to name another pull request than the one that closed the issue.
 
 ## The bot
 
@@ -60,7 +71,7 @@ It needs a process that keeps running, which a Worker can't be. `.github/workflo
 docker run --detach --name astral-bot --restart unless-stopped --pull always --env-file bot.env ghcr.io/astral-app/astral-bot
 ```
 
-The running bot renews a lease with `POST /v1/bot/lease` every five minutes, signed in with its own token. While the lease lasts, 12 minutes, the stand-in below stays offline, so nobody gets two answers.
+Once Discord has accepted its sign-in, the bot renews a lease with `POST /v1/bot/lease` every five minutes, signed in with its own token. While the lease lasts, 12 minutes, the stand-in below stays offline, so nobody gets two answers. A bot that stops gives the lease back with `DELETE /v1/bot/lease`, and the stand-in is online again at once.
 
 ### The stand-in
 
@@ -140,7 +151,7 @@ Only public `https` names are reachable: no IP addresses, ports, local names, or
 
 `GET /v1/rooms/<room>` with `Upgrade: websocket` joins a room of 32 hexadecimal digits, which phones derive from an invite the server never gets. One `Room` Durable Object per room passes each text message on to the others as `{"event": "message", "from", "data"}`, and tells them who `joined` and `left` by a random name made for the connection. The first message is `{"event": "welcome", "me", "members"}`.
 
-A room holds 16 members. A message may have 12 KB and a member may send 100 in 10 seconds; more closes the connection. An address may join as often as the studio relay's limit allows. The connections hibernate, so a quiet room costs nothing, and nothing is stored or logged: not the messages, the names or the addresses. The object never receives the caller's address or headers.
+A room holds 16 members. A message may have 12 KB and a member may send 200 in 10 seconds; more closes the connection. Phones stop at 80 in any 10 seconds, so a slow network that delivers messages together never gets there. An address may join as often as the studio relay's limit allows. The connections hibernate, so a quiet room costs nothing, and nothing is stored or logged: not the messages, the names or the addresses. The object never receives the caller's address or headers.
 
 ## Studio server mirror
 

@@ -110,8 +110,8 @@ jobs:
               fi
               url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/issues/$number"
             fi
-            jq -n --arg fingerprint "$fingerprint" --argjson number "$number" --arg url "$url" \
-              '{fingerprint: $fingerprint, number: $number, url: $url}' |
+            jq --argjson number "$number" --arg url "$url" \
+              '{fingerprint, news, number: $number, url: $url}' <<<"$entry" |
               curl --fail --silent --show-error -H "Authorization: Bearer $SYNC_TOKEN" -H "content-type: application/json" \
                 --data @- "$INTAKE/v1/synced" >/dev/null
           done

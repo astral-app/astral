@@ -2,8 +2,8 @@ use crate::account::{caller, signed_out};
 use crate::linked_roles::{DISCORD_API, bearer, console_error, send_json};
 use crate::mirror::{
     Channel, Guild, Member, Message, Mirror, Person, Thread, ThreadList, User, channel_list,
-    everyone_reads, mentioned_roles, message, mirrored_post, newest_posts, person, profile,
-    public_forums, server,
+    everyone_reads, has_left, mentioned_roles, message, mirrored_post, newest_posts, person,
+    profile, public_forums, server,
 };
 use crate::support_scan::GUILD;
 use crate::{api, api::now_ms};
@@ -107,14 +107,19 @@ async fn meet(token: &str, guild: &Guild, users: &BTreeMap<String, User>, known:
             console_error(&format!("Failed to read the mirrored member {id}: {error}"));
         }
 
-        if member.is_err() && current.is_some() {
+        let answered = match &member {
+            Ok(_) => true,
+            Err(error) => has_left(&error.to_string()),
+        };
+
+        if !answered && current.is_some() {
             continue;
         }
 
         known.insert(
             id.clone(),
             KnownPerson {
-                read_at: if member.is_ok() { now } else { 0 },
+                read_at: if answered { now } else { 0 },
                 person: person(
                     guild,
                     member

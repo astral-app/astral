@@ -589,7 +589,7 @@ end)
 - **Asking.** Both sides answer a question naming the plugin and the room, every time. The plugin's page lists its open rooms with how many are in them, and a Leave button.
 - **What the server sees.** The invite holds a random key. The phones derive from it, the plugin's ID and the room's name both the room's address and the key that seals every message, so `api.astral.llc` sees sealed text and the network addresses of the phones connected to it. It keeps nothing.
 - **What the others see.** A random name for this visit, never a network address or an account. Text from messages or the signed-in account is refused by `astral.room.send`.
-- **What a seal proves.** That the text comes from someone with the invite. It does not say which person that is, so don't act on a message as if it came from the user.
+- **What a seal proves.** That the text comes from someone with the invite, and that it is newer than the last one of that sender. Phones drop a message that the server repeats, swaps or brings a day late. It does not say which person that is, so don't act on a message as if it came from the user.
 
 ## Internal plugins
 

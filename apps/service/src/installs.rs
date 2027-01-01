@@ -11,7 +11,10 @@ const COUNTS_CACHE_SECONDS: u64 = 1800;
 const MAX_ID_LENGTH: usize = 64;
 const MAX_ADDONS: f64 = 4096.0;
 
-const REMEMBER_SEEN: &str = "INSERT INTO install_seen (key, seen_at) VALUES (?1, ?2) \
+const SECRET: &str = "DISCORD_CLIENT_SECRET";
+
+const REMEMBER_SEEN: &str = "INSERT INTO install_seen (key, seen_at) SELECT ?1, ?2 \
+     WHERE NOT EXISTS (SELECT 1 FROM install_seen WHERE key = ?4 AND seen_at >= ?3) \
      ON CONFLICT (key) DO UPDATE SET seen_at = excluded.seen_at WHERE install_seen.seen_at < ?3";
 
 const COUNT_INSTALL: &str = "INSERT INTO install_counts (id, installs) SELECT ?1, 1 \
@@ -38,8 +41,10 @@ pub fn is_addon_id(id: &str) -> bool {
         })
 }
 
-pub fn seen_key(id: &str, address: &str) -> String {
-    let digest = Sha256::digest(format!("{id}\n{address}").as_bytes());
+/// Names a phone's address and an addon for one day. Without the secret nobody can try out which address it was.
+pub fn seen_key(secret: &str, day: i64, id: &str, address: &str) -> String {
+    let digest =
+        Sha256::digest(format!("astral-installs\n{secret}\n{day}\n{id}\n{address}").as_bytes());
 
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -48,11 +53,25 @@ fn now_seconds() -> f64 {
     (Date::now().as_millis() / 1000) as f64
 }
 
-async fn first_sighting(database: &D1Database, key: &str) -> Result<bool> {
+/// Remembers the phone under today's key, unless it was already seen under yesterday's within a day.
+async fn first_sighting(
+    database: &D1Database,
+    secret: &str,
+    id: &str,
+    address: &str,
+) -> Result<bool> {
     let now = now_seconds();
+    let today = (now / SEEN_SECONDS) as i64;
+    let key = seen_key(secret, today, id, address);
+    let yesterday = seen_key(secret, today - 1, id, address);
     let remembered = database
         .prepare(REMEMBER_SEEN)
-        .bind(&[key.into(), now.into(), (now - SEEN_SECONDS).into()])?
+        .bind(&[
+            key.into(),
+            now.into(),
+            (now - SEEN_SECONDS).into(),
+            yesterday.into(),
+        ])?
         .run()
         .await?;
 
@@ -74,7 +93,9 @@ async fn count_install(request: Request, context: RouteContext<()>) -> Result<Re
         .get("cf-connecting-ip")?
         .unwrap_or_default();
 
-    if first_sighting(&database, &seen_key(&id, &address)).await? {
+    let secret = context.secret(SECRET)?.to_string();
+
+    if first_sighting(&database, &secret, &id, &address).await? {
         database
             .prepare(COUNT_INSTALL)
             .bind(&[id.as_str().into(), MAX_ADDONS.into()])?

@@ -97,3 +97,34 @@ fn few_reviews_count_less_than_many() {
     assert!(popularity(0, None) < popularity(5_000, None));
     assert!(popularity(10_000_000, Some((5.0, 1_000_000))) <= 1.0);
 }
+
+#[test]
+fn a_mistyped_word_finds_what_was_meant_and_a_right_one_is_left_alone() {
+    let entries = [
+        entry("Message Logger", "Keeps deleted and edited messages"),
+        entry("Local Notifications", "Notifies you without a server"),
+        entry("Translate", "Reads any language"),
+    ];
+
+    for (typed, found) in [
+        ("mesage loger", 0),
+        ("messagelogger", 0),
+        ("notifcations", 1),
+        ("notifciat", 1),
+        ("tarnslate", 2),
+        ("translate", 2),
+    ] {
+        assert_eq!(
+            rank_with(typed, &entries, &no_embeddings).first(),
+            Some(&found),
+            "{typed}"
+        );
+    }
+
+    for unrelated in ["cats", "xyz", "zzzzzzzz", "relate"] {
+        assert!(
+            rank_with(unrelated, &entries, &no_embeddings).is_empty(),
+            "{unrelated}"
+        );
+    }
+}

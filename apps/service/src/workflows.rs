@@ -1,8 +1,9 @@
-use crate::linked_roles::{REPOSITORY, bearer, console_error};
+use crate::linked_roles::console_error;
+use astral_github_app::{GitHub, REPOSITORY};
 use serde_json::json;
-use worker::{Env, Fetch, Method, Request, RequestInit, Result};
+use worker::{Env, Request, Response, Result, RouteContext, Router};
 
-const TOKEN: &str = "GITHUB_WORKFLOWS_TOKEN";
+const TIMER_CACHE_SECONDS: u64 = 600;
 const BRANCH: &str = "main";
 const QUARTER_HOUR_MS: i64 = 900_000;
 const QUARTERS_AN_HOUR: i64 = 4;
@@ -14,12 +15,7 @@ struct Timed {
     at: i64,
 }
 
-const TIMED: [Timed; 5] = [
-    Timed {
-        workflow: "crash-issues.yml",
-        every: 1,
-        at: 0,
-    },
+const TIMED: [Timed; 4] = [
     Timed {
         workflow: "dependabot-merge.yml",
         every: 1,
@@ -51,34 +47,45 @@ pub fn due(scheduled_ms: i64) -> impl Iterator<Item = &'static str> {
         .map(|timed| timed.workflow)
 }
 
-async fn start(token: &str, workflow: &str) -> Result<()> {
-    let mut init = RequestInit::new();
-    init.with_method(Method::Post)
-        .with_headers(bearer(token, "Bearer")?)
-        .with_body(Some(json!({ "ref": BRANCH }).to_string().into()));
-    let url = format!(
-        "https://api.github.com/repos/{REPOSITORY}/actions/workflows/{workflow}/dispatches"
-    );
-    let mut response = Fetch::Request(Request::new_with_init(&url, &init)?)
-        .send()
-        .await?;
+async fn start(github: &GitHub, workflow: &str) -> Result<()> {
+    let path = format!("/repos/{REPOSITORY}/actions/workflows/{workflow}/dispatches");
+    github.post(&path, &json!({ "ref": BRANCH })).await?;
 
-    if (200..300).contains(&response.status_code()) {
-        return Ok(());
-    }
-
-    let detail = response.text().await.unwrap_or_default();
-    Err(format!("GitHub answered {}: {detail}", response.status_code()).into())
+    Ok(())
 }
 
 pub async fn start_due(env: &Env, scheduled_ms: i64) {
-    let Ok(token) = env.secret(TOKEN).map(|token| token.to_string()) else {
-        return;
+    let github = match GitHub::sign_in(env).await {
+        Ok(github) => github,
+        Err(error) => {
+            console_error(&format!("Failed to start the timed workflows: {error}"));
+            return;
+        }
     };
 
     for workflow in due(scheduled_ms) {
-        if let Err(error) = start(&token, workflow).await {
+        if let Err(error) = start(&github, workflow).await {
             console_error(&format!("Failed to start {workflow}: {error}"));
         }
     }
+}
+
+/// Says whether the timer can start workflows, for the nightly run that looks after it.
+async fn timer(_request: Request, context: RouteContext<()>) -> Result<Response> {
+    crate::edge_cache::shared("workflow-timer", TIMER_CACHE_SECONDS, async || {
+        let works = match GitHub::sign_in(&context.env).await {
+            Ok(_) => true,
+            Err(error) => {
+                console_error(&format!("The timed workflows can't start: {error}"));
+                false
+            }
+        };
+
+        Ok(json!({ "works": works }).to_string())
+    })
+    .await
+}
+
+pub fn routes(router: Router<'_, ()>) -> Router<'_, ()> {
+    router.get_async("/v1/workflows/timer", timer)
 }

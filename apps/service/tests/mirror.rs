@@ -1,6 +1,6 @@
 use astral_service::mirror::{
-    Channel, Guild, Member, Message, Thread, User, channel_list, everyone_reads, mentioned_roles,
-    message, newest_posts, person, profile, public_forums,
+    Channel, Guild, Member, Message, Thread, User, channel_list, everyone_reads, has_left,
+    mentioned_roles, message, newest_posts, person, profile, public_forums,
 };
 use serde_json::{Value, json};
 
@@ -172,4 +172,23 @@ fn only_posts_of_public_forums_are_mirrored_newest_first() {
         .collect();
 
     assert_eq!(names, ["pinned", "busy", "quiet"]);
+}
+
+#[test]
+fn someone_who_left_is_told_apart_from_a_failed_question() {
+    let answered = |status: u16, body: &str| {
+        has_left(&format!(
+            "https://discord.com/api/v10/guilds/1/members/2 answered {status}: {body}"
+        ))
+    };
+
+    assert!(answered(
+        404,
+        r#"{"message": "Unknown Member", "code": 10007}"#
+    ));
+    assert!(!answered(
+        429,
+        r#"{"message": "You are being rate limited.", "retry_after": 1.0}"#
+    ));
+    assert!(!answered(502, "bad gateway"));
 }

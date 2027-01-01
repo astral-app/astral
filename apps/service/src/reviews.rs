@@ -27,7 +27,8 @@ const READ_REVIEWS: &str = "SELECT accounts.id AS author_id, accounts.name AS au
      FROM reviews JOIN accounts ON accounts.id = reviews.account_id WHERE reviews.addon_id = ?1 AND reviews.hidden = 0 ORDER BY reviews.updated_at DESC LIMIT ?2";
 
 const WRITE_REVIEW: &str = "INSERT INTO reviews (addon_id, account_id, rating, body, updated_at, version) VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
-     ON CONFLICT (addon_id, account_id) DO UPDATE SET rating = excluded.rating, body = excluded.body, updated_at = excluded.updated_at, version = excluded.version";
+     ON CONFLICT (addon_id, account_id) DO UPDATE SET updated_at = CASE WHEN rating = excluded.rating AND body = excluded.body THEN updated_at ELSE excluded.updated_at END, \
+     rating = excluded.rating, body = excluded.body, version = excluded.version";
 
 const DELETE_REVIEW: &str =
     "DELETE FROM reviews WHERE addon_id = ?1 AND account_id = ?2 AND hidden = 0";
