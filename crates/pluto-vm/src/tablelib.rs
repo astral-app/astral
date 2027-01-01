@@ -151,6 +151,7 @@ fn concat(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             Some(bytes) => {
                 vm.charge_bytes(bytes.len() + separator.len())?;
                 crate::marks::add(Str::marks(&bytes));
+                crate::origins::add(&bytes);
                 joined.extend_from_slice(&bytes);
             }
             None => {

@@ -4,6 +4,7 @@ use core::ptr::NonNull;
 use astral_pluto_vm::{
     Error, Kind, Str, Value as Held, Vm, display, float_to_int,
     marks::{self, Marks},
+    origins::{self, Origin},
     parse_number,
 };
 
@@ -274,11 +275,46 @@ impl Lua {
         }
     }
 
+    /// The note that tells where the string at `index` came from.
+    pub fn origin_at(&self, index: c_int) -> Origin {
+        match self.at(index).map(Held::kind) {
+            Some(Kind::Str(text)) => Str::origin(&text),
+            _ => Origin::NONE,
+        }
+    }
+
+    /// The bytes of the string at `index`, read without having what is made next come from it.
+    pub(crate) fn raw_bytes(&self, index: c_int) -> Option<&[u8]> {
+        match self.at(index)?.kind() {
+            Kind::Str(text) => {
+                Some(unsafe { core::slice::from_raw_parts(Str::as_ptr(&text), text.len()) })
+            }
+            _ => None,
+        }
+    }
+
+    /// Puts another string in the place of the one at `index`.
+    pub(crate) fn replace_text(&mut self, index: c_int, replace: impl FnOnce(&Str) -> Str) {
+        let Some(replaced) = self.at(index).and_then(|value| match value.kind() {
+            Kind::Str(text) => Some(replace(&text)),
+            _ => None,
+        }) else {
+            return;
+        };
+
+        let state = self.state_mut();
+
+        if let Some(at) = state.slot(index) {
+            state.stack[at] = Held::Str(replaced);
+        }
+    }
+
     pub fn bytes(&self, index: c_int) -> Option<&[u8]> {
         let value = self.at(index)?;
 
         if let Kind::Str(text) = value.kind() {
             marks::add(Str::marks(&text));
+            origins::add(&text);
 
             return Some(unsafe { core::slice::from_raw_parts(Str::as_ptr(&text), text.len()) });
         }
@@ -317,6 +353,7 @@ impl Lua {
         match text.kind() {
             Kind::Str(text) => {
                 marks::add(Str::marks(&text));
+                origins::add(&text);
                 String::from_utf8_lossy(&text).into_owned()
             }
             _ => "'__tostring' must return a string".to_owned(),

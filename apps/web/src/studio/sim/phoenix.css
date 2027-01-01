@@ -272,6 +272,77 @@
 	opacity: 0.75;
 }
 
+.trail {
+	margin: 8px 0;
+	font: 12px/1.45 var(--font-sans, sans-serif);
+}
+
+.trail h4,
+.trail p {
+	margin: 0;
+}
+
+.trail ol {
+	margin: 8px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.trail li {
+	padding: 6px 0 6px 10px;
+	border-left: 2px solid oklch(1 0 0 / 0.2);
+}
+
+.trail li.trail-source {
+	border-left-color: var(--accent);
+}
+
+.trail code {
+	display: block;
+	font: 11px/1.45 var(--font-mono, monospace);
+	overflow-wrap: anywhere;
+}
+
+.trail em {
+	display: block;
+	opacity: 0.75;
+}
+
+.trail-words,
+.trail-beside {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin: 4px 0;
+}
+
+.trail-words button,
+.trail-beside button {
+	max-width: 100%;
+	padding: 2px 6px;
+	border: 0;
+	border-radius: 4px;
+	background: oklch(1 0 0 / 0.1);
+	color: inherit;
+	font: inherit;
+	overflow-wrap: anywhere;
+}
+
+.trail-words button[aria-pressed='true'] {
+	background: oklch(1 0 0 / 0.3);
+	font-weight: 600;
+}
+
+.trail-place {
+	margin-left: 6px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: underline;
+}
+
 .why-color {
 	display: inline-block;
 	width: 10px;

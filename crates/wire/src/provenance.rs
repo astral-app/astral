@@ -15,6 +15,8 @@ pub type Place = usize;
 pub struct Claim {
     pub owner: String,
     pub place: Option<Place>,
+    /// The number of the note that tells where its text came from, or 0.
+    pub origin: u32,
     pub way: String,
 }
 
@@ -24,7 +26,7 @@ pub enum Answer {
     Color(u32),
 }
 
-type Maker = (String, Option<Place>);
+type Maker = (String, Option<Place>, u32);
 
 #[derive(Default)]
 struct Ledger {
@@ -55,13 +57,13 @@ pub fn is_on() -> bool {
     ON.load(Ordering::Acquire)
 }
 
-pub fn owner_number(owner: &str, place: Option<Place>) -> u32 {
+pub fn owner_number(owner: &str, place: Option<Place>, origin: u32) -> u32 {
     if !is_on() {
         return 0;
     }
 
     with_ledger(|ledger| {
-        let maker = (owner.to_owned(), place);
+        let maker = (owner.to_owned(), place, origin);
 
         if let Some(number) = ledger.numbers.get(&maker) {
             return *number;
@@ -81,7 +83,7 @@ pub fn claim_made(node: i32, owner: u32, way: &str) {
     }
 
     with_ledger(|ledger| {
-        let Some((owner, place)) = ledger.owners.get(owner as usize - 1).cloned() else {
+        let Some((owner, place, origin)) = ledger.owners.get(owner as usize - 1).cloned() else {
             return;
         };
 
@@ -90,13 +92,14 @@ pub fn claim_made(node: i32, owner: u32, way: &str) {
             Claim {
                 owner,
                 place,
+                origin,
                 way: way.to_owned(),
             },
         );
     });
 }
 
-pub fn claim_patch(node: i32, owner: &str, target: &str) {
+pub fn claim_patch(node: i32, owner: &str, target: &str, origin: u32) {
     if !is_on() {
         return;
     }
@@ -107,6 +110,7 @@ pub fn claim_patch(node: i32, owner: &str, target: &str) {
             Claim {
                 owner: owner.to_owned(),
                 place: None,
+                origin,
                 way: format!("astral.ui.patch {target}"),
             },
         );
@@ -119,7 +123,7 @@ pub fn forget(node: i32) {
     }
 }
 
-pub fn answered(owner: &str, way: &str, answer: Answer) {
+pub fn answered(owner: &str, way: &str, answer: Answer, origin: u32) {
     if !is_on() || matches!(&answer, Answer::Text(text) if text.chars().count() < SHORTEST_TEXT) {
         return;
     }
@@ -128,6 +132,7 @@ pub fn answered(owner: &str, way: &str, answer: Answer) {
         Claim {
             owner: owner.to_owned(),
             place: None,
+            origin,
             way: way.to_owned(),
         },
         answer,
@@ -225,22 +230,22 @@ mod tests {
     #[test]
     fn a_value_leads_back_to_the_addon_that_answered_it() {
         start();
-        answered("one", "style_text", Answer::Color(0xFF11_2233));
-        answered("two", "text transform", Answer::Text("hello".to_owned()));
-        answered("three", "text transform", Answer::Text("x".to_owned()));
+        answered("one", "style_text", Answer::Color(0xFF11_2233), 0);
+        answered("two", "text transform", Answer::Text("hello".to_owned()), 0);
+        answered("three", "text transform", Answer::Text("x".to_owned()), 0);
 
         let who = |shown: Value| who_answered(&shown).map(|claim| claim.owner);
         assert_eq!(who(json!("#112233ff")).as_deref(), Some("one"));
         assert_eq!(who(json!([{ "text": "oh hello" }])).as_deref(), Some("two"));
         assert_eq!(who(json!("x")), None);
 
-        let owner = owner_number("one", Some(12));
+        let owner = owner_number("one", Some(12), 0);
         claim_made(7, owner, "astral.ui.insert");
         claim_made(7, owner, "astral.ui.insert");
         assert_eq!(claims_on(7).len(), 1);
         assert_eq!(claims_on(7)[0].place, Some(12));
-        assert_eq!(owner_number("one", Some(12)), owner);
-        assert_ne!(owner_number("one", Some(13)), owner);
+        assert_eq!(owner_number("one", Some(12), 0), owner);
+        assert_ne!(owner_number("one", Some(13), 0), owner);
         forget(7);
         assert!(claims_on(7).is_empty());
     }

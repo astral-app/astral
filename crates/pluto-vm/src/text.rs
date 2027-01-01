@@ -5,12 +5,14 @@ use std::ptr::NonNull;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use crate::marks::{self, Marks};
+use crate::origins::{self, Origin};
 
 #[repr(C)]
 struct Header {
     strong: AtomicUsize,
     length: u32,
     marks: Marks,
+    origin: Cell<Origin>,
     hash: Cell<u64>,
 }
 
@@ -34,7 +36,10 @@ fn layout_for(length: usize) -> Layout {
 impl Str {
     /// Makes a string that carries the marks of the native call making it.
     pub fn filled_with(length: usize, fill: impl FnOnce(&mut [MaybeUninit<u8>])) -> Str {
-        Str::filled_with_marks(length, marks::current(), fill)
+        let text = Str::filled_with_marks(length, marks::current(), fill);
+        origins::made(&text);
+
+        text
     }
 
     pub fn filled_with_marks(
@@ -45,8 +50,10 @@ impl Str {
         let Ok(stored_length) = u32::try_from(length) else {
             panic!("string of {length} bytes is too large");
         };
+
         let layout = layout_for(length);
         let raw = unsafe { alloc(layout) } as *mut Header;
+
         let Some(header) = NonNull::new(raw) else {
             handle_alloc_error(layout);
         };
@@ -56,6 +63,7 @@ impl Str {
                 strong: AtomicUsize::new(1),
                 length: stored_length,
                 marks,
+                origin: Cell::new(Origin::NONE),
                 hash: Cell::new(NOT_HASHED),
             });
             let bytes = std::slice::from_raw_parts_mut(raw.add(1) as *mut MaybeUninit<u8>, length);
@@ -77,6 +85,17 @@ impl Str {
         this.header().marks
     }
 
+    /// The note that tells where the text came from.
+    #[inline(always)]
+    pub fn origin(this: &Str) -> Origin {
+        this.header().origin.get()
+    }
+
+    #[cfg(feature = "origins")]
+    pub(crate) fn set_origin(this: &Str, origin: Origin) {
+        this.header().origin.set(origin);
+    }
+
     /// The same text with `marks` added. The original keeps its own.
     pub fn with_marks(this: &Str, marks: Marks) -> Str {
         let marks = Str::marks(this) | marks;
@@ -86,7 +105,10 @@ impl Str {
         }
 
         marks::used();
-        Str::copied(this, marks)
+        let copy = Str::copied(this, marks);
+        copy.header().origin.set(Str::origin(this));
+
+        copy
     }
 
     pub(crate) fn copied(bytes: &[u8], marks: Marks) -> Str {
@@ -137,6 +159,7 @@ impl Clone for Str {
     #[inline(always)]
     fn clone(&self) -> Str {
         crate::shared::retain(&self.header().strong);
+
         Str {
             header: self.header,
         }
@@ -185,7 +208,10 @@ impl std::borrow::Borrow<[u8]> for Str {
 
 impl From<&[u8]> for Str {
     fn from(bytes: &[u8]) -> Str {
-        Str::copied(bytes, marks::current())
+        let text = Str::copied(bytes, marks::current());
+        origins::made(&text);
+
+        text
     }
 }
 
