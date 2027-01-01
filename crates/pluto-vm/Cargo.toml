@@ -5,6 +5,9 @@ edition = "2024"
 publish = false
 autotests = false
 
+[features]
+origins = []
+
 [dependencies.astral-pluto]
 path = "../pluto"
 

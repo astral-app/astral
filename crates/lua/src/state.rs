@@ -2,7 +2,7 @@ use core::ffi::c_int;
 use core::ptr::NonNull;
 use std::rc::Rc;
 
-use astral_pluto_vm::{Error, Kind, Str, TableRef, Value, Vm, hash_bytes, marks};
+use astral_pluto_vm::{Error, Kind, Str, TableRef, Value, Vm, hash_bytes, marks, origins};
 
 use crate::api::{GLOBALS, Integer, REGISTRYINDEX};
 
@@ -134,11 +134,13 @@ impl State {
 
     /// The string the VM keeps for a field or global name.
     pub(crate) fn name(&mut self, vm: &mut Vm, name: &str) -> Value {
-        Value::Str(self.recent_or(name.as_bytes(), || vm.name(name.as_bytes())))
+        Value::Str(origins::quiet(|| {
+            self.recent_or(name.as_bytes(), || vm.name(name.as_bytes()))
+        }))
     }
 
     fn recent_or(&mut self, bytes: &[u8], make: impl FnOnce() -> Str) -> Str {
-        if bytes.len() > LONGEST_RECENT || !marks::current().is_empty() {
+        if bytes.len() > LONGEST_RECENT || !marks::current().is_empty() || origins::is_following() {
             return Str::from(bytes);
         }
 
