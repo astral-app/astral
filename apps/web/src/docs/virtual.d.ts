@@ -51,3 +51,8 @@ declare module 'virtual:astral-docs/compat' {
 		missingHooks: string[];
 	}[];
 }
+
+declare module 'virtual:astral-docs/engine' {
+	/** The bytes a first visit downloads for the studio's engine, known once the site is built. */
+	export const engineDownload: number | undefined;
+}

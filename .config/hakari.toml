@@ -36,6 +36,7 @@ workspace-members = [
 	"astral-paint-web",
 	"astral-search-rank",
 	"astral-shader",
+	"astral-shader-painter",
 	"astral-sounds",
 	"astral-start",
 	"astral-supply",

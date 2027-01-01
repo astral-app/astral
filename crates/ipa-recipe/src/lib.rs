@@ -69,13 +69,18 @@ fn is_contained(name: &str) -> bool {
             .all(|part| !matches!(part, "" | "." | ".."))
 }
 
+#[cfg(all(feature = "ruzstd", not(feature = "zstd")))]
+use decompressed_in_rust as decompressed;
+
 #[cfg(feature = "zstd")]
 fn decompressed(bytes: &[u8]) -> Option<Vec<u8>> {
     zstd::bulk::decompress(bytes, SIZE_LIMIT).ok()
 }
 
-#[cfg(all(feature = "ruzstd", not(feature = "zstd")))]
-fn decompressed(bytes: &[u8]) -> Option<Vec<u8>> {
+/// The decoder of builds that can't hold C code. The other one is faster and wins when both are there.
+#[cfg(feature = "ruzstd")]
+#[cfg_attr(feature = "zstd", allow(dead_code))]
+fn decompressed_in_rust(bytes: &[u8]) -> Option<Vec<u8>> {
     use std::io::Read;
 
     let mut data = Vec::new();

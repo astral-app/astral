@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	readdirSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliCompress, constants } from 'node:zlib';
@@ -47,6 +55,15 @@ async function brotli(source: Uint8Array): Promise<string> {
  */
 export function compressAhead(path: string) {
 	brotli(readFileSync(path)).catch(() => undefined);
+}
+
+/**
+ * How much a visitor downloads for a file the site sends as a Brotli copy.
+ * @param path The file.
+ * @returns The bytes of its copy.
+ */
+export async function compressedSize(path: string): Promise<number> {
+	return statSync(join(CACHE, await brotli(readFileSync(path)))).size;
 }
 
 /**

@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use astral_tools_build::files;
 use astral_tools_build::flags::Flags;
 use astral_tools_build::repo;
+use astral_tools_build::signing;
 
 const ME: &str = "100000000000000001";
 const FRIEND: &str = "100000000000000002";
@@ -242,8 +243,8 @@ fn settings(root: &Path) -> *const AstralSettingsHandle {
     handle
 }
 
-fn copy_plugins(destination: &Path, only: &str) -> Result<usize, String> {
-    let mut copied = 0;
+fn copy_plugins(destination: &Path, only: &[String]) -> Result<Vec<String>, String> {
+    let mut copied = Vec::new();
 
     for folder in repo::plugin_folders()? {
         let name = folder
@@ -251,7 +252,7 @@ fn copy_plugins(destination: &Path, only: &str) -> Result<usize, String> {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
 
-        if !only.is_empty() && name != only {
+        if !only.is_empty() && !only.contains(&name) {
             continue;
         }
 
@@ -276,7 +277,7 @@ fn copy_plugins(destination: &Path, only: &str) -> Result<usize, String> {
             return Err(error);
         }
 
-        copied += 1;
+        copied.push(signing::read_manifest(&folder)?.id);
     }
 
     Ok(copied)
@@ -289,12 +290,21 @@ fn plugins() -> Vec<Value> {
         .unwrap_or_default()
 }
 
-fn wait_for_start(expected: usize) {
+/// The addons that were put into the folder but never showed up in the host's list.
+fn unlisted(expected: &[String], listed: &[Value]) -> Vec<String> {
+    expected
+        .iter()
+        .filter(|id| !listed.iter().any(|plugin| plugin["id"] == id.as_str()))
+        .cloned()
+        .collect()
+}
+
+fn wait_for_start(expected: &[String]) {
     let deadline = Instant::now() + START_TIMEOUT;
 
     while Instant::now() < deadline {
         let listed = plugins();
-        let settled = listed.len() >= expected
+        let settled = unlisted(expected, &listed).is_empty()
             && listed.iter().all(|plugin| {
                 plugin["running"].as_bool() == Some(true)
                     || !plugin["error"].as_str().unwrap_or_default().is_empty()
@@ -335,11 +345,15 @@ fn failing_lines(logs: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn outcome(bridge: &StandInBridge) -> Outcome {
-    let mut failures = Vec::new();
+fn outcome(bridge: &StandInBridge, expected: &[String]) -> Outcome {
+    let listed = plugins();
+    let mut failures: Vec<String> = unlisted(expected, &listed)
+        .into_iter()
+        .map(|id| format!("{id}: was never loaded"))
+        .collect();
     let mut running = 0;
 
-    for plugin in plugins() {
+    for plugin in listed {
         let id = plugin["id"].as_str().unwrap_or_default();
         let error = plugin["error"].as_str().unwrap_or_default();
 
@@ -367,16 +381,16 @@ fn outcome(bridge: &StandInBridge) -> Outcome {
     Outcome { failures, running }
 }
 
-pub fn run_stand_in(work: &Path, only: &str) -> Result<usize, String> {
+pub fn run_stand_in(work: &Path, only: &[String]) -> Result<usize, String> {
     let plugins_directory = work.join("plugins");
     let mut expected = copy_plugins(&plugins_directory, only)?;
 
     if only.is_empty() {
-        expected += crate::api_examples::install(&plugins_directory)?;
+        expected.extend(crate::api_examples::install(&plugins_directory)?);
     }
 
-    if expected == 0 {
-        return Err(format!("no plugin folder named {only}"));
+    if expected.is_empty() {
+        return Err(format!("no plugin folder named {}", only.join(", ")));
     }
 
     let bridge = Arc::new(StandInBridge::default());
@@ -392,9 +406,9 @@ pub fn run_stand_in(work: &Path, only: &str) -> Result<usize, String> {
             ..Config::default()
         },
     );
-    wait_for_start(expected);
+    wait_for_start(&expected);
     drive();
-    let result = outcome(&bridge);
+    let result = outcome(&bridge, &expected);
     lua_host::stop();
 
     for failure in &result.failures {
@@ -414,10 +428,13 @@ pub fn run_stand_in(work: &Path, only: &str) -> Result<usize, String> {
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("stand-in")
         .string("plugin", "")
-        .parse(arguments)?;
+        .parse(arguments)?
+        .nothing_else()?;
     let work = repo::scratch()?;
+    let plugin = flags.get("plugin");
+    let only: Vec<String> = (!plugin.is_empty()).then_some(plugin).into_iter().collect();
     let directory: PathBuf = work.0.join("stand-in");
-    let running = run_stand_in(&directory, &flags.get("plugin"))?;
+    let running = run_stand_in(&directory, &only)?;
     println!("{running} plugins ran against the stand-in Phoenix without errors");
 
     Ok(())

@@ -747,7 +747,6 @@ version = "0.1.0"
 dependencies = [
  "astral-graphics",
  "naga",
- "workspace-hack",
 ]
 
 [[package]]

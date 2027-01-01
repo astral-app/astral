@@ -311,20 +311,15 @@ fn push_body(body: &[u8]) -> Result<Value, String> {
             .ok_or_else(|| format!("the push has no {key}"))
     };
 
-    let files = |key: &str| {
-        parsed
-            .get(key)
-            .filter(|files| files.is_object())
-            .cloned()
-            .unwrap_or_else(|| json!({}))
-    };
+    let mut push = json!({"manifest": text("manifest")?, "main": text("main")?});
 
-    Ok(json!({
-        "manifest": text("manifest")?,
-        "main": text("main")?,
-        "modules": files("modules"),
-        "assets": files("assets"),
-    }))
+    for key in ["modules", "assets"] {
+        if let Some(files) = parsed.get(key).filter(|files| files.is_object()) {
+            push[key] = files.clone();
+        }
+    }
+
+    Ok(push)
 }
 
 fn eval_body(body: &[u8]) -> Result<Value, String> {
