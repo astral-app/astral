@@ -482,7 +482,10 @@ fn add_replacement(
     match value.kind() {
         Kind::Nil | Kind::Bool(false) => out.extend_from_slice(whole),
         _ => match value.as_bytes() {
-            Some(bytes) => out.extend_from_slice(&bytes),
+            Some(bytes) => {
+                crate::origins::add(&bytes);
+                out.extend_from_slice(&bytes);
+            }
             None => {
                 return Err(Error::message(format!(
                     "invalid replacement value (a {})",

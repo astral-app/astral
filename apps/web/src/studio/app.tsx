@@ -199,6 +199,26 @@ export function StudioApp() {
 		({ addon }) => workspace.followOnPhone(addon),
 	);
 	createEffect(
+		() => session.place,
+		(place) => {
+			if (!place) {
+				return;
+			}
+
+			if ('line' in place) {
+				reveal(place.line, place.path);
+				session.place = null;
+				return;
+			}
+
+			session.consoleTab = 'history';
+
+			if (layout.panelHidden) {
+				toggleConsole();
+			}
+		},
+	);
+	createEffect(
 		() => session.control.chaos,
 		(seed) => history.replaceState(history.state, '', withSeed(location.href, seed)),
 	);

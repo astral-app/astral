@@ -2,6 +2,7 @@ pub mod addon_test;
 mod bridge;
 pub mod bridge_log;
 mod busy;
+pub mod came_from;
 mod chaos;
 mod choices;
 mod controls;
@@ -56,7 +57,7 @@ pub use device::{App, Device};
 pub use dress::{ANDROID, Captured, IPHONE};
 pub use har::Har;
 pub use input::Input;
-pub use journal::{Difference, Journal, Listed, Look, NodeChange, PastFrame};
+pub use journal::{Cause, Difference, Journal, Listed, Look, NodeChange, PastFrame};
 pub use library::Library;
 
 pub use plugin_test::{
