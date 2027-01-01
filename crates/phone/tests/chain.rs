@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 const PLUGIN: &str = "studio.chain";
 const NOW_MS: f64 = 1_790_000_000_000.0;
+
 const SOURCE: &str = r#"
 local shown = nil
 

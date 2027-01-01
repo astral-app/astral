@@ -23,6 +23,7 @@ const AT_FIRST: [&str; 2] = ["english", REWORDED];
 const BARE: &str = "bare";
 const TURNED_OFF: &str = "off";
 const LANGUAGE: &str = "de";
+
 const WORDED: [&str; 7] = [
     "text",
     "label",
@@ -32,6 +33,7 @@ const WORDED: [&str; 7] = [
     "accessibilityLabel",
     "accessibilityHint",
 ];
+
 const VOLATILE: [&str; 3] = ["id", "node", "children"];
 const TICKS_PER_SCREEN: usize = 3;
 const TICK_MS: f64 = 400.0;
@@ -173,6 +175,7 @@ fn observe(phone: &str, started_ms: f64) -> Result<Observed, String> {
         started_ms: Some(started_ms),
         ..Look::default()
     };
+
     let folders = if phone == BARE {
         Vec::new()
     } else {
@@ -225,6 +228,7 @@ fn both(phones: [&str; 2]) -> Result<[Observed; 2], String> {
         });
         (phone, found, child)
     });
+
     let read = |(phone, found, child): (&str, std::path::PathBuf, std::io::Result<_>)| {
         let mut child: std::process::Child = child.map_err(|error| format!("{phone}: {error}"))?;
         let status = child.wait().map_err(|error| format!("{phone}: {error}"))?;
@@ -236,6 +240,7 @@ fn both(phones: [&str; 2]) -> Result<[Observed; 2], String> {
         let bytes = std::fs::read(&found).map_err(|error| format!("{phone}: {error}"))?;
         serde_json::from_slice(&bytes).map_err(|error| format!("{phone}: {error}"))
     };
+
     let [first, second] = started;
 
     Ok([read(first)?, read(second)?])
@@ -344,6 +349,7 @@ pub fn check_leftovers() -> Result<(), String> {
         Ok(text) => toml::from_str(&text).map_err(|error| format!("{ACCEPTED}: {error}"))?,
         Err(_) => Accepted::default(),
     };
+
     let [bare, off] = both([BARE, TURNED_OFF])?;
     let problems: Vec<String> = leftovers(&bare, &off)
         .into_iter()

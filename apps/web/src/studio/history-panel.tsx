@@ -165,7 +165,7 @@ export function HistoryPanel(props: HistoryPanelProps) {
 
 	return (
 		<div class='history-panel' ref={(element) => (panel = element)}>
-			<div class='console-row'>
+			<div class='console-row history-actions'>
 				<Show
 					when={shown() || scrubbed() !== null}
 					fallback={<span class='console-muted'>Pick a moment to see its screen.</span>}
@@ -311,9 +311,13 @@ export function HistoryPanel(props: HistoryPanelProps) {
 												<span class='console-muted chain-time'>
 													{stepTime(step)}
 												</span>
-												<span class='chain-bar'>
-													<span style={stepBar(steps(), step)} />
-												</span>
+												<Show when={stepBar(steps(), step)}>
+													{(bar) => (
+														<span class='chain-bar'>
+															<span style={bar()} />
+														</span>
+													)}
+												</Show>
 											</div>
 										)}
 									</For>

@@ -1476,7 +1476,11 @@ pub(crate) fn run_stage(
     let observed = unsafe { !(*plugin).signed } && !SETUP_STAGES.contains(&stage);
 
     if observed {
-        activity::enter(&identifier, stage, started.and_then(|started| started.cause));
+        activity::enter(
+            &identifier,
+            stage,
+            started.and_then(|started| started.cause),
+        );
     }
 
     let _interval = crate::support::system_trace::interval(|| format!("{identifier} {stage}"));

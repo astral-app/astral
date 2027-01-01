@@ -114,6 +114,7 @@ fn moment_at(moments: &[&Moment], entry: u64) -> u64 {
         .iter()
         .rev()
         .find(|moment| moment.activity < entry)
+        .or(moments.first())
         .map_or(0, |moment| moment.id)
 }
 
@@ -122,7 +123,9 @@ fn number(entry: &Value, name: &str) -> u64 {
 }
 
 fn is_shown(entry: &Value) -> bool {
-    entry["outcome"] != UNTOUCHED && (entry["kind"] != "call" || entry["path"] != LOG)
+    let own_call = entry["path"] != LOG && entry["run"] != 0;
+
+    entry["outcome"] != UNTOUCHED && (entry["kind"] != "call" || own_call)
 }
 
 fn recorded(moments: &[&Moment], entries: &[Value]) -> (Vec<Happened>, HashMap<u64, usize>) {
@@ -160,10 +163,8 @@ fn recorded(moments: &[&Moment], entries: &[Value]) -> (Vec<Happened>, HashMap<u
         places.insert(id, happened.len());
         happened.push(Happened {
             because,
-            moment: because.map_or_else(
-                || moment_at(moments, id),
-                |parent| happened[parent].moment,
-            ),
+            moment: because
+                .map_or_else(|| moment_at(moments, id), |parent| happened[parent].moment),
             step: Step {
                 depth: because.map_or(1, |parent| happened[parent].step.depth + 1),
                 kind: entry["kind"].as_str().unwrap_or_default().to_owned(),
@@ -177,22 +178,17 @@ fn recorded(moments: &[&Moment], entries: &[Value]) -> (Vec<Happened>, HashMap<u
     (happened, places)
 }
 
-/// The call that changed the screen: the last one that draws, or else the last one of any kind.
+/// The last call between two looks that draws.
 fn drawn_by(entries: &[Value], after: u64, until: u64) -> Option<u64> {
-    let calls = || {
-        entries.iter().rev().filter(|entry| {
-            entry["kind"] == "call" && (after + 1..=until).contains(&number(entry, "id"))
+    entries
+        .iter()
+        .rev()
+        .filter(|entry| (after + 1..=until).contains(&number(entry, "id")))
+        .find(|entry| {
+            entry["path"]
+                .as_str()
+                .is_some_and(|path| DRAWS.iter().any(|start| path.starts_with(start)))
         })
-    };
-    let draws = |entry: &&Value| {
-        entry["path"]
-            .as_str()
-            .is_some_and(|path| DRAWS.iter().any(|start| path.starts_with(start)))
-    };
-
-    calls()
-        .find(draws)
-        .or_else(|| calls().next())
         .map(|entry| number(entry, "id"))
 }
 

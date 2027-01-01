@@ -704,6 +704,10 @@ button.console-row {
 	word-break: break-word;
 }
 
+.history-actions {
+	flex-wrap: wrap;
+}
+
 .history-scrubber {
 	display: flex;
 	align-items: center;
