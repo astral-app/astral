@@ -7,7 +7,7 @@ use serde_json::Value;
 use super::source::{Mutant, Switched, by_file, switch};
 
 const SWITCH: &str = include_str!("mutant_switch.rs");
-const MOST_ROUNDS: usize = 12;
+const MOST_ROUNDS: usize = 20;
 
 /// The sources with every mistake in them. Dropping this writes the originals back.
 struct Planted {
@@ -217,62 +217,57 @@ fn refusals(
     Ok(refused)
 }
 
-/// Writes every mistake into the sources, leaves out those that do not compile, and builds one test program.
-pub fn build(root: &Path, mutants: &[Mutant], package: &str, test: &str) -> Result<Built, String> {
-    let mut planted = Planted::start(root);
-    let mut refused = BTreeSet::new();
-
-    for round in 1..=MOST_ROUNDS {
-        let switched = planted.plant(mutants, &refused)?;
-        let (checked, messages) = messages(root, &["check", "-q", "-p", package, "--lib"])?;
-
-        if checked {
-            return finish(root, planted, refused, &switched, (package, test));
-        }
-
-        let more = refusals(&messages, &switched)?;
-        eprintln!("round {round}: {} mistakes do not compile", more.len());
-        refused.extend(more);
-    }
-
-    Err(format!("still does not compile after {MOST_ROUNDS} rounds"))
-}
-
-fn finish(
-    root: &Path,
-    planted: Planted,
-    refused: BTreeSet<u32>,
-    switched: &BTreeMap<String, Switched>,
-    (package, test): (&str, &str),
-) -> Result<Built, String> {
-    let (built, messages) = messages(
-        root,
-        &["test", "-q", "--no-run", "-p", package, "--test", test],
-    )?;
-    let artifact = messages.iter().find(|message| {
+fn artifact(messages: &[Value], test: &str) -> Option<(PathBuf, PathBuf)> {
+    let found = messages.iter().find(|message| {
         message["reason"] == "compiler-artifact"
             && message["target"]["name"] == test
             && message["executable"].is_string()
-    });
+    })?;
+    let folder = Path::new(found["manifest_path"].as_str()?).parent()?;
 
-    let Some(artifact) = artifact.filter(|_| built) else {
-        return Err("the tests do not build with the mistakes in".to_owned());
-    };
-    let path = |value: &Value| value.as_str().map(PathBuf::from).unwrap_or_default();
-    let folder = path(&artifact["manifest_path"])
-        .parent()
-        .map(Path::to_owned)
-        .unwrap_or_default();
+    Some((found["executable"].as_str()?.into(), folder.to_owned()))
+}
 
-    Ok(Built {
-        program: path(&artifact["executable"]),
-        folder,
-        refused,
-        reported_as: switched
-            .values()
-            .flat_map(|file| &file.functions)
-            .flat_map(|function| function.ids.iter().map(|id| (*id, function.ids[0])))
-            .collect(),
-        _planted: planted,
-    })
+/// Writes every mistake into the sources, leaves out those that do not compile, and builds one test program.
+/// Some errors only show in the full build, so that one may find more to leave out.
+pub fn build(root: &Path, mutants: &[Mutant], package: &str, test: &str) -> Result<Built, String> {
+    let mut planted = Planted::start(root);
+    let mut refused = BTreeSet::new();
+    let check = ["check", "-q", "-p", package, "--lib"];
+    let whole = ["test", "-q", "--no-run", "-p", package, "--test", test];
+    let mut checked = false;
+
+    for round in 1..=MOST_ROUNDS {
+        let switched = planted.plant(mutants, &refused)?;
+        let step: &[&str] = if checked { &whole } else { &check };
+        let (compiled, messages) = messages(root, step)?;
+
+        if !compiled {
+            let more = refusals(&messages, &switched)?;
+            eprintln!("round {round}: {} mistakes do not compile", more.len());
+            refused.extend(more);
+            continue;
+        }
+
+        if !checked {
+            checked = true;
+            continue;
+        }
+
+        let (program, folder) = artifact(&messages, test).ok_or("cargo built no test program")?;
+
+        return Ok(Built {
+            program,
+            folder,
+            refused,
+            reported_as: switched
+                .values()
+                .flat_map(|file| &file.functions)
+                .flat_map(|function| function.ids.iter().map(|id| (*id, function.ids[0])))
+                .collect(),
+            _planted: planted,
+        });
+    }
+
+    Err(format!("still does not compile after {MOST_ROUNDS} rounds"))
 }
