@@ -8,6 +8,10 @@ pub enum Statement3 {}
 
 pub const OK: c_int = 0;
 pub const ROW: c_int = 100;
+const PRIMARY_CODE: c_int = 0xFF;
+const CORRUPT: c_int = 11;
+const CORRUPT_VIRTUAL_TABLE: c_int = 267;
+const NOT_A_DATABASE: c_int = 26;
 pub const DONE: c_int = 101;
 pub const ERROR: c_int = 1;
 pub const OPEN_READONLY: c_int = 0x0000_0001;
@@ -102,6 +106,7 @@ unsafe extern "C" {
     fn sqlite3_column_name(statement: *mut Statement3, column: c_int) -> *const c_char;
     fn sqlite3_column_double(statement: *mut Statement3, column: c_int) -> f64;
     fn sqlite3_changes(database: *mut Sqlite3) -> c_int;
+    fn sqlite3_extended_errcode(database: *mut Sqlite3) -> c_int;
     fn sqlite3_errmsg(database: *mut Sqlite3) -> *const c_char;
     fn sqlite3_set_authorizer(
         database: *mut Sqlite3,
@@ -299,6 +304,14 @@ impl Database {
         unsafe { std::ffi::CStr::from_ptr(message) }
             .to_string_lossy()
             .into_owned()
+    }
+
+    /// Whether the last statement failed because the file itself is damaged or is no database.
+    pub fn says_damaged(&self) -> bool {
+        let code = unsafe { sqlite3_extended_errcode(self.0) };
+
+        code & PRIMARY_CODE == NOT_A_DATABASE
+            || (code & PRIMARY_CODE == CORRUPT && code != CORRUPT_VIRTUAL_TABLE)
     }
 
     /// Sets the longest text or blob and the longest pattern a statement may use.

@@ -367,6 +367,7 @@ pub fn export_backup(current: &App) -> String {
     let export = crate::plugins::backup::export(
         &mut store,
         crate::lua::host::api::storage(),
+        crate::plugins::on_disk::Places::of_this_phone().as_ref(),
         &current.version,
         &installed,
     );
@@ -423,6 +424,7 @@ pub fn apply_backup(current: &App, contents: &str) -> Option<String> {
     let outcome = crate::plugins::backup::import(
         &mut store,
         crate::lua::host::api::storage(),
+        crate::plugins::on_disk::Places::of_this_phone().as_ref(),
         contents.as_bytes(),
         &installed,
     );
