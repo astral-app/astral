@@ -473,7 +473,8 @@ pub unsafe fn astral_wire_theme_page(buffer: *mut AstralWireBuffer) -> c_int {
 #[cfg(test)]
 mod tests {
     use super::{
-        AstralWireBuffer, Out, Span, Stage, WIRE_VERSION, recolored, rewrite, rewrite_with, scans,
+        AstralWireBuffer, Out, PropertyOut, Span, Stage, WIRE_VERSION, recolored, rewrite,
+        rewrite_with, scans,
     };
 
     use core::ffi::c_int;
