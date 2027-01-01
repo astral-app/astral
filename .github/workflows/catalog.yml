@@ -142,6 +142,34 @@ jobs:
               echo "deleted cache $id"
             done
 
+  copy:
+    name: Keep a copy of the catalog on another host
+    needs: publish
+    runs-on: ubuntu-latest
+    concurrency:
+      group: catalog-copy
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Replace the catalog-copy branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name github-pages --dir pages
+          mkdir site
+          tar -xf pages/artifact.tar -C site
+          cd site/catalog
+          du -sh .
+          git init --quiet --initial-branch catalog-copy
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git commit --quiet --message "chore(catalog): copy the published catalog"
+          git push --quiet --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" catalog-copy
+
   pages:
     name: Deploy the site
     needs: publish

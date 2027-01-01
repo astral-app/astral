@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS sync_copies (account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, revision INTEGER NOT NULL, document TEXT NOT NULL, updated_at INTEGER NOT NULL, copied_at INTEGER NOT NULL, PRIMARY KEY (account_id, revision));

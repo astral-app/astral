@@ -1,7 +1,7 @@
 use core::ffi::{c_char, c_int, c_void};
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -29,6 +29,9 @@ use astral_lua::plugins::dependency::Dependency;
 
 const CATALOG_LIMIT: usize = 512 << 10;
 const PUBLISHED_CATALOG: &str = "https://astral.llc/catalog/index.toml";
+const CATALOG_FOLDER: &str = "https://astral.llc/catalog/";
+/// A copy of the catalog on another host, for networks that do not let astral.llc through.
+const SECOND_FOLDER: &str = "https://raw.githubusercontent.com/astral-app/astral/catalog-copy/";
 const SIGNATURE_LIMIT: usize = 512;
 const RELEASE_LIMIT: usize = 4 << 10;
 const PLUGIN_SIGNATURE_LIMIT: usize = 2 << 20;
@@ -54,6 +57,7 @@ pub type Changed = unsafe fn(*mut c_void);
 pub type Release = unsafe fn(*mut c_void);
 
 static COUNTS_ASKED: AtomicI64 = AtomicI64::new(0);
+static USE_SECOND_FOLDER: AtomicBool = AtomicBool::new(false);
 
 struct Config {
     settings: usize,
@@ -310,6 +314,7 @@ impl Config {
             return Err("invalid https URL".to_owned());
         }
 
+        let url = &reachable_address(url, USE_SECOND_FOLDER.load(Ordering::Relaxed));
         let mut body = AstralRustString {
             bytes: core::ptr::null_mut(),
             length: 0,
@@ -399,6 +404,13 @@ impl Config {
                 self.repoint_emoji_pack(folder, entry) | moved
             })
     }
+}
+
+/// Where to ask for a file of astral's catalog; other addresses stay as they are.
+pub fn reachable_address(url: &str, use_second_folder: bool) -> String {
+    url.strip_prefix(CATALOG_FOLDER)
+        .filter(|_| use_second_folder)
+        .map_or_else(|| url.to_owned(), |file| format!("{SECOND_FOLDER}{file}"))
 }
 
 #[optimize(size)]
@@ -693,7 +705,7 @@ impl Config {
 
     #[optimize(size)]
     fn download_catalog(&self, url: &str) -> Result<Value, String> {
-        let catalog = self.download_signed_catalog(url, &self.key, self.cache())?;
+        let catalog = self.download_from_either_folder(url)?;
         let published = self.published_release(url);
 
         if let Some(published) = &published {
@@ -701,6 +713,27 @@ impl Config {
         }
 
         Ok(with_published(catalog, published))
+    }
+
+    /// Asks the second host when the first has no catalog with astral's signature, and keeps to whichever had one.
+    #[optimize(size)]
+    fn download_from_either_folder(&self, url: &str) -> Result<Value, String> {
+        USE_SECOND_FOLDER.store(false, Ordering::Relaxed);
+        let first = self.download_signed_catalog(url, &self.key, self.cache());
+
+        let Err(failure) = first else { return first };
+
+        if url != PUBLISHED_CATALOG {
+            return Err(failure);
+        }
+
+        USE_SECOND_FOLDER.store(true, Ordering::Relaxed);
+
+        self.download_signed_catalog(url, &self.key, self.cache())
+            .map_err(|_| {
+                USE_SECOND_FOLDER.store(false, Ordering::Relaxed);
+                failure
+            })
     }
 
     #[optimize(size)]
@@ -846,6 +879,16 @@ impl Config {
         let signer = key_text(&self.package_key(package)?);
         refuse_takeover(package, &addon, &signer, &file)?;
         let contents = self.fetch_package_path(base, "", FILE_LIMIT)?;
+        let signed_digest = package.get("sha256").and_then(Value::as_str);
+
+        if signed_digest.is_some_and(|digest| digest != hex(&sha256(&contents))) {
+            return Err("theme does not match its signature".to_owned());
+        }
+
+        if signed_digest.is_none() && USE_SECOND_FOLDER.load(Ordering::Relaxed) {
+            return Err("the catalog has no signature for this theme".to_owned());
+        }
+
         let theme = std::str::from_utf8(&contents)
             .ok()
             .and_then(toml_json::parse);

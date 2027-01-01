@@ -36,6 +36,7 @@ pub mod studio_shares;
 pub mod support;
 mod support_scan;
 pub mod sync;
+pub mod sync_copies;
 pub mod usage;
 pub mod website;
 pub mod workflows;
@@ -70,7 +71,7 @@ async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response
         moderation::routes(router),
     ))));
     let router = usage::routes(account_data::routes(account::routes(sync::routes(
-        studio::routes(router),
+        sync_copies::routes(studio::routes(router)),
     ))));
     let router = workflows::routes(gateway::routes(router));
     let router = runners::routes(rooms::routes(phone_installs::routes(router)));

@@ -1359,7 +1359,7 @@ fn plugin_header(plugin: &Value) -> Card {
 }
 
 #[optimize(size)]
-fn size_text(bytes: u64) -> String {
+pub(super) fn size_text(bytes: u64) -> String {
     const KILOBYTE: u64 = 1 << 10;
     const MEGABYTE: u64 = 1 << 20;
 
@@ -4310,6 +4310,7 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         "marketplace" => marketplace_page,
         "updates" => updates_page,
         super::sync_page::ROUTE => super::sync_page::model,
+        super::sync_copies_page::ROUTE => super::sync_copies_page::model,
         super::sync_devices_page::ROUTE => super::sync_devices_page::model,
         super::stored_data_page::ROUTE => super::stored_data_page::model,
         super::reported_reviews_page::ROUTE => super::reported_reviews_page::model,
@@ -4426,6 +4427,10 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if route == super::sync_page::ROUTE {
         return super::sync_page::action(key);
+    }
+
+    if route == super::sync_copies_page::ROUTE {
+        return super::sync_copies_page::action(key);
     }
 
     if route == super::sync_devices_page::ROUTE {

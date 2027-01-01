@@ -92,6 +92,7 @@ export type ConsoleTab =
 	| 'pair'
 	| 'ask'
 	| 'tests'
+	| 'ready'
 	| 'debug'
 	| 'profile'
 	| 'lesson';
@@ -741,6 +742,11 @@ export class Session {
 		this.checked = this.check();
 	}
 
+	/** @returns The API a file may use. */
+	get knownApi() {
+		return { entries: this.knownPaths, literals: this.literals };
+	}
+
 	private async check() {
 		const turn = (this.#checks += 1);
 		const main = this.openPath === MAIN_FILE;
@@ -751,10 +757,9 @@ export class Session {
 			return;
 		}
 
-		const known = { entries: this.knownPaths, literals: this.literals };
 		const checked = await checkFile(
 			main ? this.source : this.text,
-			known,
+			this.knownApi,
 			main ? this.control.problem : null,
 			{ ...this.files },
 		).catch((error: Error) => ({
