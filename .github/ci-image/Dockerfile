@@ -29,7 +29,7 @@ RUN apt-get update -qq \
 
 RUN curl --fail --silent --show-error --location https://sh.rustup.rs -o /tmp/rustup.sh \
     && sh /tmp/rustup.sh -y --no-modify-path --profile minimal --default-toolchain nightly-2026-11-13 \
-    && rustup component add clippy rustfmt \
+    && rustup component add clippy rustfmt rust-src llvm-tools \
     && chmod -R a+rwX /opt/rustup /opt/cargo \
     && rm /tmp/rustup.sh
 
