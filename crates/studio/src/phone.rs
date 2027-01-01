@@ -52,8 +52,6 @@ static REQUESTS: Mutex<Option<Requests>> = Mutex::new(None);
 /// Where every attempt starts.
 const FIRST_SCREEN: &str = "chat";
 
-static HUNT: Mutex<Option<Hunt>> = Mutex::new(None);
-static TRYING: Mutex<Option<Trying>> = Mutex::new(None);
 static LOOP: Mutex<PageLoop<Frame>> = Mutex::new(PageLoop::new());
 static CHAOS: Mutex<Option<Chaos>> = Mutex::new(None);
 static VERSION: Mutex<String> = Mutex::new(String::new());
@@ -61,6 +59,8 @@ static VERSION: Mutex<String> = Mutex::new(String::new());
 const TEST_TICK_MS: f64 = 5.0;
 
 thread_local! {
+    static HUNT: RefCell<Option<Hunt>> = const { RefCell::new(None) };
+    static TRYING: RefCell<Option<Trying>> = const { RefCell::new(None) };
     static TEST: RefCell<Option<RunningTest>> = const { RefCell::new(None) };
 }
 
@@ -766,23 +766,23 @@ pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
             })??;
             begun.remember(known);
             let report = begun.report();
-            *locked(&HUNT) = Some(begun);
+            HUNT.set(Some(begun));
 
             Ok(HuntReply::Report(report))
         }
         HuntCommand::Step { trials } => with_phone(|simulator| {
-            let mut hunt = locked(&HUNT);
-            let hunt = hunt.as_mut().ok_or("Nothing is being hunted")?;
-            hunt.step(simulator, trials);
+            HUNT.with_borrow_mut(|hunt| {
+                let hunt = hunt.as_mut().ok_or("Nothing is being hunted")?;
+                hunt.step(simulator, trials);
 
-            Ok(HuntReply::Report(hunt.report()))
+                Ok(HuntReply::Report(hunt.report()))
+            })
         })?,
-        HuntCommand::Learned => {
-            let hunt = locked(&HUNT);
+        HuntCommand::Learned => HUNT.with_borrow(|hunt| {
             let hunt = hunt.as_ref().ok_or("Nothing is being hunted")?;
 
             Ok(HuntReply::Learned(hunt.learned()))
-        }
+        }),
         HuntCommand::Replay { plugin, attempt } => with_phone(|simulator| {
             astral_phone::hunt::replay(simulator, &plugin, &attempt);
             HuntReply::Done(())
@@ -1013,19 +1013,20 @@ pub fn judge(command: JudgeCommand) -> Result<JudgeReply, String> {
         JudgeCommand::Try { addon, trial } => {
             let trying = with_phone(|simulator| Trying::begin(simulator, &addon, &trial))??;
             let report = trying.report();
-            *locked(&TRYING) = Some(trying);
+            TRYING.set(Some(trying));
 
             Ok(JudgeReply::Tried(report))
         }
         JudgeCommand::GoOn { steps } => with_phone(|simulator| {
-            let mut trying = locked(&TRYING);
-            let trying = trying.as_mut().ok_or("Nothing is being tried.")?;
+            TRYING.with_borrow_mut(|trying| {
+                let trying = trying.as_mut().ok_or("Nothing is being tried.")?;
 
-            for _ in 0..steps {
-                trying.step(simulator);
-            }
+                for _ in 0..steps {
+                    trying.step(simulator);
+                }
 
-            Ok(JudgeReply::Tried(trying.report()))
+                Ok(JudgeReply::Tried(trying.report()))
+            })
         })?,
         JudgeCommand::TapOnce { source, line } => {
             Ok(JudgeReply::Rewritten(guard::tapped_once(&source, line)))

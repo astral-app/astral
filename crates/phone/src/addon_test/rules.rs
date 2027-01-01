@@ -44,6 +44,7 @@ impl Rules {
     ) -> Result<Option<Rules>, String> {
         let Loaded { vm, test, library } = Loaded::new(file, source)?;
         let mut library = library.into_iter().skip(1);
+
         let (Some(check), Some(forget)) = (library.next(), library.next()) else {
             return Ok(None);
         };
@@ -85,6 +86,7 @@ impl Rules {
 
     fn call(&mut self, simulator: &mut Simulator, code: LuaValue) -> Result<Ended, Error> {
         let body = self.vm.create_coroutine(code);
+
         let Kind::Thread(thread) = body.kind() else {
             return Ok(Ended::Returned(Vec::new()));
         };

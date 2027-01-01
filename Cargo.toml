@@ -130,6 +130,13 @@ strip = true
 [profile.wasm.package.astral-pluto-vm]
 opt-level = "s"
 
+[profile.wasm-dev]
+inherits = "dev"
+panic = "abort"
+opt-level = 1
+debug = false
+strip = true
+
 [profile.ci]
 inherits = "dev"
 panic = "abort"

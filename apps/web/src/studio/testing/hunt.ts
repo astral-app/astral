@@ -4,6 +4,9 @@ import type * as studio from '~/studio/engine/rust/studio-phone.gen';
 import type * as web from '~/studio/engine/rust/phone-web.gen';
 import type { JsonObject } from '~/json';
 
+/** What a hunt starts with: attempts that earlier hunts learned, tried first, and tests with rules to break. */
+export type Brought = { known?: Attempt[]; tests?: studio.TestFile[] };
+
 /** One thing the bug finder did to the addon. */
 export type Deed = rust.Deed;
 
@@ -31,17 +34,23 @@ const VOICE_STATE = 4;
  * @param plugin The addon's id.
  * @param seed Chooses what is tried; the same seed tries the same things.
  * @param report Receives the state of the hunt after every batch and answers whether to go on.
- * @param known What earlier hunts learned about the addon, tried first.
+ * @param brought What it starts with.
  */
 export async function hunt(
 	phone: Tools,
 	plugin: string,
 	seed: number,
 	report: (report: HuntReport) => boolean | Promise<boolean>,
-	known: Attempt[] = [],
+	{ known = [], tests = [] }: Brought = {},
 ) {
 	let goOn = await report(
-		(await phone.tool('phone_hunt', { command: 'begin', plugin, seed, known })) as HuntReport,
+		(await phone.tool('phone_hunt', {
+			command: 'begin',
+			plugin,
+			seed,
+			known,
+			tests,
+		})) as HuntReport,
 	);
 
 	let trials = 1;

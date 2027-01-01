@@ -6,6 +6,7 @@ import type { Session } from '~/studio/session';
 
 import { type Attempt, type Crash, hunt } from './hunt';
 import { type Learned, keepLearned, learnedAbout, withFailed } from './learned-steps';
+import { ruleFiles } from './test-files';
 
 const QUIET_KEY = 'astral.studio.quiet-hunt';
 const SETTLED_MS = 3000;
@@ -195,7 +196,10 @@ class QuietHunt {
 
 				return !this.#isOver && performance.now() < ends;
 			},
-			[...before.failed, ...before.useful],
+			{
+				known: [...before.failed, ...before.useful],
+				tests: ruleFiles(this.session.files),
+			},
 		);
 	}
 

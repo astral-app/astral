@@ -495,8 +495,10 @@ fn identifiers(screen: &CapturedScreen) -> BTreeSet<String> {
             {
                 found.insert(text.to_owned());
             }
+
             None
         };
+
         astral_core::wire::transcode::map_strings(batch, &screen.properties, &mut collect);
     }
 

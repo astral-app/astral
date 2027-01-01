@@ -6,9 +6,9 @@ use astral_start::remembered::{Checkout, changed, paths_read, record, report};
 fn checkout(name: &str) -> (PathBuf, Checkout) {
     let root =
         std::env::temp_dir().join(format!("astral-remembered-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(root.join("docs")).expect("a folder");
-    std::fs::write(root.join("docs/a.md"), "one").expect("a file");
-    let checkout = Checkout::new(&root, &root.join("kept"), "tree\nblob docs/known.md\n");
+    std::fs::create_dir_all(root.join("notes")).expect("a folder");
+    std::fs::write(root.join("notes/a.md"), "one").expect("a file");
+    let checkout = Checkout::new(&root, &root.join("kept"), "tree\nblob notes/known.md\n");
 
     (root, checkout)
 }
@@ -34,7 +34,7 @@ fn a_trace_names_what_a_test_read_but_not_what_it_made() {
 
     assert_eq!(
         paths_read(&trace, &checkout, Path::new("/")),
-        paths(&["target/debug/astral", "docs/a.md", "missing", "café.txt"])
+        paths(&["target/debug/astral", "notes/a.md", "missing", "café.txt"])
     );
 }
 
@@ -43,9 +43,15 @@ fn a_record_holds_until_a_file_a_folder_or_a_gap_changes() {
     let (root, checkout) = checkout("record");
     let kept = record(
         &checkout,
-        &paths(&["docs", "docs/a.md", "docs/known.md", "missing", ".git/HEAD"]),
+        &paths(&[
+            "docs",
+            "notes/a.md",
+            "notes/known.md",
+            "missing",
+            ".git/HEAD",
+        ]),
     );
-    assert!(kept.contains("blob docs/known.md\n"));
+    assert!(kept.contains("blob notes/known.md\n"));
     assert!(kept.contains("tree .git/HEAD\n"));
     assert_eq!(changed(&checkout, &kept), None);
 
@@ -53,12 +59,12 @@ fn a_record_holds_until_a_file_a_folder_or_a_gap_changes() {
     assert_eq!(changed(&checkout, &kept).as_deref(), Some("missing"));
     std::fs::remove_file(root.join("missing")).expect("a file");
 
-    std::fs::write(root.join("docs/b.md"), "").expect("a file");
+    std::fs::write(root.join("notes/b.md"), "").expect("a file");
     assert_eq!(changed(&checkout, &kept).as_deref(), Some("docs"));
-    std::fs::remove_file(root.join("docs/b.md")).expect("a file");
+    std::fs::remove_file(root.join("notes/b.md")).expect("a file");
 
-    std::fs::write(root.join("docs/a.md"), "two").expect("a file");
-    assert_eq!(changed(&checkout, &kept).as_deref(), Some("docs/a.md"));
+    std::fs::write(root.join("notes/a.md"), "two").expect("a file");
+    assert_eq!(changed(&checkout, &kept).as_deref(), Some("notes/a.md"));
 }
 
 #[test]

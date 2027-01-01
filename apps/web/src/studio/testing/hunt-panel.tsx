@@ -13,6 +13,7 @@ import {
 	hunt,
 } from './hunt';
 import { huntsQuietly, quietCrashes, setHuntsQuietly } from './quiet-hunt';
+import { ruleFiles } from './test-files';
 import { PHONE_TEST_FILE, TEST_FILE } from './test-store';
 
 type HuntPanelProps = { session: Session; plugin: string };
@@ -49,13 +50,19 @@ export function HuntPanel(props: HuntPanelProps) {
 
 			spare = phone;
 
-			await hunt(phone, plugin, Math.floor(Math.random() * LARGEST_SEED), (found) => {
-				if (phone === spare) {
-					setReport(found);
-				}
+			await hunt(
+				phone,
+				plugin,
+				Math.floor(Math.random() * LARGEST_SEED),
+				(found) => {
+					if (phone === spare) {
+						setReport(found);
+					}
 
-				return phone === spare;
-			});
+					return phone === spare;
+				},
+				{ tests: ruleFiles(props.session.files) },
+			);
 		} catch (error) {
 			if (hunting()) {
 				setProblem((error as Error).message);
@@ -87,14 +94,14 @@ export function HuntPanel(props: HuntPanelProps) {
 		<div class={['tests-result', { failed: !doubtful }]}>
 			<div class='console-row'>
 				<strong>
-					{crash.failure.line === null
-						? crash.failure.stage
+					{crash.failure.stage === 'rule' || crash.failure.line === null
+						? `The ${crash.failure.stage}`
 						: `Line ${crash.failure.line}`}
 				</strong>
 				<Button variant='secondary' size='sm' onClick={() => void play(crash)}>
 					Play on the phone
 				</Button>
-				<Show when={!doubtful}>
+				<Show when={!doubtful && crash.failure.stage !== 'rule'}>
 					<Button
 						variant='secondary'
 						size='sm'

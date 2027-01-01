@@ -1,10 +1,11 @@
+import type * as LoroLibrary from 'loro-crdt/web';
 import type { LoroDoc, LoroText, UndoManager, VersionVector } from 'loro-crdt/web';
 
 import type { AddonFile } from '~/studio/workspace/addon-files';
 import { MAIN_FILE, pluginFiles, type PluginFiles } from '~/studio/workspace/plugin-files';
 import { pluginMedia } from '~/studio/workspace/plugin-media';
 
-type Loro = typeof import('loro-crdt/web');
+type Loro = typeof LoroLibrary;
 
 type StartLoro = (options: { module_or_path: URL }) => Promise<unknown>;
 

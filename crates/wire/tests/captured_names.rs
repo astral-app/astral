@@ -6,6 +6,7 @@ use astral_wire::children::{
 };
 
 use astral_wire::ids::current_channel;
+
 use astral_wire::insert::{
     AstralInsertNode, INSERT_VIEW, astral_wire_set_insert_prefixes, astral_wire_set_node_inserter,
     resolved_from, wire_inserted_children,

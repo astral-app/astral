@@ -31,8 +31,7 @@ fn truncated_screens_fail_to_decode() {
 
 #[test]
 fn shipped_studio_captures_decode() {
-    let screens =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/screens");
+    let screens = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/screens");
     let session = decode(&std::fs::read(screens.join("session.bin")).expect("session.bin"))
         .expect("session decodes");
     let flow =
@@ -46,8 +45,7 @@ fn shipped_studio_captures_decode() {
 }
 
 fn shipped_captures() -> Vec<(String, CapturedScreen)> {
-    let screens =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/screens");
+    let screens = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/screens");
     let mut captures: Vec<(String, CapturedScreen)> = std::fs::read_dir(&screens)
         .expect("screens folder")
         .filter_map(Result::ok)

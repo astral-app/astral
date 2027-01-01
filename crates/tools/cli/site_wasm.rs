@@ -88,13 +88,11 @@ pub fn build_all() -> Result<(), String> {
             .map(|module| scope.spawn(move || build(module)))
             .collect();
 
-        builds
-            .into_iter()
-            .try_for_each(|build| {
-                build
-                    .join()
-                    .unwrap_or_else(|_| Err("a module's build panicked".to_owned()))
-            })
+        builds.into_iter().try_for_each(|build| {
+            build
+                .join()
+                .unwrap_or_else(|_| Err("a module's build panicked".to_owned()))
+        })
     })
 }
 

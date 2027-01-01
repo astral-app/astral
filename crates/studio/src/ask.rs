@@ -21,6 +21,7 @@ pub fn ask_page(question: &Value) -> Value {
     let Ok(question) = CString::new(question.to_string()) else {
         return Value::Null;
     };
+
     let answer = unsafe { ask(question.as_ptr()) };
 
     if answer.is_null() {

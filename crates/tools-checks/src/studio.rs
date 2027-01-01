@@ -29,6 +29,7 @@ const WASI_SDK_DIGESTS: [(&str, &str); 4] = [
 const TARGET: &str = "wasm32-wasip1";
 const PACKAGE: &str = "astral-studio";
 const PROFILE: &str = "wasm";
+const QUICK_PROFILE: &str = "wasm-dev";
 const SELECTED_FEATURES: &str = "resolver.feature-unification=\"selected\"";
 const ORDERED_LINT: &str = "astral-lint/ordered";
 const ENGINE_OUTPUT: [&str; 3] = ["target", "studio", "preview.wasm"];
@@ -138,11 +139,31 @@ fn c_toolchain(command: &mut std::process::Command) -> Result<(), String> {
 #[derive(Clone, Copy)]
 enum Output {
     Engine,
+    /// The engine as somebody working on it wants it: big and slower, but there seconds after a change.
+    QuickEngine,
     LanguageServer,
+}
+
+/// The toolchain's own Cargo. The build cache's stands before it on the PATH and compiles whole crates, so it never
+/// starts from a crate's last build.
+fn incremental_cargo(root: &std::path::Path) -> Result<std::process::Command, String> {
+    let cargo = repo::output(root, "rustup", &repo::strings(&["which", "cargo"]))?;
+    let mut command = std::process::Command::new(cargo.trim());
+    command
+        .env("RUSTC_WRAPPER", "")
+        .env("CARGO_INCREMENTAL", "1");
+
+    Ok(command)
 }
 
 fn build(output: Output) -> Result<(), String> {
     let root = repo::root()?;
+
+    let profile = match output {
+        Output::QuickEngine => QUICK_PROFILE,
+        Output::Engine | Output::LanguageServer => PROFILE,
+    };
+
     let mut arguments = vec![
         "build",
         "--config",
@@ -152,17 +173,21 @@ fn build(output: Output) -> Result<(), String> {
         "--package",
         PACKAGE,
         "--profile",
-        PROFILE,
+        profile,
         "--target",
         TARGET,
     ];
 
     arguments.extend(match output {
-        Output::Engine => ["--features", "preview", "--lib"].as_slice(),
+        Output::Engine | Output::QuickEngine => ["--features", "preview", "--lib"].as_slice(),
         Output::LanguageServer => ["--bin", LANGUAGE_SERVER].as_slice(),
     });
 
-    let mut command = repo::cached_command("cargo");
+    let mut command = match output {
+        Output::QuickEngine => incremental_cargo(&root)?,
+        Output::Engine | Output::LanguageServer => repo::cached_command("cargo"),
+    };
+
     command
         .args(&arguments)
         .current_dir(&root)
@@ -177,10 +202,12 @@ fn build(output: Output) -> Result<(), String> {
         return Err(format!("Failed to build {PACKAGE}"));
     }
 
-    let release = root.join("target").join(TARGET).join(PROFILE);
+    let release = root.join("target").join(TARGET).join(profile);
 
     match output {
-        Output::Engine => copy_built(&release.join(ARTIFACT), &repo::path(&ENGINE_OUTPUT)),
+        Output::Engine | Output::QuickEngine => {
+            copy_built(&release.join(ARTIFACT), &repo::path(&ENGINE_OUTPUT))
+        }
         Output::LanguageServer => copy_built(
             &release.join(LANGUAGE_SERVER_ARTIFACT),
             &repo::path(&LANGUAGE_SERVER_OUTPUT),
@@ -231,6 +258,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
         Some("build") => match arguments.get(1).map(String::as_str) {
             Some("--painter") => build_painter(),
+            Some("--preview") if arguments.iter().any(|argument| argument == "--quick") => {
+                build(Output::QuickEngine)
+            }
             Some("--preview") => build(Output::Engine),
             _ => build(Output::LanguageServer),
         },
@@ -241,6 +271,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         Some("data") if arguments.len() == 2 => {
             crate::phoenix_data::run(std::path::Path::new(&arguments[1]))
         }
-        _ => Err("usage: studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | build [--preview | --painter] | icons | screen <capture directory> <name> | data <PhoenixFatClient Data directory> | defaults [--check] | types [--check]".into()),
+        _ => Err("usage: studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | build [--preview [--quick] | --painter] | icons | screen <capture directory> <name> | data <PhoenixFatClient Data directory> | defaults [--check] | types [--check]".into()),
     }
 }

@@ -45,7 +45,7 @@ export type HarJob = { kind: 'export' } | { kind: 'clear' } | { kind: 'load'; ha
 
 export type HarReply = JsonValue | { answers: number } | null;
 
-export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number; known?: Array<PhoneHunt.Attempt> } | { command: 'learned' } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'prepare'; plugin: string; attempt: PhoneHunt.Attempt; place: PhoneHuntPlace.Place } | { command: 'act'; plugin: string; deed: PhoneHunt.Deed } | { command: 'finish' } | { command: 'outline'; plugin: string; contrasts: Array<PhoneHuntEffect.Contrast> } | { command: 'test'; attempt: PhoneHunt.Attempt; problem: string };
+export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number; known?: Array<PhoneHunt.Attempt>; tests?: Array<TestFile> } | { command: 'learned' } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'prepare'; plugin: string; attempt: PhoneHunt.Attempt; place: PhoneHuntPlace.Place } | { command: 'act'; plugin: string; deed: PhoneHunt.Deed } | { command: 'finish' } | { command: 'outline'; plugin: string; contrasts: Array<PhoneHuntEffect.Contrast> } | { command: 'test'; attempt: PhoneHunt.Attempt; problem: string };
 
 export type HuntReply = Array<string> | PhoneHunt.Report | Array<PhoneHunt.Attempt> | HuntedTest | Array<number> | PhoneHunt.Attempt | null;
 
@@ -80,6 +80,8 @@ export type SilenceCommand = { command: 'callbacks'; source: string } | { comman
 export type SilenceReply = Array<LuaCallbacks.Handler> | PhoneSilence.Replay | PhoneSilence.Silence | PhoneWalk.Walk;
 
 export type Style = { theme: string; shader: string; emoji: string };
+
+export type TestFile = { file: string; source: string };
 
 export type TogetherCommand = { command: 'lead'; on: boolean } | { command: 'follow'; step: PhoneTogether.Step; same_language: boolean } | { command: 'added'; plugin: string };
 

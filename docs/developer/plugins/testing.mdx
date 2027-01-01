@@ -44,6 +44,8 @@ phone.wait("the answer", || -> phone.sent().content == "pong")
 | `phone.messages()`, `phone.sent()` | Reads what reached Discord |
 | `phone.received(id)` | Reads what the app was given after your hooks |
 | `phone.shows(text)`, `phone.press(label)` | Looks at and presses what is on screen |
+| `phone.count(text)` | How many views show a text |
+| `phone.always(name, check)`, `phone.soon(name, check, seconds?)` | States [a rule](#rules-for-the-bug-finder) |
 | `phone.set(key, value)` | Changes one of your settings |
 | `phone.web(url, answer)` | Decides what a server answers to requests for one address, for example `{ status = 404, body = "" }`; status `0` means it can't be reached |
 | `phone.restart(start?)` | Starts your plugin again; with a number, its random numbers start there and repeat |
@@ -52,6 +54,17 @@ phone.wait("the answer", || -> phone.sent().content == "pong")
 In the [studio](/docs/developer/studio), **Tests** lists these files too, each with **Run on the phone**. The phone starts as new and runs the test while you watch: the line it is on is marked, and everything it did is listed. A test that fails stops there and leaves the phone on, so you can look at the screen it saw and go on by hand. Waiting follows the phone's own clock in both places.
 
 Both kinds of test can live in one plugin. `tests/*.lua` files keep using mocks.
+
+## Rules for the bug finder
+
+The studio's bug finder notices errors, but not that your plugin shows two banners. Say what must hold at the top of a phone test:
+
+```lua tests/phone/rules-test.lua
+phone.always("one banner", || -> phone.count("Someone wrote") <= 1)
+phone.soon("it stops loading", || -> !phone.shows("Loading"), 3)
+```
+
+`phone.always` must hold all the time. `phone.soon` may fail for a moment, here up to 3 seconds. Both are checked while the test runs and after everything the bug finder tries, which then shortens what it did to the few steps that matter. A rule may only look at the phone, not press or send.
 
 ## Properties
 
