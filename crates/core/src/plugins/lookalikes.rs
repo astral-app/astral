@@ -27,10 +27,10 @@ const LOOKALIKES: [(&str, &str); 33] = [
     ("8", "⁸₈⑧"),
     ("9", "⁹₉⑨"),
     ("a", "ªàáâãäåāăąǎǟǡǻȁȃȧɑαаᴀᴬᵃḁạảấầẩẫậắằẳẵặₐⓐ"),
-    ("b", "ßƄʙЬвᴮᵇḃḅḇℬⓑꓐ"),
+    ("b", "ßβƄʙЬвᴮᵇḃḅḇℬⓑꓐ"),
     ("c", "çćĉċčϲсᴄᶜḉℂℭⅽⓒ"),
     ("d", "ďđɗԁᴅᴰᵈḋḍḏḑḓⅅⅆⅾⓓ"),
-    ("e", "èéêëēĕėęěȅȇȩеєҽᴱᵉḕḗḙḛḝẹẻẽếềểễệₑ℮ℯℰⅇⓔ"),
+    ("e", "εèéêëēĕėęěȅȇȩеєҽᴱᵉḕḗḙḛḝẹẻẽếềểễệₑ℮ℯℰⅇⓔ"),
     ("f", "ƒᶠḟℱⓕꜰ"),
     ("g", "ĝğġģǧǵɡɢցᴳᵍḡℊⓖ"),
     ("h", "ĥħȟʜнһհᴴḣḥḧḩḫẖₕℋℌℍℎⓗ"),
@@ -54,6 +54,24 @@ const LOOKALIKES: [(&str, &str); 33] = [
     ("x", "×χхẋẍₓⅹⓧ"),
     ("y", "ýÿŷȳʏγуүẏẙỳỵỷỹⓨ"),
     ("z", "źżžʐᴢᶻẑẓẕℤℨⓩ"),
+];
+
+/// Greek capitals look like other Latin letters than their small forms do.
+const GREEK_CAPITALS: [(&str, &str); 14] = [
+    ("a", "ΑΆ"),
+    ("b", "Β"),
+    ("e", "ΕΈ"),
+    ("h", "ΗΉ"),
+    ("k", "Κ"),
+    ("l", "ΙΊΪ"),
+    ("n", "Ν"),
+    ("o", "ΟΌ"),
+    ("p", "Ρ"),
+    ("rn", "Μ"),
+    ("t", "Τ"),
+    ("x", "Χ"),
+    ("y", "ΥΎΫ"),
+    ("z", "Ζ"),
 ];
 
 /// Letters in special styles, such as bold or full width, as the plain letter they are.
@@ -92,8 +110,18 @@ fn push_plain(letter: char, plain: &mut String) {
 pub fn plain(name: &str) -> String {
     let mut plain = String::with_capacity(name.len());
 
-    for letter in name.chars().map(unstyled).flat_map(char::to_lowercase) {
-        push_plain(letter, &mut plain);
+    for letter in name.chars().map(unstyled) {
+        let capital = GREEK_CAPITALS
+            .iter()
+            .find(|(_, letters)| letters.contains(letter));
+
+        if let Some((same, _)) = capital {
+            plain.push_str(same);
+        } else {
+            letter
+                .to_lowercase()
+                .for_each(|letter| push_plain(letter, &mut plain));
+        }
     }
 
     plain

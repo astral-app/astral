@@ -4,7 +4,7 @@ mod math;
 mod run;
 mod value;
 
-use astral_graphics::shader::{framed, inputs};
+use astral_graphics::shader::{busy_chat, framed, inputs, reads_chat};
 use naga::front::wgsl::parse_str;
 use naga::{Function, Handle, Module};
 
@@ -18,6 +18,7 @@ pub struct Painter {
     module: Module,
     paint: Handle<Function>,
     inputs: Vec<f32>,
+    reads_chat: bool,
 }
 
 impl Painter {
@@ -35,7 +36,18 @@ impl Painter {
             module,
             paint,
             inputs: inputs(colors, 1.0, false),
+            reads_chat: reads_chat(source),
         })
+    }
+
+    pub fn reads_chat(&self) -> bool {
+        self.reads_chat
+    }
+
+    /// Paints as in a chat where a lot happens, `seconds` after it began.
+    pub fn in_busy_chat(&mut self, seconds: f64) {
+        let chat = self.inputs.len() - 4;
+        self.inputs[chat..chat + 3].copy_from_slice(&busy_chat(seconds));
     }
 
     /// Paints `wide` by `high` points as they stand after `seconds`, each red, green and blue over black.
