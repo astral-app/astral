@@ -1,7 +1,7 @@
 use core::ffi::c_int;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -18,10 +18,14 @@ const MOST_LAYERS: usize = 8;
 const MOST_AROUND: usize = 50;
 const RESTORING: Duration = Duration::from_secs(10);
 const LARGEST_UPDATE: usize = 1 << 20;
+/// How long a redraw may take from here through Discord and back.
+const ON_THE_WAY: Duration = Duration::from_secs(60);
 const MOST_UPDATES_AT_ONCE: usize = 50;
 const STAGE: &str = "messages.layer";
 const REDRAWN: &str = "astral_layers";
 const UPDATE: &str = "MESSAGE_UPDATE";
+
+static SENT_AT: RwLock<Option<Instant>> = RwLock::new(None);
 
 struct Redrawn {
     id: String,
@@ -351,9 +355,19 @@ pub fn on_history(body: &[u8]) -> Option<Vec<u8>> {
     changed.then(|| answer.to_string().into_bytes())
 }
 
+fn redraws_on_the_way() -> bool {
+    SENT_AT
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .is_some_and(|sent| sent.elapsed() < ON_THE_WAY)
+}
+
 /// The event to pass on when it is one of astral's own redraws, without the mark it carries.
 pub fn own_redraw(message: &[u8]) -> Option<String> {
-    if !crate::support::bytes::contains(message, REDRAWN.as_bytes()) {
+    if message.len() > LARGEST_UPDATE
+        || !redraws_on_the_way()
+        || !crate::support::bytes::contains(message, REDRAWN.as_bytes())
+    {
         return None;
     }
 
@@ -408,6 +422,8 @@ fn redraw_all(messages: &[String]) {
 
     for some in redrawn.chunks(MOST_UPDATES_AT_ONCE) {
         let frames: Vec<&str> = some.iter().map(|message| message.frame.as_str()).collect();
+
+        *SENT_AT.write().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
 
         let is_sent = super::platform_flag(Call::DispatchGatewayMany {
             messages: &frames.join("\n"),

@@ -4,8 +4,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use astral_core::lua::enums::LiveSource;
-use astral_core::lua::host::events;
 use astral_core::lua::host::live_steps::{Change, Rows, read_event, read_stored};
+use astral_core::lua::host::{events, times_locked};
 use astral_core::support::sqlite_api::{self as sqlite, Database};
 use serde_json::{Value, json};
 
@@ -528,6 +528,21 @@ fn rows_nobody_remembers_come_from_the_store_until_discord_lists_them() {
     hear(&ready(ME, &[friend(5, 1)]));
     told(&format!("-user{FRIEND} away,+user5"));
     assert_eq!(eval(PLUGIN, "return tostring(rows:count())"), "1");
+    stop_host();
+    drop(turn);
+}
+
+#[test]
+fn other_addons_get_a_turn_between_two_live_lists() {
+    const TWO: &str = "told = {}\nlocal fn follow(name) return astral.live({ from = 'relationships', on_change = fn() table.insert(told, name) end }) end\nfirst = follow('a')\nsecond = follow('b')\nfn heard() local said = table.concat(told, ',') told = {} return said end\n";
+    let root = support::work("live-turns");
+    let turn = start(&root, TWO, None);
+    hear(&ready(ME, &[friend(1, 1)]));
+    told("a,b");
+    let before = times_locked();
+    hear(&event("RELATIONSHIP_ADD", &friend(2, 1)));
+    told("a,b");
+    assert!(times_locked() >= before + 4);
     stop_host();
     drop(turn);
 }

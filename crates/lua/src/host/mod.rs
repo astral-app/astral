@@ -42,6 +42,7 @@ pub mod kept_answers;
 pub mod kept_secrets;
 pub mod keys;
 mod large_ready;
+mod listing;
 pub mod live;
 pub mod live_steps;
 mod lock_boost;
@@ -83,6 +84,7 @@ pub mod shared_data;
 pub mod shared_gets;
 pub mod sheet_style;
 pub mod sheet_text;
+pub mod sleepers;
 pub mod sockets;
 pub mod sound_volume;
 pub mod spans;
@@ -268,6 +270,11 @@ fn long_holds() -> Value {
 }
 
 pub struct Held;
+
+/// How often the host lock was taken so far.
+pub fn times_locked() -> u64 {
+    HOLD_NUMBER.load(Ordering::Relaxed)
+}
 
 pub fn holds_lock() -> bool {
     DEPTH.get() > 0
@@ -463,12 +470,14 @@ pub struct TextSetting {
     pub order: usize,
 }
 
+#[derive(Clone)]
 pub struct ComposerButton {
     pub key: String,
     pub label: String,
     pub icon: String,
 }
 
+#[derive(Clone)]
 pub struct SettingsButton {
     pub key: String,
     pub title: String,
@@ -747,6 +756,7 @@ impl Plugin {
         self.refused = false;
         self.refusals.clear();
         self.failed = false;
+        sleepers::forget();
         self.last_error.clear();
         self.last_trace.clear();
     }
@@ -1874,6 +1884,7 @@ fn halt(plugin: *mut Plugin) {
     }
 
     plugin_ref.state = None;
+    sleepers::forget();
     plugin_ref.switches.clear();
     plugin_ref.text_settings.clear();
     plugin_ref.settings_buttons.clear();
@@ -2520,6 +2531,7 @@ fn load_internal(added: &mut Vec<*mut Plugin>) {
         plugin.enabled = true;
         let plugin = Box::into_raw(plugin);
         host().plugins.push(plugin);
+        sleepers::forget();
         added.push(plugin);
     }
 }
@@ -2595,6 +2607,7 @@ pub fn scan() {
         let enabled_key = format!("{}.enabled", plugin.identifier());
         let plugin = Box::into_raw(plugin);
         host().plugins.push(plugin);
+        sleepers::forget();
 
         unsafe {
             (*plugin).enabled =
@@ -2852,130 +2865,7 @@ fn conflicts_json(plugin: &Plugin, all: &[*mut Plugin]) -> Vec<Value> {
         .collect()
 }
 
-pub fn plugins_json() -> Value {
-    let _held = lock();
-    let mut list = Vec::new();
-    let all = plugins();
-
-    for plugin in all.iter().copied() {
-        let plugin = unsafe { &*plugin };
-        let mut switches: Vec<Value> = plugin
-            .switches
-            .iter()
-            .map(|entry| {
-                let options: Vec<Value> = entry
-                    .options
-                    .iter()
-                    .map(|option| json!({"value": option.value, "title": option.title, "subtitle": option.subtitle}))
-                    .collect();
-                let key = setting_key(plugin, &entry.key);
-
-                let value = if entry.number {
-                    json!(stepped_number(entry, stored_number(&key, entry.fallback_number)))
-                } else {
-                    json!(stored_string(&key, &entry.fallback_choice))
-                };
-
-                json!({
-                    "key": entry.key, "title": entry.title, "subtitle": entry.subtitle, "section": entry.section,
-                    "on": stored_bool(&key, entry.fallback), "options": options, "value": value, "number": entry.number,
-                    "min": entry.minimum, "max": entry.maximum, "step": entry.step, "icon": entry.icon, "order": entry.order,
-                    "searchable": entry.searchable, "segmented": entry.segmented,
-                })
-            })
-            .collect();
-        let mut text_settings: Vec<Value> = plugin
-            .text_settings
-            .iter()
-            .map(|entry| {
-                let mut value = stored_string(&setting_key(plugin, &entry.key), &entry.fallback);
-
-                if value.len() > entry.maximum_length {
-                    value = entry.fallback.clone();
-                }
-
-                json!({
-                    "key": entry.key, "title": entry.title, "subtitle": entry.subtitle, "section": entry.section, "value": value,
-                    "maxLength": entry.maximum_length, "color": entry.color, "entities": entry.entities, "icon": entry.icon,
-                    "order": entry.order,
-                })
-            })
-            .collect();
-        let exceptions: Vec<Value> = switches
-            .iter_mut()
-            .chain(&mut text_settings)
-            .flat_map(|entry| exceptions::listed(plugin.identifier(), entry))
-            .collect();
-        let buttons: Vec<Value> = plugin
-            .settings_buttons
-            .iter()
-            .map(|entry| {
-                json!({
-                    "key": entry.key, "title": entry.title, "subtitle": entry.subtitle, "section": entry.section,
-                    "icon": entry.icon, "detail": entry.detail, "button": true, "order": entry.order,
-                })
-            })
-            .collect();
-        let notices: Vec<Value> = plugin
-            .settings_notices
-            .iter()
-            .map(|entry| {
-                json!({
-                    "key": entry.key, "title": entry.title, "subtitle": entry.subtitle, "section": entry.section,
-                    "notice": entry.tone.value(), "order": entry.order,
-                })
-            })
-            .collect();
-        let composer_buttons: Vec<Value> = plugin
-            .composer_buttons
-            .iter()
-            .map(|entry| {
-                json!({
-                    "key": entry.key, "label": entry.label, "icon": entry.icon,
-                    "pill": composer_in_pill(plugin.identifier(), &entry.key),
-                })
-            })
-            .collect();
-        let authors: Vec<Value> = plugin
-            .package
-            .authors
-            .iter()
-            .map(|(name, id)| json!({"name": name, "id": id}))
-            .collect();
-        list.push(json!({
-            "permissions": plugin.package.permissions.iter().filter(|permission| crate::plugins::capability::is_known(permission)).collect::<Vec<_>>(),
-            "revokedPermissions": revoked_permissions(plugin.identifier()),
-            "undecidedPermissions": permission_prompt::undecided_names(plugin),
-            "id": plugin.identifier(),
-            "name": plugin.package.name,
-            "version": plugin.package.version,
-            "minApiVersion": plugin.package.min_api_version.to_string(),
-            "apiVersion": older::api_version().to_string(),
-            "enabled": plugin.enabled,
-            "running": plugin.state.is_some(),
-            "failed": plugin.failed,
-            "error": plugin.last_error,
-            "lostSecrets": kept_secrets::is_lost(plugin.identifier()),
-            "switches": switches,
-            "textSettings": text_settings,
-            "exceptions": exceptions,
-            "settingsButtons": buttons,
-            "settingsNotices": notices,
-            "composerButtons": composer_buttons,
-            "description": plugin.package.description,
-            "icon": plugin.package.icon,
-            "iconSvg": plugin.package.icon_svg,
-            "authors": authors,
-            "directory": plugin.package.directory,
-            "signed": plugin.signed,
-            "internal": plugin.internal,
-            "library": plugin.package.library,
-            "conflicts": conflicts_json(plugin, &all),
-        }));
-    }
-
-    Value::Array(list)
-}
+pub use listing::plugins_json;
 
 pub struct SyncedStorage {
     pub identifier: String,
@@ -3139,6 +3029,7 @@ fn switch(identifier: &str, enabled: bool) {
     }
 
     unsafe { (*plugin).enabled = enabled };
+    sleepers::forget();
     store_now([(format!("{identifier}.enabled"), json!(enabled))]);
 
     if enabled && unsafe { !(*plugin).activates_on_event() } {
