@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use astral_phone::hunt::effect::{Effect, Search, outlined};
+use astral_phone::hunt::place::{Place, moved};
 use astral_phone::judge::day::Way;
 use astral_phone::judge::drafts::{Draft, Interruption, is_safe};
 use astral_phone::judge::modes::Action;
@@ -451,6 +452,7 @@ fn a_callback_that_changes_something_is_told_apart() {
 }
 
 const EFFECT_TRIES: usize = 60;
+const ANOTHER_CHANNEL: &str = "channel 1575508337838006282 1580000000000001003";
 
 const SHOWS_THE_FIRST: &str = r#"
 local seen = false
@@ -489,9 +491,12 @@ fn effect_of(name: &str, source: &str) -> (Option<Effect>, usize) {
     let found = search.report().found;
     search.end(&mut simulator);
     let nodes = found.as_ref().map_or(0, |effect| {
-        hunt::prepare(&mut simulator, PLUGIN, &effect.attempt);
+        simulator.go_to(ANOTHER_CHANNEL).expect("another channel");
+        let attempt = moved(&effect.attempt, &effect.place, &Place::of(&simulator));
+        assert_ne!(Place::of(&simulator), effect.place);
+        hunt::prepare(&mut simulator, PLUGIN, &attempt);
 
-        for deed in &effect.attempt.deeds {
+        for deed in &attempt.deeds {
             hunt::act(&mut simulator, PLUGIN, deed);
         }
 
@@ -506,7 +511,7 @@ fn effect_of(name: &str, source: &str) -> (Option<Effect>, usize) {
 }
 
 #[test]
-fn a_text_that_waits_for_a_message_is_found_and_outlined() {
+fn a_text_that_waits_for_a_message_is_found_and_outlined_in_another_channel() {
     let (found, nodes) = effect_of("waits", SHOWS_THE_FIRST);
     let found = found.expect("an effect");
     assert!(found.is_noticed(), "{}", json!(found));
