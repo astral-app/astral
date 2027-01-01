@@ -137,11 +137,21 @@ struct RawProp {
     value: Vec<u8>,
 }
 
+const MOST_LEADS: usize = 8;
+
+#[derive(Clone, PartialEq)]
+struct Lead {
+    identifier: Vec<u8>,
+    path: Vec<u8>,
+}
+
 #[derive(Clone, Default)]
 struct Patched {
     checked: Option<bool>,
     identifier: Vec<u8>,
     kind: Vec<u8>,
+    /// The elements whose paths lead here, when the node is also patched as itself or by another path.
+    led_from: Vec<Lead>,
     applied: u32,
     saved: SavedProps,
     props: Vec<u16>,
@@ -151,6 +161,56 @@ struct Patched {
     background: u32,
     cleared: bool,
     written: Option<AstralNodePatch>,
+}
+
+impl Patched {
+    fn is_found_by_path(&self) -> bool {
+        self.kind
+            .first()
+            .is_some_and(|step| super::relative::is_step(*step))
+            || super::relative::is_relative(&self.kind)
+    }
+
+    fn add_lead(&mut self, lead: Lead) {
+        let is_known = self.led_from.contains(&lead)
+            || (self.identifier == lead.identifier && self.kind == lead.path);
+
+        if !is_known && self.led_from.len() < MOST_LEADS {
+            self.led_from.push(lead);
+        }
+    }
+
+    /// What addons can know the node by: itself and the paths that lead to it, as identifiers and types.
+    fn names(&self) -> impl Iterator<Item = (&[u8], &[u8])> {
+        let leads = self
+            .led_from
+            .iter()
+            .map(|lead| (lead.identifier.as_slice(), lead.path.as_slice()));
+
+        core::iter::once((self.identifier.as_slice(), self.kind.as_slice())).chain(leads)
+    }
+
+    /// Takes over what paths leading here asked for, and what has to be put back once they stop.
+    fn take_over(&mut self, mut replaced: Patched) {
+        if replaced.is_found_by_path() {
+            self.add_lead(Lead {
+                identifier: core::mem::take(&mut replaced.identifier),
+                path: core::mem::take(&mut replaced.kind),
+            });
+        }
+
+        for lead in replaced.led_from {
+            self.add_lead(lead);
+        }
+
+        self.applied |= replaced.applied;
+
+        for property in replaced.props {
+            if !self.props.contains(&property) {
+                self.props.push(property);
+            }
+        }
+    }
 }
 
 struct ScaledText {
@@ -201,8 +261,12 @@ fn make_room(state: &mut State, keep: i32) {
     }
 }
 
-fn insert_patched(state: &mut State, id: i32, patched: Patched) {
+fn insert_patched(state: &mut State, id: i32, mut patched: Patched) {
     make_room(state, id);
+
+    if let Some(replaced) = state.patched.get_mut(&id).map(core::mem::take) {
+        patched.take_over(replaced);
+    }
 
     if !state.patched.contains_key(&id) {
         state.order.push_back(id);
@@ -382,10 +446,12 @@ pub fn newest_drawn(covers: impl Fn(&str, &str) -> bool) -> Option<i32> {
             .patched
             .iter()
             .filter(|(_, node)| {
-                covers(
-                    &String::from_utf8_lossy(&node.identifier),
-                    &String::from_utf8_lossy(&node.kind),
-                )
+                node.names().any(|(identifier, kind)| {
+                    covers(
+                        &String::from_utf8_lossy(identifier),
+                        &String::from_utf8_lossy(kind),
+                    )
+                })
             })
             .map(|(id, _)| *id)
             .max()
@@ -737,10 +803,19 @@ fn patch_ancestors(
             continue;
         };
 
-        let mut patched = Patched {
-            identifier: identifier.to_vec(),
-            kind: path,
-            ..Patched::default()
+        let mut patched = if let Some(known) = state.patched.get_mut(&target) {
+            let mut known = core::mem::take(known);
+            known.add_lead(Lead {
+                identifier: identifier.to_vec(),
+                path,
+            });
+            known
+        } else {
+            Patched {
+                identifier: identifier.to_vec(),
+                kind: path,
+                ..Patched::default()
+            }
         };
 
         capture_originals(
@@ -820,16 +895,31 @@ fn call_patcher(
         return 0;
     };
 
-    let (Ok(identifier), Ok(kind)) = (
-        CString::new(patched.identifier.as_slice()),
-        CString::new(patched.kind.as_slice()),
-    ) else {
-        return 0;
-    };
+    let leads = patched
+        .led_from
+        .iter()
+        .map(|lead| (0, lead.identifier.as_slice(), lead.path.as_slice()));
+    let itself = (
+        prefix_length,
+        patched.identifier.as_slice(),
+        patched.kind.as_slice(),
+    );
+    let mut answer = 0;
 
-    let target = checked_patch_target(prefix_length, &identifier, &kind, node, patched.checked);
+    for (prefix_length, identifier, kind) in leads.chain([itself]) {
+        let (Ok(identifier), Ok(kind)) = (CString::new(identifier), CString::new(kind)) else {
+            continue;
+        };
 
-    unsafe { patcher(&target, patch) }
+        let target = checked_patch_target(prefix_length, &identifier, &kind, node, patched.checked);
+
+        match unsafe { patcher(&target, patch) } {
+            busy if busy < 0 => return busy,
+            changed => answer = answer.max(changed),
+        }
+    }
+
+    answer
 }
 
 fn checked_in(bytes: &[u8], span: &Span) -> Option<bool> {
@@ -1234,8 +1324,8 @@ fn put_events(out: &mut Out, property: u16, wanted: u32, original: Option<&RawPr
 }
 
 pub struct Listened {
-    pub identifier: Vec<u8>,
-    pub kind: Vec<u8>,
+    /// The identifiers and types addons can listen to the node by.
+    pub names: Vec<(Vec<u8>, Vec<u8>)>,
     pub is_discords: bool,
 }
 
@@ -1253,8 +1343,10 @@ pub fn listened(node: i32, event: &str) -> Option<Listened> {
         }
 
         Some(Listened {
-            identifier: patched.identifier.clone(),
-            kind: patched.kind.clone(),
+            names: patched
+                .names()
+                .map(|(identifier, kind)| (identifier.to_vec(), kind.to_vec()))
+                .collect(),
             is_discords: asked_events(patched.originals[Slot::Events.index()].as_ref())
                 .iter()
                 .any(|name| name == event),
@@ -2320,7 +2412,14 @@ fn retarget(state: &mut State, bytes: *const u8, spans: &[Span], span: &Span, da
         return;
     }
 
-    known.identifier = identifier;
+    let previous = core::mem::replace(&mut known.identifier, identifier);
+
+    for lead in &mut known.led_from {
+        if lead.identifier == previous {
+            lead.identifier.clone_from(&known.identifier);
+        }
+    }
+
     known.written = None;
     collect_owned_texts(&mut state.scaled, &state.text_sizes, bytes, spans, span.id);
     retry_later(state, span.id);
@@ -2574,6 +2673,10 @@ pub unsafe fn wire_patch_nodes(
                 ..Patched::default()
             };
 
+            if let Some(led_to) = state.patched.get_mut(&span.id).map(core::mem::take) {
+                patched.take_over(led_to);
+            }
+
             capture_originals(data, span, &mut patched, &properties);
             patched.checked = checked_in(data, span);
 
@@ -2694,9 +2797,11 @@ pub unsafe fn astral_wire_refresh_node_patches(buffer: *mut AstralWireBuffer) ->
         for (id, patched) in state.patched.iter_mut() {
             let wanted = full
                 || retrying.contains(id)
-                || scope
-                    .as_deref()
-                    .is_some_and(|scope| scope.touches(part_of(*id, &patched.identifier)));
+                || scope.as_deref().is_some_and(|scope| {
+                    patched
+                        .names()
+                        .any(|(identifier, _)| scope.touches(part_of(*id, identifier)))
+                });
 
             if !wanted {
                 continue;
