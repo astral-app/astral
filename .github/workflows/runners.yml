@@ -26,6 +26,10 @@ on:
         description: How much sooner it usually ends there than on a hosted runner; -1 waits without asking
         type: number
         default: -1
+      spare:
+        description: Whether the job only wants the time nobody else needs
+        type: boolean
+        default: false
       unless-artifact:
         description: Stop waiting once this run has an artifact with this name
         type: string
@@ -105,6 +109,7 @@ jobs:
           HOMELAB: '["self-hosted","Linux","X64","astral-ci"]'
           JOB_NAME: ${{ inputs.job-name || github.job }}
           SERVICE: https://api.astral.llc
+          SPARE: ${{ inputs.spare || false }}
           USABLE: ${{ !inputs.force-hosted && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) }}
           TAKES_SECONDS: ${{ inputs.homelab-seconds || 0 }}
           SAVES_SECONDS: ${{ inputs.saves-seconds || 0 }}
@@ -117,7 +122,7 @@ jobs:
           ask() {
             local seen identity
             seen=$(timeout 10s gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" 2>/dev/null |
-              jq -sec --arg job "$JOB_NAME" --argjson takes "$TAKES_SECONDS" --argjson saves "$SAVES_SECONDS" '[.[].runners[] | select(.status == "online" and ([.labels[].name] | index("astral-ci")))] | {job: $job, online: length, busy: map(select(.busy)) | length, takes_ms: ($takes * 1000), saves_ms: (if $saves < 0 then null else $saves * 1000 end)}') || return 1
+              jq -sec --arg job "$JOB_NAME" --argjson takes "$TAKES_SECONDS" --argjson saves "$SAVES_SECONDS" --argjson spare "$SPARE" '[.[].runners[] | select(.status == "online" and ([.labels[].name] | index("astral-ci")))] | {job: $job, online: length, busy: map(select(.busy)) | length, takes_ms: ($takes * 1000), saves_ms: (if $saves < 0 then null else $saves * 1000 end), spare: $spare}') || return 1
             [ "$(jq .online <<< "$seen")" -gt 0 ] || return 1
             identity=$(curl --fail --silent --max-time 10 --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$SERVICE" | jq -er .value) || return 1
             curl --fail --silent --max-time 10 --header "Authorization: Bearer $identity" --json "$seen" "$SERVICE/v1/runners"

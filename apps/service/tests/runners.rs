@@ -12,6 +12,7 @@ fn asking(run: &str, main: bool, online: usize, busy: usize) -> Asking {
             busy,
             takes_ms: 0,
             saves_ms: None,
+            spare: false,
         },
     }
 }
@@ -129,4 +130,33 @@ fn nobody_gives_up_while_a_job_of_unknown_length_runs() {
     let mut desk = Desk::default();
 
     assert!(!desk.ask(&timed("1-1", 1, 1, 0), NOW).too_long);
+}
+
+#[test]
+fn spare_time_work_sees_who_waits() {
+    let mut desk = Desk::default();
+    assert_eq!(desk.waiting(NOW), 0);
+
+    desk.ask(&asking("1-1", false, 1, 1), NOW);
+    desk.ask(&asking("2-1", false, 1, 1), NOW + 1);
+    assert_eq!(desk.waiting(NOW + 2), 2);
+    assert_eq!(desk.waiting(NOW + WAITING_MS), 1);
+
+    desk.ask(&asking("2-1", false, 1, 0), NOW + WAITING_MS);
+    assert_eq!(desk.waiting(NOW + WAITING_MS), 0);
+}
+
+#[test]
+fn spare_time_work_lets_everybody_else_go_first() {
+    let mut desk = Desk::default();
+    let mut fuzzing = asking("1-1", true, 1, 1);
+    fuzzing.wish.spare = true;
+
+    assert_eq!(desk.ask(&fuzzing, NOW), behind(0));
+    assert_eq!(desk.waiting(NOW), 0);
+
+    desk.ask(&asking("2-1", false, 1, 1), NOW + 1);
+    fuzzing.wish.busy = 0;
+    assert_eq!(desk.ask(&fuzzing, NOW + 2), behind(1));
+    assert_eq!(desk.ask(&asking("2-1", false, 1, 0), NOW + 3), granted());
 }

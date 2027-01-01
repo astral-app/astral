@@ -27,6 +27,9 @@ pub struct Wish {
     /// How much sooner it usually ends there than on GitHub's machines, which is how long waiting can pay off.
     #[serde(default)]
     pub saves_ms: Option<u64>,
+    /// Whether the job only wants the time nobody else needs.
+    #[serde(default)]
+    pub spare: bool,
 }
 
 /// One job of one workflow run, asking for a runner.
@@ -46,6 +49,8 @@ struct Place {
     seen: u64,
     #[serde(default)]
     takes: u64,
+    #[serde(default)]
+    spare: bool,
 }
 
 impl Place {
@@ -64,6 +69,12 @@ pub struct Turn {
     pub too_long: bool,
 }
 
+/// What a job that only uses spare time looks at, to make room in time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Waiting {
+    pub waiting: usize,
+}
+
 /// Who waits for the homelab, and whose job is about to start there.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Desk {
@@ -74,6 +85,11 @@ pub struct Desk {
 }
 
 impl Place {
+    /// Who goes first: main, then everybody else, then the jobs for spare time.
+    fn order(&self) -> (bool, bool, u64) {
+        (self.spare, !self.main, self.since)
+    }
+
     fn ends(&self) -> u64 {
         self.since + self.takes
     }
@@ -120,6 +136,14 @@ impl Desk {
         free.into_iter().min()
     }
 
+    /// How many jobs wait for a runner now, other than those for spare time.
+    pub fn waiting(&self, now: u64) -> usize {
+        self.waiting
+            .iter()
+            .filter(|place| !place.spare && now.saturating_sub(place.seen) < WAITING_MS)
+            .count()
+    }
+
     /// Gives a job a runner when one is idle and nobody more urgent waits. Main's jobs go first.
     pub fn ask(&mut self, asking: &Asking, now: u64) -> Turn {
         self.starting
@@ -148,6 +172,7 @@ impl Desk {
                     since: now,
                     seen: now,
                     takes: asking.wish.takes_ms,
+                    spare: asking.wish.spare,
                 });
                 self.waiting.len() - 1
             });
@@ -156,7 +181,7 @@ impl Desk {
         let before: Vec<u64> = self
             .waiting
             .iter()
-            .filter(|place| (!place.main, place.since) < (!mine.main, mine.since))
+            .filter(|place| place.order() < mine.order())
             .map(|place| place.takes)
             .collect();
         let ahead = before.len();
@@ -210,9 +235,16 @@ impl DurableObject for Runners {
     }
 
     async fn fetch(&self, mut request: Request) -> Result<Response> {
-        let asking: Asking = request.json().await?;
         let storage = self.state.storage();
         let mut desk: Desk = storage.get(DESK).await?.unwrap_or_default();
+
+        if request.method() == Method::Get {
+            return ok(&Waiting {
+                waiting: desk.waiting(Date::now().as_millis()),
+            });
+        }
+
+        let asking: Asking = request.json().await?;
         let turn = desk.ask(&asking, Date::now().as_millis());
         storage.put(DESK, &desk).await?;
 
@@ -262,6 +294,16 @@ async fn ask(mut request: Request, context: RouteContext<()>) -> Result<Response
         .await
 }
 
+async fn waiting(_request: Request, context: RouteContext<()>) -> Result<Response> {
+    context
+        .env
+        .durable_object(BINDING)?
+        .id_from_name("homelab")?
+        .get_stub()?
+        .fetch_with_str("https://runners/")
+        .await
+}
+
 pub fn routes(router: Router<'_, ()>) -> Router<'_, ()> {
-    router.post_async(ROUTE, ask)
+    router.post_async(ROUTE, ask).get_async(ROUTE, waiting)
 }

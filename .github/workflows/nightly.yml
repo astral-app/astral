@@ -171,6 +171,99 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  spare-time:
+    name: Ask for the homelab's spare time
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+      id-token: write
+    with:
+      job-name: Fuzz in the homelab's spare time
+      wait-seconds: 600
+      spare: true
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  fuzz-homelab:
+    name: Fuzz in the homelab's spare time
+    needs: spare-time
+    if: contains(needs.spare-time.outputs.small, 'self-hosted')
+    runs-on: ${{ fromJSON(needs.spare-time.outputs.small) }}
+    timeout-minutes: 150
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    container:
+      env:
+        MBX_CACHE_DIR: /astral-cache/mbx
+        MBX_SHIMS_DIR: /astral-cache/shims/ci-rust
+        MBX_GC_MAX_TOTAL_SIZE: 200GiB
+        MBX_GC_MIN_FREE_SIZE: 50GiB
+        ASTRAL_NATIVE_CACHE: /astral-cache/native
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
+        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
+      image: ${{ needs.spare-time.outputs.image-base }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/apt
+        with:
+          packages: clang libsqlite3-dev libssl-dev
+
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
+        with:
+          tool: cargo-fuzz
+
+      - uses: ./.github/actions/astral-cli
+        with:
+          token: ${{ github.token }}
+
+      - name: Fuzz until a pull request or main wants the machine
+        env:
+          CARGO_TARGET_DIR: /astral-cache/target/fuzz
+          CORPORA: /astral-cache/fuzz-corpora
+          DESK: https://api.astral.llc/v1/runners
+        run: |
+          set -m
+          if [ "$(du -s --block-size=1G "$CARGO_TARGET_DIR" 2> /dev/null | cut -f1)" -gt 30 ] 2> /dev/null; then
+            rm -rf "${CARGO_TARGET_DIR:?}"
+          fi
+          mkdir -p "$CORPORA" "$CARGO_TARGET_DIR"
+          before=$(find "$CORPORA" -type f | wc -l)
+          astral fuzz --all --corpus "$CORPORA" --seconds 900 --jobs 4 &
+          fuzz=$!
+          while kill -0 "$fuzz" 2> /dev/null; do
+            if [ "$(curl --fail --silent --max-time 10 "$DESK" | jq -r .waiting)" -gt 0 ] 2> /dev/null; then
+              kill -TERM -- "-$fuzz"
+              wait "$fuzz" || true
+              echo "Someone wants the machine after ${SECONDS} s. $(($(find "$CORPORA" -type f | wc -l) - before)) new inputs are kept" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 15
+          done
+          wait "$fuzz"
+          echo "Done after ${SECONDS} s, with $(($(find "$CORPORA" -type f | wc -l) - before)) new inputs" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: fuzz-crashes-homelab
+          path: fuzz-crashes
+          if-no-files-found: ignore
+          retention-days: 14
+
   bench:
     name: Benchmark the rewriter
     runs-on: ubuntu-latest
@@ -590,7 +683,7 @@ jobs:
 
   report:
     name: Report failures
-    needs: [plan, kani, fuzz, bench, miri, mutants, hwasan, blaze, pluto-wasm, pluto-tests, addons, llvm-tests, frames, screens, supply-chain, image, timers]
+    needs: [plan, kani, fuzz, fuzz-homelab, bench, miri, mutants, hwasan, blaze, pluto-wasm, pluto-tests, addons, llvm-tests, frames, screens, supply-chain, image, timers]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
