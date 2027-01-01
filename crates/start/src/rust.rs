@@ -170,11 +170,18 @@ fn test_from_archive(root: &std::path::Path, archive: &str) -> Result<(), String
         return Ok(());
     }
 
+    let unpacked = std::path::Path::new(archive).with_file_name("unpacked");
+    std::fs::create_dir_all(&unpacked)
+        .map_err(|error| format!("Failed to make {}: {error}", unpacked.display()))?;
+
     let mut arguments = strings(&[
         "nextest",
         "run",
         "--archive-file",
         archive,
+        "--extract-to",
+        &repo::text(&unpacked),
+        "--extract-overwrite",
         "--workspace-remap",
         &repo::text(root),
     ]);
@@ -198,6 +205,34 @@ fn store_filter(archive: &str, filter: &str) -> Result<(), String> {
 
 fn selected_tests() -> Result<Option<changes::SelectedTests>, String> {
     changes::changed_files().map_or(Ok(None), |files| changes::affected_tests(&files))
+}
+
+const TIMINGS: &str = "--timings";
+
+/// Compiles the tests `cargo nextest run` would with these arguments, and lists their programs.
+fn listed_programs(root: &std::path::Path, run: &[String]) -> Result<String, String> {
+    let mut arguments = strings(&[
+        "nextest",
+        "list",
+        "--list-type",
+        "binaries-only",
+        "--message-format",
+        "json",
+    ]);
+    arguments.extend(run.iter().skip(2).cloned());
+
+    let listed = repo::cached_command("whizzler")
+        .args(&arguments)
+        .current_dir(root)
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .map_err(|error| format!("whizzler nextest list: {error}"))?;
+
+    if !listed.status.success() {
+        return Err(format!("whizzler nextest list: {}", listed.status));
+    }
+
+    Ok(String::from_utf8_lossy(&listed.stdout).into_owned())
 }
 
 /// Compiles and runs the Rust tests a change can break, or only one of the two when `ASTRAL_TEST_ARCHIVE` names an archive.
@@ -229,7 +264,7 @@ pub fn test() -> Result<(), String> {
     }
 
     if timed {
-        arguments.push("--timings".to_owned());
+        arguments.push(TIMINGS.to_owned());
     }
 
     match scope.as_deref() {
@@ -253,17 +288,26 @@ pub fn test() -> Result<(), String> {
         None => arguments.push("--workspace".to_owned()),
     }
 
-    match (&archive, filterset) {
-        (Some(TestArchive::Write(path)), Some(filter)) => store_filter(path, filter)?,
-        (Some(_), _) => {}
-        (None, _) => run_options(&mut arguments, filterset),
-    }
-
     let session = if archive.is_none() {
         remembered::Session::start()?
     } else {
         None
     };
+
+    if let Some(session) = &session {
+        let plan = session.plan(&listed_programs(&root, &arguments)?)?;
+        arguments.retain(|argument| argument != TIMINGS);
+        arguments.extend([
+            "--tool-config-file".to_owned(),
+            format!("astral:{}", repo::text(&plan)),
+        ]);
+    }
+
+    match (&archive, filterset) {
+        (Some(TestArchive::Write(path)), Some(filter)) => store_filter(path, filter)?,
+        (Some(_), _) => {}
+        (None, _) => run_options(&mut arguments, filterset),
+    }
 
     let variables = session
         .as_ref()

@@ -433,6 +433,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
+      options: --tmpfs /test-files:size=4g,exec
       image: ${{ needs.changes.outputs.image-base }}
       credentials:
         username: ${{ github.actor }}
@@ -478,6 +479,7 @@ jobs:
           astral-start test --only rust
         env:
           ASTRAL_TEST_PARTITION: ${{ matrix.shard }}/3
+          TMPDIR: /test-files
           ASTRAL_NIGHTLY_TESTS: ${{ github.event_name == 'schedule' && '1' || '0' }}
 
   parity:
