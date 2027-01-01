@@ -569,6 +569,9 @@ fn without_clocks(text: &str) -> String {
         .join(" ")
 }
 
+/// What a call without an answer is noted with. It can come at any time, and nothing depends on it.
+const DONE: &str = "done";
+
 /// How a phone answered, without the size of what it answered.
 fn answer_kind(reply: &str) -> &str {
     if reply.ends_with(" bytes") {
@@ -600,7 +603,13 @@ fn answered_differently(left: &Added, right: &Added) -> Option<AnsweredDifferent
 
             (answer_kind(&answer.reply) != answer_kind(&other.reply)).then_some((answer, other))
         })
-        .max_by_key(|(answer, other)| (answer.by_addon || other.by_addon, answer.at))
+        .max_by_key(|(answer, other)| {
+            (
+                [answer, other].iter().all(|given| given.reply != DONE),
+                answer.by_addon || other.by_addon,
+                answer.at,
+            )
+        })
         .map(|(answer, other)| AnsweredDifferently {
             call: snake_case(&answer.method),
             left: answer_kind(&answer.reply).to_owned(),
