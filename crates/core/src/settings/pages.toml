@@ -58,6 +58,9 @@ insert = "recent-changes"
 [[general.sections.rows]]
 insert = "startup-timings"
 
+[[general.sections.rows]]
+insert = "space"
+
 [[general.sections]]
 title = "ASTRAL_APPEARANCE"
 

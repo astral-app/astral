@@ -124,7 +124,8 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
             "forward-notifications",
             "messages",
             "recent-changes",
-            "startup-timings"
+            "startup-timings",
+            "space"
         ]
     );
     let safe_mode = &sections[0]["rows"][0];

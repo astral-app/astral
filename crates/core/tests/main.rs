@@ -26,6 +26,7 @@ mod removed_features;
 mod score;
 mod sideloader_links;
 mod signer_news;
+mod space;
 mod startup_timings;
 mod support;
 mod text_order;

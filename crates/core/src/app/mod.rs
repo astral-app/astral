@@ -18,6 +18,7 @@ pub mod dev_relay;
 pub mod dev_rtc;
 pub mod dev_server;
 pub mod discord;
+pub mod disk_use;
 pub mod drags;
 pub mod drive;
 pub mod exchange;
