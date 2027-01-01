@@ -1,0 +1,82 @@
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use astral_start::remembered::{Checkout, changed, paths_read, record, report};
+
+fn checkout(name: &str) -> (PathBuf, Checkout) {
+    let root =
+        std::env::temp_dir().join(format!("astral-remembered-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("docs")).expect("a folder");
+    std::fs::write(root.join("docs/a.md"), "one").expect("a file");
+    let checkout = Checkout::new(&root, &root.join("kept"), "tree\nblob docs/known.md\n");
+
+    (root, checkout)
+}
+
+fn paths(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+#[test]
+fn a_trace_names_what_a_test_read_but_not_what_it_made() {
+    let (root, checkout) = checkout("trace");
+    let here = root.display();
+    let trace = format!(
+        "12  execve(\"{here}/target/debug/astral\", [\"astral\", \"lint\"], 0x7ffe) = 0\n\
+         12  openat(AT_FDCWD<{here}/docs>, \"../docs/a.md\", O_RDONLY|O_CLOEXEC) = 3<{here}/docs/a.md>\n\
+         12  statx(AT_FDCWD<{here}>, \"missing\", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7ffd) = -1 ENOENT (No such file)\n\
+         13  openat(AT_FDCWD<{here}>, \"caf\\303\\251.txt\", O_RDONLY <unfinished ...>\n\
+         13  <... openat resumed>) = 4\n\
+         12  mkdir(\"{here}/target/tmp/x\", 0777) = 0\n\
+         12  openat(AT_FDCWD<{here}>, \"target/tmp/x/out\", O_RDONLY) = 5\n\
+         12  openat(AT_FDCWD<{here}>, \"/etc/hosts\", O_RDONLY) = 6\n"
+    );
+
+    assert_eq!(
+        paths_read(&trace, &checkout, Path::new("/")),
+        paths(&["target/debug/astral", "docs/a.md", "missing", "café.txt"])
+    );
+}
+
+#[test]
+fn a_record_holds_until_a_file_a_folder_or_a_gap_changes() {
+    let (root, checkout) = checkout("record");
+    let kept = record(
+        &checkout,
+        &paths(&["docs", "docs/a.md", "docs/known.md", "missing", ".git/HEAD"]),
+    );
+    assert!(kept.contains("blob docs/known.md\n"));
+    assert!(kept.contains("tree .git/HEAD\n"));
+    assert_eq!(changed(&checkout, &kept), None);
+
+    std::fs::write(root.join("missing"), "here").expect("a file");
+    assert_eq!(changed(&checkout, &kept).as_deref(), Some("missing"));
+    std::fs::remove_file(root.join("missing")).expect("a file");
+
+    std::fs::write(root.join("docs/b.md"), "").expect("a file");
+    assert_eq!(changed(&checkout, &kept).as_deref(), Some("docs"));
+    std::fs::remove_file(root.join("docs/b.md")).expect("a file");
+
+    std::fs::write(root.join("docs/a.md"), "two").expect("a file");
+    assert_eq!(changed(&checkout, &kept).as_deref(), Some("docs/a.md"));
+}
+
+#[test]
+fn a_test_that_gets_slow_is_named_on_its_first_run() {
+    let before = "4000 4100 3900\tcore steady\n900 1000 1100\tcore planted\n";
+    let found = report(
+        "passed 4200 core steady\npassed 6000 core planted\nagrees 5000 core fresh\npassed 20 core quick\nknown 0 core skipped\nwrong 30 core missed\n",
+        before,
+    );
+
+    assert_eq!((found.known, found.ran), (1, 5));
+    assert_eq!(found.wrong, ["core missed"]);
+    assert_eq!(
+        found.slower,
+        [
+            "core planted: 6000 ms, usually 1000 ms",
+            "core fresh: 5000 ms, new"
+        ]
+    );
+    assert!(found.times.contains("900 1000 1100 6000\tcore planted\n"));
+}

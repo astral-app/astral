@@ -1,6 +1,6 @@
 use crate::flags::environment;
 use crate::repo::{self, strings};
-use crate::{build_budget, changes, objc_calls, rust_exports, rust_magic, unit_tests};
+use crate::{build_budget, changes, objc_calls, remembered, rust_exports, rust_magic, unit_tests};
 
 /// Everything `astral lint --only rust` looks at.
 pub fn lint() -> Result<(), String> {
@@ -259,7 +259,26 @@ pub fn test() -> Result<(), String> {
         (None, _) => run_options(&mut arguments, filterset),
     }
 
-    repo::run(&root, "whizzler", &arguments)?;
+    let session = if archive.is_none() {
+        remembered::Session::start()?
+    } else {
+        None
+    };
+
+    let variables = session
+        .as_ref()
+        .map_or_else(|| Ok(Vec::new()), remembered::Session::variables)?;
+    let environment: Vec<(&str, &str)> = variables
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    let tested = repo::run_with_env(&root, &environment, "whizzler", &arguments);
+
+    if let Some(session) = session {
+        session.finish().and(tested)?;
+    } else {
+        tested?;
+    }
 
     if timed {
         build_budget::check(&root, &root.join("target"))?;

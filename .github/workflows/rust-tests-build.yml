@@ -115,7 +115,7 @@ jobs:
       - parallel:
           - uses: ./.github/actions/apt
             with:
-              packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core mesa-vulkan-drivers
+              packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core mesa-vulkan-drivers strace
 
           - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
             with:
@@ -136,6 +136,8 @@ jobs:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
           ASTRAL_NIGHTLY_TESTS: ${{ github.event_name == 'schedule' && '1' || '0' }}
+          ASTRAL_PASSED_TESTS: /astral-cache/passed-tests
+          ASTRAL_PASSED_TESTS_MODE: check
 
       - name: Archive the affected tests
         id: archive

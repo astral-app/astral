@@ -1,0 +1,637 @@
+//! Remembers which tests passed and what each one read, so a test only runs again when its program or one of
+//! those files changed. Cargo starts every test through `astral-start remembered`, which looks the test up first.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
+use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+use std::path::{Component, Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant, SystemTime};
+
+use sha2::{Digest, Sha256};
+
+use crate::repo;
+
+/// The folder that keeps the records, and switches all of this on.
+const FOLDER: &str = "ASTRAL_PASSED_TESTS";
+
+/// `check` runs what would be skipped too, and complains when such a test fails.
+const MODE: &str = "ASTRAL_PASSED_TESTS_MODE";
+
+const RUN: &str = "ASTRAL_PASSED_TESTS_RUN";
+pub const COMMAND: &str = "remembered";
+
+/// Settings of the whole run that no test may depend on.
+const OF_THE_RUN: [&str; 6] = [FOLDER, MODE, RUN, RUNNER, "ASTRAL_BASE", "ASTRAL_FULL"];
+
+const RUNNER: &str = "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER";
+const TRACER: [&str; 6] = ["-f", "-qq", "-y", "--seccomp-bpf", "-e", "trace=%file"];
+
+/// Changes whenever a record of an older astral-start must not count any more.
+const FORMAT: &str = "1";
+
+const KEPT_FOR: Duration = Duration::from_hours(24 * 14);
+const SLOW: Duration = Duration::from_secs(3);
+const MOST_TIMES: usize = 9;
+const TIMES: &str = "times";
+const ABSENT: &str = "absent";
+
+const WRITES: [&str; 12] = [
+    "mkdir",
+    "mkdirat",
+    "rename",
+    "renameat",
+    "renameat2",
+    "symlink",
+    "symlinkat",
+    "link",
+    "linkat",
+    "unlink",
+    "unlinkat",
+    "rmdir",
+];
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
+    })
+}
+
+fn digest(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
+/// What the files of a checkout hold, without reading the ones Git knows.
+pub struct Checkout {
+    root: PathBuf,
+    folder: PathBuf,
+    blobs: HashMap<String, String>,
+    commit: String,
+}
+
+impl Checkout {
+    /// Reads `<blob> <path>` lines, the first of which is the commit's tree.
+    pub fn new(root: &Path, folder: &Path, index: &str) -> Self {
+        let mut lines = index.lines();
+
+        Self {
+            root: root.to_owned(),
+            folder: folder.to_owned(),
+            commit: lines.next().unwrap_or_default().to_owned(),
+            blobs: lines
+                .filter_map(|line| line.split_once(' '))
+                .map(|(blob, path)| (path.to_owned(), blob.to_owned()))
+                .collect(),
+        }
+    }
+
+    /// The digest of a file, which only a change of the file works out again.
+    fn file(&self, path: &Path) -> Option<String> {
+        let metadata = path.metadata().ok()?;
+        let stamp = format!(
+            "{} {} {} {}",
+            metadata.ino(),
+            metadata.len(),
+            metadata.mtime(),
+            metadata.mtime_nsec()
+        );
+        let kept = self
+            .folder
+            .join("digests")
+            .join(digest(path.as_os_str().as_encoded_bytes()));
+
+        if let Ok(text) = std::fs::read_to_string(&kept)
+            && let Some((known, found)) = text.split_once('\n')
+            && known == stamp
+        {
+            return Some(found.to_owned());
+        }
+
+        let found = digest(&std::fs::read(path).ok()?);
+        replace(&kept, &format!("{stamp}\n{found}"));
+
+        Some(found)
+    }
+
+    /// Tells two versions of a path apart: a file by what it holds, a folder by the names in it.
+    pub fn state(&self, relative: &str) -> String {
+        if relative == ".git" || relative.starts_with(".git/") {
+            return self.commit.clone();
+        }
+
+        if let Some(blob) = self.blobs.get(relative) {
+            return blob.clone();
+        }
+
+        let path = self.root.join(relative);
+
+        let Ok(metadata) = path.metadata() else {
+            return ABSENT.to_owned();
+        };
+
+        if metadata.is_dir() {
+            let names: BTreeSet<Vec<u8>> = std::fs::read_dir(&path)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|entry| entry.file_name().as_encoded_bytes().to_vec())
+                .collect();
+
+            return digest(&names.into_iter().collect::<Vec<_>>().join(&0));
+        }
+
+        self.file(&path).unwrap_or_else(|| ABSENT.to_owned())
+    }
+
+    fn relative(&self, path: &Path) -> Option<String> {
+        let mut clean = PathBuf::new();
+
+        for part in path.components() {
+            match part {
+                Component::ParentDir => {
+                    clean.pop();
+                }
+                Component::CurDir => {}
+                _ => clean.push(part),
+            }
+        }
+
+        clean
+            .strip_prefix(&self.root)
+            .ok()
+            .map(|path| path.to_string_lossy().into_owned())
+    }
+}
+
+/// Writes a file that other tests may read at the same time.
+fn replace(path: &Path, text: &str) {
+    let staged = path.with_extension(format!("{}.new", std::process::id()));
+
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+
+    if std::fs::write(&staged, text).is_ok() && std::fs::rename(&staged, path).is_err() {
+        let _ = std::fs::remove_file(&staged);
+    }
+}
+
+/// The quoted texts of a traced call, such as the two paths of a rename.
+fn quoted(call: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut bytes = call.bytes().peekable();
+
+    while let Some(byte) = bytes.next() {
+        if byte != b'"' {
+            continue;
+        }
+
+        let mut text = Vec::new();
+
+        while let Some(byte) = bytes.next() {
+            match byte {
+                b'"' => break,
+                b'\\' => {
+                    let mut value = 0_u32;
+                    let mut digits = 0;
+
+                    while digits < 3
+                        && let Some(digit) = bytes.next_if(|byte| (b'0'..=b'7').contains(byte))
+                    {
+                        value = value * 8 + u32::from(digit - b'0');
+                        digits += 1;
+                    }
+
+                    if digits > 0 {
+                        text.push(u8::try_from(value).unwrap_or(b'?'));
+                    } else if let Some(escaped) = bytes.next() {
+                        text.push(match escaped {
+                            b'n' => b'\n',
+                            b't' => b'\t',
+                            other => other,
+                        });
+                    }
+                }
+                other => text.push(other),
+            }
+        }
+
+        found.push(String::from_utf8_lossy(&text).into_owned());
+    }
+
+    found
+}
+
+/// The paths in the checkout that a traced test looked at and did not make itself.
+pub fn paths_read(trace: &str, checkout: &Checkout, started_in: &Path) -> BTreeSet<String> {
+    let mut read = BTreeSet::new();
+    let mut made: Vec<String> = Vec::new();
+
+    for line in trace.lines() {
+        let call = line
+            .split_once(' ')
+            .filter(|(process, _)| process.bytes().all(|byte| byte.is_ascii_digit()))
+            .map_or(line, |(_, call)| call)
+            .trim_start();
+
+        let Some((name, arguments)) = call.split_once('(') else {
+            continue;
+        };
+
+        if name.contains(' ') {
+            continue;
+        }
+
+        let folder = arguments
+            .split_once('<')
+            .filter(|(before, _)| !before.contains('"'))
+            .and_then(|(_, rest)| rest.split_once('>'))
+            .map_or_else(
+                || started_in.to_owned(),
+                |(folder, _)| PathBuf::from(folder),
+            );
+
+        let paths = quoted(arguments);
+        let takes = if WRITES.contains(&name) { 2 } else { 1 };
+        let makes = WRITES.contains(&name)
+            || arguments.contains("O_CREAT")
+                && (arguments.contains("O_EXCL") || arguments.contains("O_TRUNC"));
+
+        for path in paths.iter().take(takes) {
+            let Some(path) = checkout.relative(&folder.join(path)) else {
+                continue;
+            };
+
+            let is_made = made.iter().any(|made| {
+                path.strip_prefix(made.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            });
+
+            if is_made {
+                continue;
+            }
+
+            if makes && !read.contains(&path) {
+                made.push(path);
+            } else {
+                read.insert(path);
+            }
+        }
+    }
+
+    read
+}
+
+/// What a test needs to have passed before: its program, its name and the settings it may ask for.
+fn key(program: &str, arguments: &[String]) -> String {
+    let settings: BTreeMap<String, String> = std::env::vars()
+        .filter(|(name, _)| name.starts_with("ASTRAL_") || name == "CI")
+        .filter(|(name, _)| !OF_THE_RUN.contains(&name.as_str()))
+        .collect();
+
+    digest(format!("{FORMAT}\n{program}\n{arguments:?}\n{settings:?}").as_bytes())
+}
+
+pub fn record(checkout: &Checkout, paths: &BTreeSet<String>) -> String {
+    paths.iter().fold(String::new(), |mut text, path| {
+        let _ = writeln!(text, "{} {path}", checkout.state(path));
+        text
+    })
+}
+
+/// The first path that no longer is what the record says.
+pub fn changed(checkout: &Checkout, record: &str) -> Option<String> {
+    record
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .find(|(state, path)| checkout.state(path) != *state)
+        .map(|(_, path)| path.to_owned())
+}
+
+fn note(run: &Path, line: &str) {
+    use std::io::Write as _;
+
+    let written = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(run.join("log"))
+        .and_then(|mut log| log.write_all(format!("{line}\n").as_bytes()));
+
+    if let Err(error) = written {
+        eprintln!("astral-start: Failed to note a test: {error}");
+    }
+}
+
+fn test_name(arguments: &[String]) -> Option<&str> {
+    let is_one_test = arguments.iter().any(|argument| argument == "--exact");
+
+    arguments
+        .iter()
+        .find(|argument| !argument.starts_with('-'))
+        .filter(|_| is_one_test)
+        .map(String::as_str)
+}
+
+/// Runs one test program for Cargo, unless the same test passed before with the same files.
+pub fn run(arguments: &[String]) -> Result<i32, String> {
+    let (program, arguments) = arguments.split_first().ok_or("no test program")?;
+    let plain = || -> String { Command::new(program).args(arguments).exec().to_string() };
+
+    let (Some(name), Some(folder), Some(run)) = (
+        test_name(arguments),
+        std::env::var_os(FOLDER).map(PathBuf::from),
+        std::env::var_os(RUN).map(PathBuf::from),
+    ) else {
+        return Err(plain());
+    };
+
+    let Ok(index) = std::fs::read_to_string(run.join("index")) else {
+        return Err(plain());
+    };
+
+    let checkout = Checkout::new(&repo::root()?, &folder, &index);
+
+    let Some(binary) = checkout.file(Path::new(program)) else {
+        return Err(plain());
+    };
+
+    let crate_name = Path::new(program)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.rsplit_once('-'))
+        .map_or("", |(name, _)| name);
+    let title = format!("{crate_name} {name}");
+    let kept = folder.join("tests").join(key(&binary, arguments));
+    let known = std::fs::read_to_string(&kept)
+        .ok()
+        .is_some_and(|record| changed(&checkout, &record).is_none());
+
+    if known && std::env::var(MODE).as_deref() != Ok("check") {
+        if let Ok(file) = std::fs::File::open(&kept) {
+            let _ = file.set_modified(SystemTime::now());
+        }
+
+        note(&run, &format!("known 0 {title}"));
+        return Ok(0);
+    }
+
+    let trace = run.join(format!("{}.trace", std::process::id()));
+    let started_in = std::env::current_dir().map_err(|error| error.to_string())?;
+    let started = Instant::now();
+    let mut traced = Command::new("strace");
+
+    for name in OF_THE_RUN {
+        traced.env_remove(name);
+    }
+
+    let status = traced
+        .args(TRACER)
+        .arg("-o")
+        .arg(&trace)
+        .arg("--")
+        .arg(program)
+        .args(arguments)
+        .status()
+        .map_err(|error| format!("strace: {error}"))?;
+    let took = started.elapsed().as_millis();
+    let passed = status.success();
+
+    let outcome = match (passed, known) {
+        (true, true) => "agrees",
+        (true, false) => "passed",
+        (false, true) => "wrong",
+        (false, false) => "failed",
+    };
+
+    note(&run, &format!("{outcome} {took} {title}"));
+
+    if passed && let Ok(bytes) = std::fs::read(&trace) {
+        let paths = paths_read(&String::from_utf8_lossy(&bytes), &checkout, &started_in);
+        replace(&kept, &record(&checkout, &paths));
+    }
+
+    let _ = std::fs::remove_file(&trace);
+
+    Ok(status
+        .code()
+        .unwrap_or_else(|| 128 + status.signal().unwrap_or(0)))
+}
+
+/// The index of the checkout: its tree, then the blob of every file nobody touched since.
+fn index() -> Result<String, String> {
+    let touched: BTreeSet<String> = repo::git(&["diff-files", "--name-only"])?
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let mut text = format!("{}\n", repo::git(&["rev-parse", "HEAD^{tree}"])?.trim());
+
+    for line in repo::git(&["ls-files", "--stage"])?.lines() {
+        let Some((stage, path)) = line.split_once('\t') else {
+            continue;
+        };
+
+        let blob = stage.split(' ').nth(1).unwrap_or_default();
+
+        if !touched.contains(path) {
+            let _ = writeln!(text, "{blob} {path}");
+        }
+    }
+
+    Ok(text)
+}
+
+fn can_trace() -> bool {
+    Command::new("strace")
+        .args(TRACER)
+        .args(["-o", "/dev/null", "--", "true"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+fn forget_old(folder: &Path) {
+    let old = |path: &Path| {
+        path.metadata()
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age > KEPT_FOR)
+    };
+
+    for part in ["tests", "digests"] {
+        for entry in std::fs::read_dir(folder.join(part))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if old(&entry.path()) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
+/// How long each test took the last few times.
+type Times = BTreeMap<String, Vec<u64>>;
+
+fn read_times(text: &str) -> Times {
+    text.lines()
+        .filter_map(|line| line.split_once('\t'))
+        .map(|(times, name)| {
+            let times = times.split(' ').filter_map(|time| time.parse().ok());
+            (name.to_owned(), times.collect())
+        })
+        .collect()
+}
+
+fn usual(times: &[u64]) -> Option<u64> {
+    let mut sorted = times.to_vec();
+    sorted.sort_unstable();
+
+    sorted.get(sorted.len() / 2).copied()
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    pub known: usize,
+    pub ran: usize,
+    /// Tests that failed although a skipping run would have counted them as passed.
+    pub wrong: Vec<String>,
+    /// Tests that took twice their usual time or more, and new ones that are slow from the start.
+    pub slower: Vec<String>,
+    pub times: String,
+}
+
+/// Sums up a run's log, and adds its times to the ones from before.
+pub fn report(log: &str, before: &str) -> Report {
+    let mut times = read_times(before);
+    let mut report = Report::default();
+
+    for line in log.lines() {
+        let mut words = line.splitn(3, ' ');
+
+        let (Some(outcome), Some(took), Some(name)) = (
+            words.next(),
+            words.next().and_then(|took| took.parse::<u64>().ok()),
+            words.next(),
+        ) else {
+            continue;
+        };
+
+        if outcome == "known" {
+            report.known += 1;
+            continue;
+        }
+
+        report.ran += 1;
+
+        if outcome == "wrong" {
+            report.wrong.push(name.to_owned());
+        }
+
+        let earlier = times.entry(name.to_owned()).or_default();
+        let is_slow = u128::from(took) >= SLOW.as_millis();
+
+        match usual(earlier) {
+            Some(usual) if is_slow && took >= usual * 2 => report
+                .slower
+                .push(format!("{name}: {took} ms, usually {usual} ms")),
+            None if is_slow => report.slower.push(format!("{name}: {took} ms, new")),
+            _ => {}
+        }
+
+        earlier.push(took);
+
+        if earlier.len() > MOST_TIMES {
+            earlier.remove(0);
+        }
+    }
+
+    for (name, times) in times {
+        let times: Vec<String> = times.iter().map(u64::to_string).collect();
+        let _ = writeln!(report.times, "{}\t{name}", times.join(" "));
+    }
+
+    report
+}
+
+pub struct Session {
+    folder: PathBuf,
+    run: PathBuf,
+}
+
+impl Session {
+    /// Has Cargo ask for every test whether it passed before, where a folder for that exists and tracing works.
+    pub fn start() -> Result<Option<Self>, String> {
+        let Some(folder) = std::env::var_os(FOLDER).map(PathBuf::from) else {
+            return Ok(None);
+        };
+
+        if !can_trace() {
+            println!("remembered tests: strace does not work here, so every test runs");
+            return Ok(None);
+        }
+
+        forget_old(&folder);
+        let run = std::env::temp_dir().join(format!("astral-tests-{}", std::process::id()));
+        std::fs::create_dir_all(&run).map_err(|error| error.to_string())?;
+        std::fs::write(run.join("index"), index()?).map_err(|error| error.to_string())?;
+
+        Ok(Some(Self { folder, run }))
+    }
+
+    pub fn variables(&self) -> Result<Vec<(String, String)>, String> {
+        let program = std::env::current_exe().map_err(|error| error.to_string())?;
+
+        Ok(vec![
+            (
+                RUNNER.to_owned(),
+                format!("{} {COMMAND}", repo::text(&program)),
+            ),
+            (RUN.to_owned(), repo::text(&self.run)),
+        ])
+    }
+
+    /// Says how many tests were known, which ones got slower and which ones were skipped wrongly.
+    pub fn finish(&self) -> Result<(), String> {
+        let log = std::fs::read_to_string(self.run.join("log")).unwrap_or_default();
+        let times = self.folder.join(TIMES);
+        let report = report(&log, &std::fs::read_to_string(&times).unwrap_or_default());
+        replace(&times, &report.times);
+        let _ = std::fs::remove_dir_all(&self.run);
+
+        let mut text = format!(
+            "Tests that passed before with the same files: {}. Tests run: {}.\n",
+            report.known, report.ran
+        );
+
+        for line in &report.slower {
+            let _ = writeln!(text, "- Slower: {line}");
+        }
+
+        for name in &report.wrong {
+            let _ = writeln!(text, "- Would have been skipped, but fails: {name}");
+        }
+
+        print!("{text}");
+
+        if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY") {
+            use std::io::Write as _;
+
+            let _ = std::fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(summary)
+                .and_then(|mut file| file.write_all(text.as_bytes()));
+        }
+
+        if report.wrong.is_empty() {
+            Ok(())
+        } else {
+            Err("a remembered test fails; what it reads is not fully known".to_owned())
+        }
+    }
+}
