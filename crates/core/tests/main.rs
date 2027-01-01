@@ -110,6 +110,7 @@ mod held_replies;
 mod image_convert;
 mod tweaks;
 mod ui_audit;
+mod unloaded_message;
 mod usage_hours;
 
 #[cfg(feature = "graphics")]

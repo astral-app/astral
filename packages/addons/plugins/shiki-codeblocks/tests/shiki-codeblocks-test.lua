@@ -102,25 +102,13 @@ build(block)
 assert(#themes_used == 1)
 astral.settings.values.tryHljs = nil
 
-local scheduled, redraws = {}, {}
-astral.ui.refresh = fn(target)
-	redraws[#redraws + 1] = target?.message or "everything"
-end
-astral.time.after = fn(_, callback)
-	scheduled[#scheduled + 1] = callback
+local awaited = {}
+astral.ui.refresh_when_loaded = fn(channel, message)
+	awaited[#awaited + 1] = $"{channel}:{message}"
 end
 astral.discord.raw_message = || -> nil
-for index = 1, 100 do
-	build({ message_id = tostring(index + 100), channel_id = "2", index = 0, code = "x\n" })
-end
-assert(#scheduled == 1)
-scheduled[1]()
-assert(#redraws == 100)
-for _, target in ipairs(redraws) do
-	assert(target != "everything")
-end
 build({ message_id = "500", channel_id = "2", index = 0, code = "x\n" })
-assert(#scheduled == 2)
+assert(#awaited == 1 and awaited[1] == "2:500")
 astral.discord.raw_message = || -> { content = "```lua\nlocal x = 1\nprint(x)\n```" }
 
 press(block, "copy")

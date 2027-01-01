@@ -2085,6 +2085,19 @@ pub fn ui_refresh(lua: &mut Lua) -> Outcome {
     Ok(0)
 }
 
+pub fn ui_refresh_when_loaded(lua: &mut Lua) -> Outcome {
+    let id = |text: String, name: &str| {
+        Some(text)
+            .filter(|text| snowflake_text(text))
+            .ok_or_else(|| format!("astral.ui.refresh_when_loaded: {name} must be an ID"))
+    };
+    let channel = id(lua.check_text(1)?, "channel_id")?;
+    let message = id(lua.check_text(2)?, "message_id")?;
+    crate::host::unloaded::refresh_when_loaded(&channel, message.parse().unwrap_or_default());
+
+    Ok(0)
+}
+
 pub fn diagnostics_environment(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Diagnostics)?;
 

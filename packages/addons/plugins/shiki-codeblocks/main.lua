@@ -135,38 +135,14 @@ local fn fences(content)
 	return languages
 end
 
-local RETRY_MS = 500
-local RETRIES = 6
-local retries = {}
-local waiting = {}
-
-local fn redraw_waiting()
-	local messages = waiting
-	waiting = {}
-	for message_id in messages do
-		astral.ui.refresh({ message = message_id })
-	end
-end
-
-local fn retry_later(message_id)
-	local count = retries[message_id] or 0
-	if count >= RETRIES then
-		return
-	end
-	retries[message_id] = count + 1
-	if next(waiting) == nil then
-		astral.time.after(RETRY_MS, redraw_waiting)
-	end
-	waiting[message_id] = true
-end
-
 local fn language_of(block)
 	local message = block.channel_id and astral.discord.raw_message(block.channel_id, block.message_id)
 	if type(message) != "table" or type(message.content) != "string" then
-		retry_later(block.message_id)
+		if block.channel_id then
+			astral.ui.refresh_when_loaded(block.channel_id, block.message_id)
+		end
 		return ""
 	end
-	retries[block.message_id] = nil
 	return fences(message.content)[block.index + 1] or ""
 end
 

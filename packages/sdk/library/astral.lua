@@ -1778,6 +1778,10 @@ function astral.ui.composer_replying() end
 ---`element` asks only what is attached to elements whose identifier starts with that text, such as `{ element = "composer" }`, or with one of several texts (API 0.32.0; older versions refresh everything).
 ---@param target? { message?: astral.MessageId, user?: astral.UserId, channel?: astral.ChannelId, element?: string|string[] }
 function astral.ui.refresh(target) end
+---Draws one message again as soon as Discord has stored it, for a callback that asked for `astral.discord.raw_message` too early and got nothing. Does nothing when the message is stored already, and gives up after about eight seconds (API 0.43.0).
+---@param channel_id astral.ChannelId
+---@param message_id astral.MessageId
+function astral.ui.refresh_when_loaded(channel_id, message_id) end
 ---Types text into the chat input at the cursor, or replaces all of it. The text may be up to 10,000 characters long, counted as Discord does; before API 0.25.0 it was 4,000 bytes.
 ---@param text string
 ---@param options? { replace?: boolean }
