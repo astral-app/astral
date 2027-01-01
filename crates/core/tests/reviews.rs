@@ -66,6 +66,18 @@ fn a_review_shows_its_version_and_the_authors_reply() {
 }
 
 #[test]
+fn a_reply_to_what_a_review_said_before_says_so() {
+    let replied = |replied_at: i64| {
+        review_text(&review(&serde_json::json!({
+            "updated_at": 5_000, "reply": "Thanks", "reply_author": "adrian", "reply_at": replied_at,
+        })))
+    };
+
+    assert!(replied(6_000).ends_with("\nReply from adrian: Thanks"));
+    assert!(replied(4_000).contains("earlier version of this review"));
+}
+
+#[test]
 fn what_a_review_offers_depends_on_who_looks() {
     let keys = |viewer: Viewer| {
         let page = review_sections(&review(&serde_json::json!({"reply": "Hi"})), viewer);

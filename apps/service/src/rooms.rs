@@ -17,7 +17,9 @@ const POLICY: u16 = 1008;
 const TOO_BIG: u16 = 1009;
 pub const MAX_MEMBERS: usize = 16;
 pub const MAX_MESSAGE_BYTES: usize = 12 * 1024;
-pub const MESSAGES_PER_WINDOW: u32 = 100;
+/// Twice what a phone lets an addon send, and some more: the phone's window and this one start at different
+/// times, and a slow network delivers messages together.
+pub const MESSAGES_PER_WINDOW: u32 = 200;
 pub const WINDOW_MS: u64 = 10_000;
 
 /// What the room remembers of one connection: a random name, and how much it sent lately.

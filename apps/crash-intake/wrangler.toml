@@ -14,6 +14,14 @@ custom_domain = true
 [build]
 command = "whizzler astral worker build ."
 
+[[durable_objects.bindings]]
+name = "LEDGER"
+class_name = "Ledger"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Ledger"]
+
 [[kv_namespaces]]
 binding = "REPORTS"
 id = "98ec1aab2d9d465387f25790ce3c8525"

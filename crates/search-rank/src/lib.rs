@@ -1,3 +1,5 @@
+mod typos;
+
 const STOP_WORDS: [&str; 34] = [
     "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "for", "from", "how", "i", "in",
     "into", "is", "it", "me", "my", "of", "on", "or", "out", "so", "that", "the", "their", "them",
@@ -63,11 +65,40 @@ fn word_matches(query: &str, document: &str) -> bool {
     document.starts_with(query) || is_enough_of(document, query)
 }
 
+/// A name without its spaces, for people who leave them out.
+fn joined(name: &str) -> String {
+    name.chars()
+        .filter(|letter| letter.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 fn document_words(entry: &Entry) -> Vec<String> {
-    words(&format!(
+    let mut found = words(&format!(
         "{} {} {}",
         entry.name, entry.id, entry.description
-    ))
+    ));
+    found.push(joined(entry.name));
+
+    found
+}
+
+/// The query with each word that is nowhere replaced by the one it was most likely meant to be.
+fn without_typos(query: &str, documents: &[Vec<String>]) -> Option<String> {
+    let typed = words(query);
+    let corrected: Vec<String> = typed
+        .iter()
+        .map(|word| {
+            documents
+                .iter()
+                .all(|document| !mentions(document, word))
+                .then(|| typos::meant(word, documents))
+                .flatten()
+                .unwrap_or_else(|| word.clone())
+        })
+        .collect();
+
+    (corrected != typed).then(|| corrected.join(" "))
 }
 
 fn mentions(document: &[String], word: &str) -> bool {
@@ -146,6 +177,9 @@ pub fn rank_scored(
     }
 
     let documents: Vec<Vec<String>> = entries.iter().map(document_words).collect();
+    let found = entries.iter().any(|entry| contains_query(query, entry));
+    let corrected = (!found).then(|| without_typos(query, &documents)).flatten();
+    let query = corrected.as_deref().unwrap_or(query);
     let wanted = rarity_weights(query, &documents);
     let mut scored: Vec<(usize, bool, f32)> = entries
         .iter()

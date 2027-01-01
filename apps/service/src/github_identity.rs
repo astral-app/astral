@@ -1,11 +1,10 @@
 use std::cell::RefCell;
 
+use astral_github_app::crypto;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use worker::js_sys::{Array, Function, Promise, Reflect, Uint8Array, global};
-use worker::wasm_bindgen::{JsCast, JsValue};
-use worker::wasm_bindgen_futures::JsFuture;
-use worker::{Error, Fetch, Request, Result, Url};
+use worker::js_sys::Array;
+use worker::{Fetch, Request, Result, Url};
 
 use crate::api::now_ms;
 
@@ -143,51 +142,33 @@ async fn keys() -> Result<Value> {
     Ok(keys)
 }
 
-fn object(value: &Value) -> Result<JsValue> {
-    worker::js_sys::JSON::parse(&value.to_string()).map_err(Error::from)
-}
-
-async fn call(target: &JsValue, name: &str, arguments: &[JsValue]) -> Result<JsValue> {
-    let method: Function = Reflect::get(target, &name.into())?.dyn_into()?;
-    let promise: Promise = method
-        .apply(target, &arguments.iter().collect::<Array>())?
-        .dyn_into()?;
-
-    JsFuture::from(promise).await.map_err(Error::from)
-}
-
 async fn signed_by(key: &Value, token: &Token<'_>) -> Result<bool> {
-    let algorithm = object(&json!({ "name": "RSASSA-PKCS1-v1_5", "hash": "SHA-256" }))?;
-    let public = object(&json!({
+    let public = crypto::object(&json!({
         "kty": "RSA",
         "n": key["n"],
         "e": key["e"],
         "alg": "RS256",
         "ext": true,
     }))?;
-    let crypto = Reflect::get(&global(), &"crypto".into())?;
-    let subtle = Reflect::get(&crypto, &"subtle".into())?;
     let uses = Array::of1(&"verify".into());
-    let imported = call(
-        &subtle,
+    let imported = crypto::subtle(
         "importKey",
         &[
             "jwk".into(),
             public,
-            algorithm.clone(),
+            crypto::algorithm()?,
             false.into(),
             uses.into(),
         ],
     )
     .await?;
-    let verified = call(
-        &subtle,
+    let verified = crypto::subtle(
         "verify",
         &[
-            algorithm,
+            crypto::algorithm()?,
             imported,
-            Uint8Array::from(token.signature.as_slice()).into(),
-            Uint8Array::from(token.signed.as_bytes()).into(),
+            crypto::bytes(&token.signature),
+            crypto::bytes(token.signed.as_bytes()),
         ],
     )
     .await?;

@@ -1,5 +1,6 @@
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use astral_base::base64::{decode_base64, encode_base64};
 use astral_base::crypto::hex;
@@ -25,14 +26,17 @@ const HEX_DIGITS: usize = 2;
 const MAX_NAME: usize = 64;
 const MAX_ROOMS: usize = 2;
 pub const MAX_MESSAGE: usize = 8 << 10;
-const MESSAGES_PER_WINDOW: u32 = 80;
-const WINDOW: Duration = Duration::from_secs(10);
+pub const MESSAGES_PER_WINDOW: usize = 80;
+pub const WINDOW: Duration = Duration::from_secs(10);
 const FIRST_SHEET: u64 = 1 << 59;
 const LAST_SHEET: u64 = FIRST_SHEET + u32::MAX as u64;
 const ALLOW: &str = "room.allow";
 const DENY: &str = "room.deny";
 const FULL: &str = "409";
 const MOST_JOINED: usize = 64;
+const COUNTED: [u8; 4] = *b"asq1";
+const COUNT_BYTES: usize = 8;
+const OLDEST_ACCEPTED_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// What a room's invite carries: whoever has the key can join and read along, astral's server cannot.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -93,8 +97,10 @@ impl Seal {
         format!("{}\0{sender}", self.room)
     }
 
-    pub fn close(&self, sender: &str, text: &[u8]) -> Option<String> {
-        let nonce = random(NONCE_BYTES).ok()?;
+    /// Seals a text. Its number is part of the nonce, so phones that don't know numbers open it as well.
+    pub fn close(&self, sender: &str, number: u64, text: &[u8]) -> Option<String> {
+        let unique = random(NONCE_BYTES - COUNTED.len() - COUNT_BYTES).ok()?;
+        let nonce = [&COUNTED[..], &number.to_be_bytes(), &unique].concat();
         let sealed = self
             .cipher
             .encrypt(
@@ -109,7 +115,8 @@ impl Seal {
         Some(encode_base64(&[nonce, sealed].concat()))
     }
 
-    pub fn open(&self, sender: &str, sealed: &str) -> Option<String> {
+    /// Opens a text, and tells its number when the sender gave it one.
+    pub fn open(&self, sender: &str, sealed: &str) -> Option<(Option<u64>, String)> {
         let bytes = decode_base64(sealed)?;
         let (nonce, sealed) = bytes.split_at_checked(NONCE_BYTES)?;
         let text = self
@@ -123,7 +130,71 @@ impl Seal {
             )
             .ok()?;
 
-        String::from_utf8(text).ok()
+        Some((number_in(nonce), String::from_utf8(text).ok()?))
+    }
+}
+
+fn number_in(nonce: &[u8]) -> Option<u64> {
+    let counted = nonce.strip_prefix(&COUNTED[..])?;
+
+    Some(u64::from_be_bytes(*counted.first_chunk::<COUNT_BYTES>()?))
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64)
+}
+
+/// The newest message heard from each member, so the server can't pass one on twice, late or out of order.
+#[derive(Default)]
+pub struct Order {
+    newest: BTreeMap<String, u64>,
+}
+
+impl Order {
+    /// Whether a message is the next of its sender. Numbers start at the time, so one of an old visit is refused
+    /// too, even from a sender that is new here.
+    pub fn accepts(&mut self, sender: &str, number: Option<u64>, now_ms: u64) -> bool {
+        let newest = self.newest.get(sender).copied();
+
+        let Some(number) = number else {
+            return newest.is_none();
+        };
+
+        let least = newest.unwrap_or_else(|| now_ms.saturating_sub(OLDEST_ACCEPTED_MS));
+
+        if number <= least {
+            return false;
+        }
+
+        self.newest.insert(sender.to_owned(), number);
+        true
+    }
+}
+
+/// How much a phone sent lately: never more than the limit in any stretch of ten seconds.
+#[derive(Default)]
+pub struct Pace {
+    sent: VecDeque<Instant>,
+}
+
+impl Pace {
+    pub fn may_send(&mut self, now: Instant) -> bool {
+        while self
+            .sent
+            .front()
+            .is_some_and(|at| now.duration_since(*at) >= WINDOW)
+        {
+            self.sent.pop_front();
+        }
+
+        if self.sent.len() >= MESSAGES_PER_WINDOW {
+            return false;
+        }
+
+        self.sent.push_back(now);
+        true
     }
 }
 
@@ -136,7 +207,9 @@ struct Room {
     sheet: Option<u64>,
     me: String,
     members: Vec<String>,
-    window: Option<(Instant, u32)>,
+    pace: Pace,
+    order: Order,
+    number: u64,
 }
 
 /// A room as the user sees it on the plugin's page.
@@ -198,14 +271,10 @@ fn closed(reason: &str) -> Value {
 }
 
 impl Room {
-    fn may_send(&mut self, now: Instant) -> bool {
-        let (started, sent) = self
-            .window
-            .filter(|(started, _)| now.duration_since(*started) < WINDOW)
-            .unwrap_or((now, 0));
-        self.window = Some((started, sent + 1));
+    fn next_number(&mut self) -> u64 {
+        self.number = now_ms().max(self.number + 1);
 
-        sent < MESSAGES_PER_WINDOW
+        self.number
     }
 
     fn text(event: &Value, field: &str) -> String {
@@ -244,7 +313,12 @@ impl Room {
             }
             "message" => {
                 let from = Self::text(event, "from");
-                let data = self.seal.open(&from, event["data"].as_str()?)?;
+                let (number, data) = self.seal.open(&from, event["data"].as_str()?)?;
+
+                if !self.order.accepts(&from, number, now_ms()) {
+                    return None;
+                }
+
                 Some(json!({ "event": "message", "from": from, "data": data }))
             }
             _ => None,
@@ -522,7 +596,9 @@ pub fn join(lua: &mut Lua) -> Outcome {
         sheet: None,
         me: String::new(),
         members: Vec::new(),
-        window: None,
+        pace: Pace::default(),
+        order: Order::default(),
+        number: 0,
     });
     crate::support::executor::spawn(move || {
         if was_joined {
@@ -561,11 +637,13 @@ pub fn send(lua: &mut Lua) -> Outcome {
             .iter_mut()
             .find(|room| room.request == request && !room.me.is_empty())?;
 
-        if !room.may_send(Instant::now()) {
+        if !room.pace.may_send(Instant::now()) {
             return None;
         }
 
-        Some((request, room.seal.close(&room.me, text)?))
+        let number = room.next_number();
+
+        Some((request, room.seal.close(&room.me, number, text)?))
     });
     let sent = sealed.is_some_and(|(request, data)| sockets::queue(request, Outgoing::Text(data)));
     lua.push_bool(sent);

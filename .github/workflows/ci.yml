@@ -135,7 +135,7 @@ jobs:
             for crate in $standalone; do
               crates=$("$CLOSURE" "$crate" | paste -sd '|' -)
               case "$crate" in
-                apps/bot) crates="$crates|vendor/serenity|packages/catalog" ;;
+                apps/bot) crates="$crates|vendor/serenity|packages/catalog|keys/plugin-signing\.pub" ;;
                 apps/service) crates="$crates|\.github/FUNDING\.yml" ;;
                 crates/lint|crates/site) crates="$crates|vendor|packages/addons|packages/sdk" ;;
               esac

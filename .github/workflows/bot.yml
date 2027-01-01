@@ -6,6 +6,8 @@ on:
     paths:
       - "apps/bot/**"
       - "vendor/serenity/**"
+      - "crates/search-rank/**"
+      - "keys/plugin-signing.pub"
       - ".github/workflows/bot.yml"
   workflow_dispatch:
 

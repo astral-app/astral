@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use worker::wasm_bindgen_futures::spawn_local;
 use worker::{
-    Date, DurableObject, Env, Request, Response, Result, RouteContext, Router, State, Url,
+    Date, DurableObject, Env, Method, Request, Response, Result, RouteContext, Router, State, Url,
     WebSocket, WebsocketEvent, console_error, durable_object,
 };
 
@@ -19,6 +19,7 @@ const NAME: &str = "presence";
 const CONNECTED_AT: &str = "connected_at";
 const LEASED_UNTIL: &str = "leased_until";
 const LEASE: &str = "/lease";
+const RELEASE: &str = "/release";
 const LEASE_MS: u64 = 12 * 60 * 1000;
 const PHONE_CLIENT: &str = "Discord iOS";
 pub const STATUS: &str = "astral.llc/studio";
@@ -176,6 +177,13 @@ impl DurableObject for Gateway {
             return Response::empty();
         }
 
+        if request.path() == RELEASE {
+            self.state.storage().delete(LEASED_UNTIL).await?;
+            self.tend().await?;
+
+            return Response::empty();
+        }
+
         if self.state.storage().get_alarm().await?.is_none() {
             self.tend().await?;
         }
@@ -322,13 +330,20 @@ async fn lease(request: Request, context: RouteContext<()>) -> Result<Response> 
         return Response::error("Only the astral bot may do this", 401);
     }
 
-    ask(&context.env, LEASE).await?;
+    let path = match request.method() {
+        Method::Delete => RELEASE,
+        _ => LEASE,
+    };
+
+    ask(&context.env, path).await?;
 
     Ok(Response::empty()?.with_status(204))
 }
 
 pub fn routes(router: Router<'_, ()>) -> Router<'_, ()> {
-    router.post_async("/v1/bot/lease", lease)
+    router
+        .post_async("/v1/bot/lease", lease)
+        .delete_async("/v1/bot/lease", lease)
 }
 
 /// Starts the bot's connection when it isn't running yet.

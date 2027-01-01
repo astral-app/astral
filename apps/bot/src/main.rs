@@ -17,7 +17,7 @@ async fn heard(context: &Context, event: &FullEvent) -> Result<(), Error> {
     Ok(())
 }
 
-fn framework() -> Framework<Data, Error> {
+fn framework(token: String) -> Framework<Data, Error> {
     let options = FrameworkOptions {
         commands: commands::all(),
         event_handler: |framework, event| Box::pin(heard(framework.serenity_context, event)),
@@ -30,6 +30,7 @@ fn framework() -> Framework<Data, Error> {
             Box::pin(async move {
                 poise::builtins::register_globally(context, &framework.options().commands).await?;
                 println!("Online as {}.", ready.user.name);
+                tokio::spawn(lease::hold(token));
 
                 Ok(Data {
                     catalog: Catalog::default(),
@@ -55,18 +56,18 @@ async fn main() -> Result<(), Error> {
     let intents =
         GatewayIntents::GUILDS | GatewayIntents::GUILD_MESSAGES | GatewayIntents::MESSAGE_CONTENT;
     let mut client = ClientBuilder::new(&token, intents)
-        .framework(framework())
+        .framework(framework(token.clone()))
         .activity(ActivityData::custom(STATUS))
         .status(OnlineStatus::Online)
         .await?;
     let shards = client.shard_manager.clone();
 
-    tokio::spawn(lease::hold(token));
     tokio::spawn(async move {
         stopped().await;
         shards.shutdown_all().await;
     });
-    client.start().await?;
+    let ended = client.start().await;
+    lease::release(&token).await;
 
-    Ok(())
+    Ok(ended?)
 }

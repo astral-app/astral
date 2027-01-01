@@ -1,4 +1,6 @@
 *
 !vendor/serenity
 !apps/bot
+!crates/search-rank
+!keys/plugin-signing.pub
 apps/bot/target

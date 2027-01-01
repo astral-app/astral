@@ -521,9 +521,27 @@ jobs:
             exit 1
           fi
 
+  timers:
+    name: Ask the servers whether their GitHub key works
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask both servers
+        run: |
+          set -euo pipefail
+          for address in https://api.astral.llc/v1/workflows/timer https://crash.astral.llc/v1/filing; do
+            answer=$(curl --fail --silent --show-error --retry 3 "$address")
+            echo "$address $answer"
+            if [ "$(jq .works <<<"$answer")" = false ]; then
+              echo "::error::$address can't act on GitHub; docs/service.md says how to set GITHUB_APP_KEY"
+              failed=true
+            fi
+          done
+          [ -z "${failed:-}" ]
+
   report:
     name: Report failures
-    needs: [plan, kani, fuzz, bench, miri, mutants, hwasan, blaze, pluto-wasm, pluto-tests, llvm-tests, frames, screens, supply-chain, image]
+    needs: [plan, kani, fuzz, bench, miri, mutants, hwasan, blaze, pluto-wasm, pluto-tests, llvm-tests, frames, screens, supply-chain, image, timers]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:

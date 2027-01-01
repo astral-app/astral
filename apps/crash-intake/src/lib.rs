@@ -1,165 +1,25 @@
-mod fixes;
-mod versions;
+pub mod closed_issue;
+pub mod crash;
+mod filing;
+pub mod fixes;
+pub mod issue_text;
+mod ledger;
+pub mod report;
+pub mod versions;
 
-use fixes::{Fix, Verdict, recorded};
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
-use worker::{Context, Env, Request, Response, Result, RouteContext, Router, Url, event};
+use serde::Serialize;
+use serde_json::{Value, json};
+use worker::{
+    Context, Env, Method, Request, RequestInit, Response, Result, RouteContext, Router, Url, event,
+};
+
+use ledger::{Fixed, Synced};
+use report::{cleaned_report, valid_fingerprint};
 
 const MAX_BODY: usize = 64 * 1024;
-const MAX_TITLE: usize = 200;
-const MAX_DETAIL: usize = 16 * 1024;
-const MAX_FIELD: usize = 256;
 const RATE_LIMITER: &str = "REPORT_LIMIT";
-const PENDING_BATCH: u64 = 50;
-const KINDS: [&str; 3] = ["plugin", "crash", "hang"];
-const PLATFORMS: [&str; 2] = ["ios", "android"];
 
-#[derive(Serialize, Deserialize, Clone)]
-struct Issue {
-    number: u64,
-    url: String,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Stored {
-    report: Value,
-    count: u64,
-    versions: Vec<String>,
-    issue: Option<Issue>,
-    #[serde(default)]
-    fixed: Option<Fix>,
-    #[serde(default)]
-    refuted: Option<Fix>,
-    #[serde(default)]
-    returned: bool,
-}
-
-impl Stored {
-    /// Drops a recorded fix once a version that should have it reports the crash again.
-    fn note_return(&mut self, environment: &Value) -> bool {
-        let returned = self
-            .fixed
-            .as_ref()
-            .is_some_and(|fix| fix.is_refuted_by(environment));
-
-        if returned {
-            self.refuted = self.fixed.take();
-            self.returned = true;
-        }
-
-        returned
-    }
-
-    fn answer(&self, fingerprint: &str) -> Value {
-        json!({ "fingerprint": fingerprint, "issue": self.issue, "fixed": self.fixed })
-    }
-}
-
-#[derive(Deserialize)]
-struct Fixed {
-    fingerprint: String,
-    fix: Option<Fix>,
-}
-
-#[derive(Deserialize)]
-struct Synced {
-    fingerprint: String,
-    number: u64,
-    url: String,
-}
-
-fn clipped(value: Option<&Value>, limit: usize) -> String {
-    let text = value.and_then(Value::as_str).unwrap_or_default();
-
-    text.chars().take(limit).collect()
-}
-
-fn valid_fingerprint(fingerprint: &str) -> bool {
-    fingerprint.len() == 16 && fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
-fn environment(source: Option<&Value>) -> Value {
-    let mut cleaned = Map::new();
-
-    for (key, value) in source
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .take(40)
-    {
-        let cleaned_value = match value {
-            Value::String(text) => json!(text.chars().take(MAX_FIELD).collect::<String>()),
-            Value::Number(_) | Value::Bool(_) => value.clone(),
-            Value::Array(items) => json!(
-                items
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .take(64)
-                    .map(|item| item.chars().take(MAX_FIELD).collect::<String>())
-                    .collect::<Vec<_>>()
-            ),
-            _ => continue,
-        };
-
-        cleaned.insert(key.chars().take(64).collect(), cleaned_value);
-    }
-
-    Value::Object(cleaned)
-}
-
-const PLACEHOLDER_DETAILS: [&str; 2] = ["crash", "no system diagnostic details were available."];
-
-fn actionable(kind: &str, detail: &str) -> bool {
-    let detail = detail.trim().to_ascii_lowercase();
-
-    kind == "plugin"
-        || !(detail.is_empty() || detail == kind || PLACEHOLDER_DETAILS.contains(&detail.as_str()))
-}
-
-fn cleaned_report(raw: &Value) -> Option<Value> {
-    let kind = clipped(raw.get("kind"), 16);
-    let fingerprint = clipped(raw.get("fingerprint"), 32);
-    let title = clipped(raw.get("title"), MAX_TITLE);
-
-    if !KINDS.contains(&kind.as_str()) || !valid_fingerprint(&fingerprint) || title.is_empty() {
-        return None;
-    }
-
-    let environment = environment(raw.get("environment"));
-    let platform = clipped(environment.get("platform"), 16);
-
-    if !PLATFORMS.contains(&platform.as_str()) {
-        return None;
-    }
-
-    let detail = clipped(raw.get("detail"), MAX_DETAIL);
-
-    if !actionable(&kind, &detail) {
-        return None;
-    }
-
-    Some(json!({
-        "kind": kind,
-        "fingerprint": fingerprint,
-        "title": title,
-        "detail": detail,
-        "plugin": clipped(raw.get("plugin"), MAX_FIELD),
-        "hook": clipped(raw.get("hook"), MAX_FIELD),
-        "frame": clipped(raw.get("frame"), MAX_FIELD),
-        "environment": environment,
-    }))
-}
-
-fn report_key(fingerprint: &str) -> String {
-    format!("report:{fingerprint}")
-}
-
-fn pending_key(fingerprint: &str) -> String {
-    format!("pending:{fingerprint}")
-}
-
-fn error(message: &str, status: u16) -> Result<Response> {
+pub(crate) fn error(message: &str, status: u16) -> Result<Response> {
     Ok(Response::from_json(&json!({ "error": message }))?.with_status(status))
 }
 
@@ -183,6 +43,21 @@ fn authorized(request: &Request, context: &RouteContext<()>) -> Result<bool> {
     Ok(!expected.is_empty() && given == format!("Bearer {expected}"))
 }
 
+async fn ask<T: Serialize>(env: &Env, path: &str, body: &T) -> Result<Response> {
+    let mut init = RequestInit::new();
+    init.with_method(Method::Post)
+        .with_body(Some(serde_json::to_string(body)?.into()));
+
+    env.durable_object(ledger::BINDING)?
+        .id_from_name(ledger::NAME)?
+        .get_stub()?
+        .fetch_with_request(Request::new_with_init(
+            &format!("https://ledger{path}"),
+            &init,
+        )?)
+        .await
+}
+
 async fn submit(mut request: Request, context: RouteContext<()>) -> Result<Response> {
     if !within_limit(&context, &request).await? {
         return error("too many reports", 429);
@@ -202,35 +77,7 @@ async fn submit(mut request: Request, context: RouteContext<()>) -> Result<Respo
         return error("invalid report", 400);
     };
 
-    let store = context.kv("REPORTS")?;
-    let fingerprint = clipped(report.get("fingerprint"), 32);
-    let version = clipped(report["environment"].get("astral"), 64);
-    let existing: Option<Stored> = store.get(&report_key(&fingerprint)).json().await?;
-    let mut stored = existing.unwrap_or(Stored {
-        report: report.clone(),
-        count: 0,
-        versions: Vec::new(),
-        issue: None,
-        fixed: None,
-        refuted: None,
-        returned: false,
-    });
-    stored.count += 1;
-    let new_version = versions::note(&mut stored.versions, &version);
-    let returned = stored.note_return(&report["environment"]);
-
-    if stored.issue.is_some() && !new_version && !returned {
-        return Response::from_json(&stored.answer(&fingerprint));
-    }
-
-    stored.report = report;
-    store.put(&pending_key(&fingerprint), "")?.execute().await?;
-    store
-        .put(&report_key(&fingerprint), serde_json::to_string(&stored)?)?
-        .execute()
-        .await?;
-
-    Response::from_json(&stored.answer(&fingerprint))
+    ask(&context.env, "/report", &report).await
 }
 
 async fn lookup(_request: Request, context: RouteContext<()>) -> Result<Response> {
@@ -240,16 +87,12 @@ async fn lookup(_request: Request, context: RouteContext<()>) -> Result<Response
         return error("invalid fingerprint", 400);
     }
 
-    let stored: Option<Stored> = context
-        .kv("REPORTS")?
-        .get(&report_key(&fingerprint))
-        .json()
-        .await?;
+    ask(&context.env, &format!("/crash/{fingerprint}"), &()).await
+}
 
-    Response::from_json(&stored.map_or_else(
-        || json!({ "fingerprint": fingerprint, "issue": null, "fixed": null }),
-        |stored| stored.answer(&fingerprint),
-    ))
+/// Says whether the last try to file crashes worked, for the nightly run that looks after it.
+async fn filing(_request: Request, context: RouteContext<()>) -> Result<Response> {
+    ask(&context.env, "/filing", &()).await
 }
 
 async fn pending(request: Request, context: RouteContext<()>) -> Result<Response> {
@@ -257,37 +100,7 @@ async fn pending(request: Request, context: RouteContext<()>) -> Result<Response
         return error("unauthorized", 401);
     }
 
-    let store = context.kv("REPORTS")?;
-    let listed = store
-        .list()
-        .prefix("pending:".into())
-        .limit(PENDING_BATCH)
-        .execute()
-        .await?;
-    let mut reports = Vec::new();
-
-    for key in listed.keys {
-        let fingerprint = key.name.trim_start_matches("pending:").to_owned();
-
-        if let Some(stored) = store
-            .get(&report_key(&fingerprint))
-            .json::<Stored>()
-            .await?
-        {
-            reports.push(json!({
-                "fingerprint": fingerprint,
-                "report": stored.report,
-                "count": stored.count,
-                "versions": stored.versions,
-                "issue": stored.issue,
-                "returned": stored.returned,
-            }));
-        } else {
-            store.delete(&key.name).await?;
-        }
-    }
-
-    Response::from_json(&json!({ "reports": reports }))
+    ask(&context.env, "/pending", &()).await
 }
 
 async fn synced(mut request: Request, context: RouteContext<()>) -> Result<Response> {
@@ -295,32 +108,14 @@ async fn synced(mut request: Request, context: RouteContext<()>) -> Result<Respo
         return error("unauthorized", 401);
     }
 
-    let Ok(synced) = request.json::<Synced>().await else {
-        return error("invalid body", 400);
-    };
+    let synced = request.json::<Synced>().await.ok().filter(|synced| {
+        valid_fingerprint(&synced.fingerprint) && synced.url.starts_with("https://github.com/")
+    });
 
-    if !valid_fingerprint(&synced.fingerprint) || !synced.url.starts_with("https://github.com/") {
-        return error("invalid body", 400);
+    match synced {
+        Some(synced) => ask(&context.env, "/synced", &synced).await,
+        None => error("invalid body", 400),
     }
-
-    let store = context.kv("REPORTS")?;
-    let key = report_key(&synced.fingerprint);
-
-    if let Some(mut stored) = store.get(&key).json::<Stored>().await? {
-        stored.issue = Some(Issue {
-            number: synced.number,
-            url: synced.url,
-        });
-        stored.returned = false;
-        store
-            .put(&key, serde_json::to_string(&stored)?)?
-            .execute()
-            .await?;
-    }
-
-    store.delete(&pending_key(&synced.fingerprint)).await?;
-
-    Response::from_json(&json!({ "ok": true }))
 }
 
 async fn fixed(mut request: Request, context: RouteContext<()>) -> Result<Response> {
@@ -328,40 +123,14 @@ async fn fixed(mut request: Request, context: RouteContext<()>) -> Result<Respon
         return error("unauthorized", 401);
     }
 
-    let Ok(fixed) = request.json::<Fixed>().await else {
-        return error("invalid body", 400);
-    };
+    let fixed = request.json::<Fixed>().await.ok().filter(|fixed| {
+        valid_fingerprint(&fixed.fingerprint) && fixed.fix.as_ref().is_none_or(|fix| fix.is_valid())
+    });
 
-    if !valid_fingerprint(&fixed.fingerprint)
-        || fixed.fix.as_ref().is_some_and(|fix| !fix.is_valid())
-    {
-        return error("invalid body", 400);
+    match fixed {
+        Some(fixed) => ask(&context.env, "/fixed", &fixed).await,
+        None => error("invalid body", 400),
     }
-
-    let store = context.kv("REPORTS")?;
-    let key = report_key(&fixed.fingerprint);
-
-    let Some(mut stored) = store.get(&key).json::<Stored>().await? else {
-        return error("unknown crash", 404);
-    };
-
-    let known = Verdict {
-        fixed: stored.fixed.clone(),
-        refuted: stored.refuted.clone(),
-    };
-
-    let verdict = recorded(known.clone(), fixed.fix);
-
-    if verdict != known {
-        stored.fixed = verdict.fixed;
-        stored.refuted = verdict.refuted;
-        store
-            .put(&key, serde_json::to_string(&stored)?)?
-            .execute()
-            .await?;
-    }
-
-    Response::from_json(&stored.answer(&fixed.fingerprint))
 }
 
 const FAVICON_URL: &str = "https://astral.llc/favicon.svg";
@@ -376,6 +145,7 @@ async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response
     Router::new()
         .post_async("/v1/reports", submit)
         .get_async("/v1/reports/:fingerprint", lookup)
+        .get_async("/v1/filing", filing)
         .get_async("/v1/pending", pending)
         .post_async("/v1/synced", synced)
         .post_async("/v1/fixed", fixed)

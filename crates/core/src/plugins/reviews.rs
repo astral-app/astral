@@ -33,6 +33,16 @@ pub struct Review {
     pub reply: Option<String>,
     #[serde(default)]
     pub reply_author: Option<String>,
+    #[serde(default)]
+    pub reply_at: Option<i64>,
+}
+
+impl Review {
+    /// Whether the author replied before the review became what it is now.
+    pub fn changed_after_reply(&self) -> bool {
+        self.reply_at
+            .is_some_and(|replied| replied < self.updated_at)
+    }
 }
 
 /// A review others reported or a maintainer hid, as only maintainers see it.

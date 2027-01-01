@@ -1,4 +1,4 @@
-use astral_bot::catalog::{parse, search};
+use astral_bot::catalog::{is_signed, parse, search};
 use astral_bot::commands;
 use astral_bot::eta::{SERVER, asks, deserves_answer};
 use serde_json::json;
@@ -44,7 +44,28 @@ fn the_published_catalog_can_be_searched_by_name() {
         "https://astral.llc/addons/astral.message-logger"
     );
     assert!(addons.iter().any(|addon| addon.kind == "Bundle"));
-    assert!(search(&addons, "no such addon at all").is_empty());
+    assert!(search(&addons, "qqqq zzzz").is_empty());
+}
+
+#[test]
+fn only_the_catalog_astral_signed_is_used() {
+    let catalog = include_bytes!("../../../packages/catalog/index.toml");
+    let signature = include_str!("../../../packages/catalog/index.toml.sig");
+    let mut changed = catalog.to_vec();
+    changed[0] ^= 1;
+
+    assert!(is_signed(catalog, signature));
+    assert!(!is_signed(&changed, signature));
+    assert!(!is_signed(catalog, ""));
+}
+
+#[test]
+fn an_id_picked_from_the_suggestions_finds_exactly_that_addon() {
+    let addons = parse(include_str!("../../../packages/catalog/index.toml")).unwrap();
+
+    for addon in &addons {
+        assert_eq!(search(&addons, &addon.id)[0].id, addon.id);
+    }
 }
 
 #[test]

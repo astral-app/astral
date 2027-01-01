@@ -12,7 +12,6 @@ fn starts_in_a_day(workflow: &str) -> usize {
 
 #[test]
 fn each_workflow_starts_as_often_as_its_own_schedule_asks() {
-    assert_eq!(starts_in_a_day("crash-issues.yml"), 96);
     assert_eq!(starts_in_a_day("dependabot-merge.yml"), 96);
     assert_eq!(starts_in_a_day("discord-pin.yml"), 24);
     assert_eq!(starts_in_a_day("beta.yml"), 24);

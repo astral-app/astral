@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+const UNKNOWN_MEMBER: &str = "\"code\": 10007";
 const VIEW_CHANNEL: u64 = 1 << 10;
 const SEND_MESSAGES: u64 = 1 << 11;
 const READ_MESSAGE_HISTORY: u64 = 1 << 16;
@@ -849,4 +850,9 @@ pub fn message(message: &Message) -> Option<MirroredMessage> {
             .filter_map(reaction)
             .collect(),
     })
+}
+
+/// Whether Discord said the person isn't in the server, which stays true long enough not to ask again at once.
+pub fn has_left(error: &str) -> bool {
+    error.contains(UNKNOWN_MEMBER)
 }
