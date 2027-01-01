@@ -98,7 +98,7 @@ pub(super) fn observe_gateway(message: &[u8], kind: &EventKind) {
                 learn(&thread, None);
             }
         }
-        "THREAD_LIST_SYNC" | "GUILD_CREATE" if has(THREADS_FIELD) => {
+        "THREAD_LIST_SYNC" | "GUILD_CREATE" | "INITIAL_GUILD" if has(THREADS_FIELD) => {
             if let Some(threads) = field(message, &["d"]) {
                 learn_all(&threads);
             }
