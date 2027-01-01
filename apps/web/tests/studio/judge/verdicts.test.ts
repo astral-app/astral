@@ -7,6 +7,7 @@ import { deadTapVerdicts } from '~/studio/judge/dead-taps';
 import { draftVerdicts } from '~/studio/judge/drafts';
 import { lookAlikeVerdicts } from '~/studio/judge/look-alike';
 import { modeVerdicts } from '~/studio/judge/modes';
+import { oldInformationVerdicts } from '~/studio/judge/old-information';
 
 const PLUGIN = 'studio.badge';
 const SOURCE = 'local a = 1\nastral.ui.insert({}, a)\nlocal key = "quiet"\n';
@@ -48,6 +49,34 @@ test('two names in one colour are shown side by side, and only for this addon', 
 		{ title: 'Mara and Theo look the same here', line: 2, samples: [{ color: '#ff0000' }, {}] },
 	]);
 	expect(lookAlikeVerdicts([pair], SOURCE, 'studio.other')).toEqual([]);
+});
+
+test('an old part is told with what made it old and the refresh that was missing', () => {
+	const old = {
+		element: 'message.content:~1',
+		property: 'text',
+		shows: '0 new',
+		drawn_again: '1 new',
+		offset: 12,
+		deeds: [{ kind: 'say' as const, text: 'hi' }],
+		changes_each_time: false,
+		remedy: { kind: 'only' as const, target: 'element' as const, value: 'message.content:' },
+	};
+	const [verdict] = oldInformationVerdicts([old], SOURCE);
+
+	expect(verdict).toMatchObject({ soft: false, line: 2 });
+	expect(verdict.title).toStartWith('message.content:~1 is out of date after: ');
+	expect(verdict.detail).toContain('astral.ui.refresh({ element = "message.content:" })');
+
+	const [changing] = oldInformationVerdicts(
+		[{ ...old, changes_each_time: true, remedy: null }],
+		SOURCE,
+	);
+
+	expect(changing).toMatchObject({
+		title: 'message.content:~1 changes every time it is drawn',
+		soft: true,
+	});
 });
 
 test('a button that sends twice comes before one that only looks dead', () => {
