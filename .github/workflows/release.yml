@@ -300,7 +300,7 @@ jobs:
           mkdir -p sbom
           release="astral-${VERSION}"
           uploads=()
-          for target in aarch64-apple-darwin x86_64-unknown-linux-gnu; do
+          for target in aarch64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
             tools="artifacts/author-tools/astral-dev-${target}.tgz"
             if [ -f "$tools" ]; then
               cp "$tools" assets/

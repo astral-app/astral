@@ -34,14 +34,24 @@ env:
 
 jobs:
   linux:
-    name: Build astral-dev for Linux
-    runs-on: ubuntu-latest
+    name: Build astral-dev for ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     continue-on-error: ${{ inputs.version != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-latest
+            cache: linux
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+            cache: linux-arm
     permissions:
       contents: read
     env:
-      TARGET: x86_64-unknown-linux-gnu
+      TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -56,9 +66,9 @@ jobs:
         with:
           version: "2.7.1"
           backend: github
-          cache-key: mbx-linux-tools-objects-${{ steps.deps.outputs.digest }}
+          cache-key: mbx-${{ matrix.cache }}-tools-objects-${{ steps.deps.outputs.digest }}
           restore-keys: |
-            mbx-linux-tools-objects-${{ steps.deps.outputs.toolchain }}-
+            mbx-${{ matrix.cache }}-tools-objects-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           isolate-objects-cache: "true"
 
@@ -79,9 +89,17 @@ jobs:
           mkdir -p dist
           tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
 
+      - name: Create, lint and test an addon with them
+        run: |
+          export PATH="$PWD/target/$TARGET/author-tools:$PATH"
+          cd "$RUNNER_TEMP"
+          astral-dev create --name "Probe" --author you --dir probe you.probe
+          astral-dev lint probe
+          astral-dev test probe
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: author-tools-linux
+          name: author-tools-${{ matrix.target }}
           path: dist/*.tgz
           retention-days: 7
           compression-level: 0
