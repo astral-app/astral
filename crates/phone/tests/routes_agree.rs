@@ -8,6 +8,7 @@ use astral_core::app;
 use astral_phone::{Route, SCREENS, Setup, Simulator};
 use serde_json::{Value, json};
 
+static SLEPT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 const SHOWN: usize = 600;
 const EVERY: usize = 8;
 const MOST_TICKS: usize = 200;
@@ -155,10 +156,6 @@ fn difference(left: &Value, right: &Value, path: &str) -> Option<String> {
         .find_map(|(index, (left, right))| difference(left, right, &format!("{path}/{index}")))
 }
 
-fn seen(simulator: &mut Simulator) -> Value {
-    looks(&simulator.phone().tree().unwrap_or_default())
-}
-
 /// The screen once it stops changing. The emoji picker, for one, fills in a few rows at a time, and addons add
 /// their labels from another thread.
 fn settled(simulator: &mut Simulator, patience: u32) -> Value {
@@ -167,7 +164,7 @@ fn settled(simulator: &mut Simulator, patience: u32) -> Value {
 
     for _ in 0..MOST_TICKS {
         simulator.tick(NOW_MS);
-        let now = seen(simulator);
+        let now = simulator.phone().tree().unwrap_or_default();
         let is_done = now == before && !app::decorations_pending();
         still = if is_done { still + 1 } else { 0 };
         before = now;
@@ -177,9 +174,10 @@ fn settled(simulator: &mut Simulator, patience: u32) -> Value {
         }
 
         std::thread::sleep(BETWEEN_TICKS * patience);
+        SLEPT.fetch_add(u64::from(30 * patience), std::sync::atomic::Ordering::Relaxed);
     }
 
-    before
+    looks(&before)
 }
 
 /// How a screen reached this way differs from the same one drawn again, if both opened.
@@ -234,6 +232,7 @@ fn compare(name: &str, visits: impl Iterator<Item = (Route, &'static str)>) {
     }
 
     let _ = std::fs::remove_dir_all(&root);
+    println!("slept {} compared {compared}", SLEPT.load(std::sync::atomic::Ordering::Relaxed));
     assert!(compared > 0, "no screen opened");
     assert!(
         wrong.is_empty(),
