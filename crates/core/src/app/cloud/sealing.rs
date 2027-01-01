@@ -265,6 +265,7 @@ pub fn write(
         restart: false,
         sealed: Some(sealed),
         unseal: false,
+        keep_copy: false,
     };
 
     let expected = State {

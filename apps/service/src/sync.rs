@@ -4,6 +4,7 @@ use worker::{D1Database, Method, Request, Response, Result, RouteContext, Router
 
 use crate::account::{caller, signed_out};
 use crate::api::{self, bearer_token, error, hex_sha256, now_ms};
+use crate::sync_copies;
 
 pub use astral_sync_format::strip::{TooLarge, keep_settings, unfit_settings};
 
@@ -55,7 +56,7 @@ const DELETED_ELSEWHERE: &str = "The cloud data was deleted on another device, s
      To sync this device again, sign out of the astral cloud and sign in again.";
 
 #[derive(Deserialize)]
-struct Row {
+pub struct StoredRow {
     revision: f64,
     document: String,
     updated_at: f64,
@@ -214,13 +215,18 @@ async fn read_state(database: &D1Database, account: &str) -> Result<State> {
     let row = database
         .prepare(READ_DOCUMENT)
         .bind(&[account.into()])?
-        .first::<Row>(None)
+        .first::<StoredRow>(None)
         .await?;
 
     let Some(row) = row else {
         return Ok(empty_state());
     };
 
+    state_of(row)
+}
+
+/// What a phone gets for a stored row.
+pub fn state_of(row: StoredRow) -> Result<State> {
     let sealed = serde_json::from_str::<SealedRow>(&row.document)
         .ok()
         .map(|row| row.sealed);
@@ -244,10 +250,11 @@ async fn read_state(database: &D1Database, account: &str) -> Result<State> {
 async fn save_text(
     database: &D1Database,
     account: &str,
-    revision: u64,
+    put: &Put,
     text: &str,
     may_open: bool,
 ) -> Result<Option<State>> {
+    let revision = put.revision;
     let now = now_ms();
     let next = (revision + 1) as f64;
 
@@ -269,12 +276,15 @@ async fn save_text(
         ])?
     };
 
-    let changes = statement
-        .run()
-        .await?
-        .meta()?
-        .and_then(|meta| meta.changes)
-        .unwrap_or(0);
+    let results = database
+        .batch(sync_copies::around(
+            database, account, put, text, may_open, statement,
+        )?)
+        .await?;
+    let changes = match results.get(1) {
+        Some(saved) => saved.meta()?.and_then(|meta| meta.changes).unwrap_or(0),
+        None => 0,
+    };
 
     Ok((changes > 0).then(|| State {
         revision: revision + 1,
@@ -291,7 +301,7 @@ async fn save_state(
     skipped: Vec<String>,
 ) -> Result<Option<State>> {
     let text = serde_json::to_string(&document)?;
-    let saved = save_text(database, account, put.revision, &text, put.unseal).await?;
+    let saved = save_text(database, account, put, &text, put.unseal).await?;
 
     Ok(saved.map(|state| State {
         document,
@@ -337,7 +347,7 @@ async fn put_sealed(
 
     let text = sealed_text(sealed)?;
 
-    let Some(state) = save_text(database, account, put.revision, &text, true).await? else {
+    let Some(state) = save_text(database, account, put, &text, true).await? else {
         return conflict();
     };
 
@@ -475,12 +485,20 @@ async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Respo
         }
         Method::Delete => {
             remember_deletion(&database, &account.id, &session).await?;
-            let result = database
-                .prepare(DELETE_DOCUMENT)
-                .bind(&[account.id.as_str().into()])?
-                .run()
+            let results = database
+                .batch(vec![
+                    database
+                        .prepare(DELETE_DOCUMENT)
+                        .bind(&[account.id.as_str().into()])?,
+                    database
+                        .prepare(sync_copies::DROP_ALL)
+                        .bind(&[account.id.as_str().into()])?,
+                ])
                 .await?;
-            let deleted = result.meta()?.and_then(|meta| meta.changes).unwrap_or(0) > 0;
+            let deleted = match results.first() {
+                Some(result) => result.meta()?.and_then(|meta| meta.changes).unwrap_or(0) > 0,
+                None => false,
+            };
             api::ok(&json!({ "deleted": deleted }))
         }
         _ => error("method_not_allowed", "Use GET, PUT or DELETE.", 405),

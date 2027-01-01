@@ -13,6 +13,7 @@ pub mod reviews_page;
 pub use crate::support::settings_store as store;
 mod sound_volume_row;
 pub mod stored_data_page;
+pub mod sync_copies_page;
 pub mod sync_devices_page;
 pub mod sync_page;
 pub mod theme_editor_page;
