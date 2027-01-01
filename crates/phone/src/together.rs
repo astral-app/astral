@@ -533,7 +533,7 @@ impl Part {
 }
 
 /// Whether two texts say the same, whatever time of day they name.
-fn is_alike(left: &str, right: &str) -> bool {
+pub(crate) fn is_alike(left: &str, right: &str) -> bool {
     left == right || without_clocks(&general_words(left)) == without_clocks(&general_words(right))
 }
 
