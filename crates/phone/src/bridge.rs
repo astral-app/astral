@@ -579,7 +579,8 @@ impl PhoneBridge {
             Request::SetCutout { visible } => {
                 self.performed(json!({ "kind": "cutout", "on": visible }))
             }
-            Request::LinksOpenElsewhere
+            Request::CountScrollFrames
+            | Request::LinksOpenElsewhere
             | Request::InstallPart { .. }
             | Request::CanCloseUnnoticed
             | Request::OnMeteredNetwork => Reply::Flag(false),

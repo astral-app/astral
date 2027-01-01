@@ -241,11 +241,20 @@ fn note_scrolling(event: &[u8]) {
     };
 
     if Some(kind) == ids.scroll_settle {
+        crate::diagnostics::frame_blame::settled_at(Instant::now());
         super::visible_messages::settled(list);
     } else if Some(kind) == ids.range
         && let (Some(payload), Some(names)) = (event.get(PAYLOAD_OFFSET..), NAMES.get())
     {
-        super::visible_messages::moved(list, payload, names);
+        let range = crate::wire::view_events::payload(payload, names).arguments;
+
+        if range["scrolling"] == true
+            && crate::diagnostics::frame_blame::scrolling_at(Instant::now())
+        {
+            super::host::request(super::host::Request::CountScrollFrames);
+        }
+
+        super::visible_messages::moved(list, &range);
     }
 }
 

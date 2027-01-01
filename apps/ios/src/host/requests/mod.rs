@@ -402,6 +402,10 @@ fn answer(request: &Request) -> Reply {
             crate::interface::fps_overlay::astral_show_fps_overlay(Bool::new(on));
             Reply::Flag(true)
         }
+        Request::CountScrollFrames => {
+            crate::interface::scroll_frames::count();
+            Reply::Flag(true)
+        }
         Request::SetCutout { visible } => {
             crate::phoenix::dynamic_cutout::astral_set_dynamic_cutout_enabled(Bool::new(visible));
             Reply::Flag(true)

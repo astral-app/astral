@@ -18,6 +18,7 @@ pub mod power_saving;
 pub mod reduced_motion;
 pub mod screen_geometry;
 pub mod screen_mirror;
+pub mod scroll_frames;
 pub mod shader_view;
 pub mod tooltips;
 pub mod touch_areas;

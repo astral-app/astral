@@ -1,6 +1,8 @@
 use std::time::{Duration, Instant};
 
-use astral_core::diagnostics::frame_blame::{record_run, start, stop, tick_at};
+use astral_core::diagnostics::frame_blame::{
+    record_run, scroll_frame_at, scrolling_at, settled_at, smoothness, start, stop, tick_at,
+};
 
 const FRAME: Duration = Duration::from_micros(16_667);
 
@@ -55,4 +57,35 @@ fn records_nothing_while_stopped() {
     );
     tick_at(now);
     assert!(stop().is_null());
+}
+
+#[test]
+fn late_frames_count_only_while_a_list_moves() {
+    let mut now = Instant::now();
+    assert!(scrolling_at(now));
+    assert!(!scrolling_at(now));
+
+    for _ in 0..10 {
+        assert!(scroll_frame_at(now, FRAME));
+        now += FRAME;
+    }
+
+    record_run("astral.slow", "message", now, now + FRAME);
+    record_run("astral.slow", "text", now + FRAME, now + FRAME * 2);
+    now += FRAME * 2;
+    assert!(scroll_frame_at(now, FRAME));
+    settled_at(now);
+    assert!(!scroll_frame_at(now + FRAME, FRAME));
+
+    now += Duration::from_secs(30);
+    record_run("astral.idle", "message", now, now + FRAME);
+    assert!(scrolling_at(now));
+    assert!(scroll_frame_at(now, FRAME));
+    assert!(scroll_frame_at(now + FRAME, FRAME));
+
+    let seen = smoothness();
+    assert_eq!((seen.frames, seen.late), (11, 1));
+    assert_eq!(seen.longest, FRAME * 3);
+    assert_eq!(seen.scrolled, FRAME * 13);
+    assert_eq!(seen.culprits, [("astral.slow".to_owned(), FRAME * 2, 1)]);
 }

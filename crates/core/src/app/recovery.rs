@@ -121,7 +121,7 @@ pub fn announce_roll_back(failures: core::ffi::c_int, plugins: &[String]) {
     });
 }
 
-pub(super) fn addon_name(identifier: &str) -> String {
+pub(crate) fn addon_name(identifier: &str) -> String {
     lua_host::find(identifier).map_or_else(
         || identifier.to_owned(),
         |plugin| unsafe { (*plugin).package.name.clone() },

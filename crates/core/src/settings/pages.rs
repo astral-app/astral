@@ -68,6 +68,7 @@ pub mod repository_removal;
 pub mod self_update;
 mod setup_share;
 mod sideload;
+pub mod smoothness;
 pub mod space;
 pub mod startup_timings;
 pub mod sync_lock;
@@ -846,7 +847,7 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 18] = [
+pub const LAYOUT_ROWS: [&str; 19] = [
     "sync",
     LINK_OPENING_ROW,
     permissions::ROUTE,
@@ -857,6 +858,7 @@ pub const LAYOUT_ROWS: [&str; 18] = [
     messages::ROUTE,
     changes::ROUTE,
     startup_timings::ROUTE,
+    smoothness::ROUTE,
     space::ROUTE,
     console::ROUTE,
     "addon-updates",
@@ -905,6 +907,7 @@ impl layout::Source for PageSource {
             messages::ROUTE => vec![messages::link_row()],
             changes::ROUTE => vec![changes::link_row()],
             startup_timings::ROUTE => vec![startup_timings::link_row()],
+            smoothness::ROUTE => vec![smoothness::link_row()],
             space::ROUTE => vec![space::link_row()],
             console::ROUTE => console::link_row(),
             "addon-updates" => updates::addon_rows(),
@@ -4327,6 +4330,7 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         changes::ROUTE => changes::changes_page,
         earlier_versions::ROUTE => earlier_versions::model,
         startup_timings::ROUTE => startup_timings::startup_timings_page,
+        smoothness::ROUTE => smoothness::model,
         space::ROUTE => space::model,
         _ => return None,
     })
@@ -4531,6 +4535,10 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if key == startup_timings::ROUTE {
         return Some(startup_timings::ROUTE.into());
+    }
+
+    if key == smoothness::ROUTE {
+        return Some(smoothness::ROUTE.into());
     }
 
     if key == console::ROUTE {

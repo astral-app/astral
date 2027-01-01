@@ -25,7 +25,7 @@ const STANDARD_DATA_PREFIXES: [&str; 4] = [
     "/mnt/expand/",
 ];
 
-fn application<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
+pub fn application<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
     env.call_static_method(
         jni::jni_str!("android/app/ActivityThread"),
         jni::jni_str!("currentApplication"),
@@ -212,7 +212,7 @@ fn is_harmony(env: &mut Env) -> Result<bool> {
     Ok(java::text(env, &brand)? == HARMONY_BRAND)
 }
 
-fn refresh_rate(env: &mut Env, context: &JObject) -> Result<i32> {
+pub fn refresh_rate(env: &mut Env, context: &JObject) -> Result<i32> {
     let windows = service(env, context, "android/view/WindowManager")?;
     let display = env
         .call_method(
