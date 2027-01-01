@@ -429,9 +429,12 @@ pub(super) fn page(title: &str, sections: Vec<Section>) -> Page {
 
 #[optimize(size)]
 pub(super) fn plugin_with_id(identifier: &str) -> Option<Value> {
-    plugins()
-        .into_iter()
-        .find(|plugin| string(plugin, "id") == identifier)
+    match host("plugin", &json!([identifier])) {
+        Value::Null => plugins()
+            .into_iter()
+            .find(|plugin| string(plugin, "id") == identifier),
+        found => found.is_object().then_some(found),
+    }
 }
 
 #[optimize(size)]
