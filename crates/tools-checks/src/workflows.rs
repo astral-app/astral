@@ -1,4 +1,4 @@
-use crate::{workflow_lint, yaml_format};
+use crate::{changes, workflow_lint, yaml_format};
 use astral_tools_build::repo::{self, strings};
 
 const RUNNERS: &str = ".github/runners.toml";
@@ -27,6 +27,9 @@ fn self_hosted_labels() -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// What the security scan's findings depend on. CI on main, which compares with nothing, always scans.
+const SCANNED: [&str; 3] = [".github/", "action.yml", "crates/tools-checks/"];
+
 fn report(problems: &[String]) -> Result<(), String> {
     if problems.is_empty() {
         Ok(())
@@ -54,7 +57,7 @@ pub fn lint(files: &[String]) -> Result<(), String> {
 
     report(&problems)?;
 
-    if has_automation {
+    if has_automation && changes::touches(&SCANNED) {
         repo::run(
             &repo::path(&[]),
             "zizmor",

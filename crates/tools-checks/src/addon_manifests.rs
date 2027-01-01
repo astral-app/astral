@@ -1,3 +1,4 @@
+use crate::changes;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -210,7 +211,9 @@ pub fn check() -> Result<(), String> {
             }
         }
 
-        if let Some(folder) = shader_folder(kind, &manifest.with_file_name("")) {
+        if let Some(folder) = shader_folder(kind, &manifest.with_file_name(""))
+            && changes::touches(&[&format!("{}/", repo::relative(&folder)), "crates/"])
+        {
             let source = repo::read(&folder.join(bundle::SHADER_FILE))?;
 
             for problem in shader_problems(&source, shader_speed(&folder)) {

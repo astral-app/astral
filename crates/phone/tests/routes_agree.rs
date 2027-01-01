@@ -174,7 +174,10 @@ fn settled(simulator: &mut Simulator, patience: u32) -> Value {
         }
 
         std::thread::sleep(BETWEEN_TICKS * patience);
-        SLEPT.fetch_add(u64::from(30 * patience), std::sync::atomic::Ordering::Relaxed);
+        SLEPT.fetch_add(
+            u64::from(30 * patience),
+            std::sync::atomic::Ordering::Relaxed,
+        );
     }
 
     looks(&before)
@@ -232,7 +235,10 @@ fn compare(name: &str, visits: impl Iterator<Item = (Route, &'static str)>) {
     }
 
     let _ = std::fs::remove_dir_all(&root);
-    println!("slept {} compared {compared}", SLEPT.load(std::sync::atomic::Ordering::Relaxed));
+    println!(
+        "slept {} compared {compared}",
+        SLEPT.load(std::sync::atomic::Ordering::Relaxed)
+    );
     assert!(compared > 0, "no screen opened");
     assert!(
         wrong.is_empty(),

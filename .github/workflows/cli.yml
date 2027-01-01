@@ -44,6 +44,8 @@ jobs:
     with:
       job-name: Build the astral CLI
       wait-seconds: ${{ github.workflow == 'CI' && github.event_name == 'push' && 150 || 60 }}
+      homelab-seconds: 100
+      saves-seconds: 25
       read-images: ${{ !inputs.image }}
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}

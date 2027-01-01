@@ -1,3 +1,8 @@
+use std::num::NonZero;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
 use crate::workflows;
 use astral_core::lua::compiler;
 use astral_start::rust;
@@ -9,6 +14,13 @@ pub const PLUTO_PATHS: [&str; 4] = [
     "packages/addons/internal",
     "crates/lua/src",
     "crates/core/tests",
+];
+
+/// What `taplo.toml` leaves out.
+const NOT_OURS: [&str; 3] = [
+    "docs/compat/",
+    "vendor/",
+    "crates/workspace-hack/Cargo.toml",
 ];
 
 pub const KEYWORD_PATHS: [&str; 2] = ["crates/tools/templates", "crates/studio/lua"];
@@ -24,6 +36,18 @@ pub fn taplo(arguments: &[String]) -> Result<(), String> {
         "taplo",
         arguments,
     )
+}
+
+/// Names every file, because taplo would otherwise look through the build folders for them.
+fn taplo_all(arguments: &[&str]) -> Result<(), String> {
+    let mut arguments = strings(arguments);
+    arguments.extend(
+        repo::tracked_files(&["*.toml"])?
+            .into_iter()
+            .filter(|file| !NOT_OURS.iter().any(|start| file.starts_with(start))),
+    );
+
+    taplo(&arguments)
 }
 
 pub fn typos(files: &[String]) -> Result<(), String> {
@@ -185,33 +209,92 @@ pub fn check_pluto(files: &[String]) -> Result<(), String> {
     Err(format!("pluto:\n{}", report.join("\n")))
 }
 
+type Check = fn() -> Result<(), String>;
+
+/// None of these writes anything or needs another one's result.
+const LUA_CHECKS: [(&str, Check); 25] = [
+    ("layout", || {
+        crate::lua_format::check(&crate::lua_format::sdk_files()?)
+    }),
+    ("toml", || taplo_all(&["lint"])),
+    ("toml layout", || taplo_all(&["format", "--check"])),
+    ("spelling", || typos(&[])),
+    ("toml tables", || {
+        crate::toml_tables::check(&crate::toml_tables::tracked_files()?)
+    }),
+    ("json files", || {
+        crate::json_files::check(&crate::json_files::tracked_files()?)
+    }),
+    ("pluto", || check_pluto(&pluto_files()?)),
+    ("keywords", || crate::lua_keywords::check(&keyword_files()?)),
+    ("types", typecheck_lua),
+    ("enums", crate::lua_enums::check_plugins),
+    ("api examples", crate::api_examples::check),
+    ("api floor", crate::api_floor::check_plugins),
+    ("permissions", crate::lua_permissions::check_plugins),
+    ("setting keys", crate::setting_keys::check_plugins),
+    ("icons", crate::lua_icons::check_plugins),
+    ("strings", crate::lua_strings::check_plugins),
+    ("newer apis", crate::lua_modern::check_plugins),
+    ("hot paths", crate::lua_hot_paths::check_plugins),
+    ("documented examples", crate::examples::check_docs),
+    ("old paths", crate::old_paths::check),
+    ("manifests", crate::addon_manifests::check),
+    ("sdk", || crate::lua_enums::sync_sdk(true)),
+    ("phoenix props", || crate::phoenix_props::run(true)),
+    ("sdk wit and api list", || {
+        crate::sdk_wit::run(true).and_then(|()| crate::introduced::run(true))
+    }),
+    ("workflows", workflows::lint_all),
+];
+const NAMED_ABOVE: Duration = Duration::from_millis(500);
+
+/// Runs the checks side by side, says which ones took long, and reports everything they found.
 fn lint_lua() -> Result<(), String> {
-    crate::lua_format::check(&crate::lua_format::sdk_files()?)?;
-    taplo(&strings(&["lint"]))?;
-    taplo(&strings(&["format", "--check"]))?;
-    typos(&[])?;
-    crate::toml_tables::check(&crate::toml_tables::tracked_files()?)?;
-    crate::json_files::check(&crate::json_files::tracked_files()?)?;
-    check_pluto(&pluto_files()?)?;
-    crate::lua_keywords::check(&keyword_files()?)?;
-    typecheck_lua()?;
-    crate::lua_enums::check_plugins()?;
-    crate::api_examples::check()?;
-    crate::api_floor::check_plugins()?;
-    crate::lua_permissions::check_plugins()?;
-    crate::setting_keys::check_plugins()?;
-    crate::lua_icons::check_plugins()?;
-    crate::lua_strings::check_plugins()?;
-    crate::lua_modern::check_plugins()?;
-    crate::lua_hot_paths::check_plugins()?;
-    crate::examples::check_docs()?;
-    crate::old_paths::check()?;
-    crate::addon_manifests::check()?;
-    crate::lua_enums::sync_sdk(true)?;
-    crate::phoenix_props::run(true)?;
-    crate::sdk_wit::run(true)?;
-    crate::introduced::run(true)?;
-    workflows::lint_all()
+    let next = AtomicUsize::new(0);
+    let finished = Mutex::new(Vec::new());
+    let workers = std::thread::available_parallelism().map_or(2, NonZero::get);
+
+    std::thread::scope(|scope| {
+        for _ in 0..workers.min(LUA_CHECKS.len()) {
+            scope.spawn(|| {
+                while let Some((name, check)) = LUA_CHECKS.get(next.fetch_add(1, Ordering::Relaxed))
+                {
+                    let started = Instant::now();
+                    let result = check();
+                    finished
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .push((started.elapsed(), *name, result));
+                }
+            });
+        }
+    });
+
+    let mut finished = finished
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner);
+    finished.sort_by_key(|(took, ..)| std::cmp::Reverse(*took));
+    let named: Vec<String> = finished
+        .iter()
+        .filter(|(took, ..)| *took >= NAMED_ABOVE)
+        .map(|(took, name, _)| format!("{name} {:.1} s", took.as_secs_f32()))
+        .collect();
+
+    if !named.is_empty() {
+        println!("lua lint: {}", named.join(", "));
+    }
+
+    let problems: Vec<String> = finished
+        .into_iter()
+        .filter_map(|(.., result)| result.err())
+        .collect();
+
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("\n\n"))
+    }
 }
 
 pub fn format(paths: &[String]) -> Result<(), String> {

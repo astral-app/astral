@@ -20,6 +20,12 @@ pub struct Wish {
     pub job: String,
     pub online: usize,
     pub busy: usize,
+    /// How long the job usually takes on the homelab, or 0 when nobody measured it.
+    #[serde(default)]
+    pub takes_ms: u64,
+    /// How much sooner it usually ends there than on GitHub's machines, which is how long waiting can pay off.
+    #[serde(default)]
+    pub saves_ms: Option<u64>,
 }
 
 /// One job of one workflow run, asking for a runner.
@@ -37,6 +43,8 @@ struct Place {
     main: bool,
     since: u64,
     seen: u64,
+    #[serde(default)]
+    takes: u64,
 }
 
 impl Place {
@@ -50,6 +58,9 @@ impl Place {
 pub struct Turn {
     pub granted: bool,
     pub ahead: usize,
+    /// Whether the job ends sooner on GitHub's machines, so asking again is no use.
+    #[serde(default)]
+    pub too_long: bool,
 }
 
 /// Who waits for the homelab, and whose job is about to start there.
@@ -57,20 +68,70 @@ pub struct Turn {
 pub struct Desk {
     starting: Vec<Place>,
     waiting: Vec<Place>,
+    #[serde(default)]
+    running: Vec<Place>,
+}
+
+impl Place {
+    fn ends(&self) -> u64 {
+        self.since + self.takes
+    }
 }
 
 impl Desk {
+    /// Forgets the jobs that must have ended, because fewer runners are busy than jobs were sent there.
+    fn forget_ended(&mut self, busy: usize, now: u64) {
+        self.running.sort_by_key(Place::ends);
+
+        while self.running.len() > busy.max(self.starting.len()) {
+            let ended = self
+                .running
+                .iter()
+                .position(|place| now.saturating_sub(place.since) >= STARTING_MS);
+
+            let Some(ended) = ended else { break };
+            self.running.remove(ended);
+        }
+    }
+
+    /// When a runner is free for a job with `ahead` others before it, if every busy one runs a job of known length.
+    fn free_at(&self, wish: &Wish, ahead: &[u64], now: u64) -> Option<u64> {
+        let is_known = self.running.len() >= wish.busy.min(wish.online)
+            && self.running.iter().all(|place| place.takes > 0)
+            && ahead.iter().all(|takes| *takes > 0);
+
+        if !is_known || wish.online == 0 {
+            return None;
+        }
+
+        let mut free: Vec<u64> = self
+            .running
+            .iter()
+            .map(|place| place.ends().max(now))
+            .collect();
+        free.resize(free.len().max(wish.online), now);
+
+        for takes in ahead {
+            free.sort_unstable();
+            free[0] += takes;
+        }
+
+        free.into_iter().min()
+    }
+
     /// Gives a job a runner when one is idle and nobody more urgent waits. Main's jobs go first.
     pub fn ask(&mut self, asking: &Asking, now: u64) -> Turn {
         self.starting
             .retain(|place| now.saturating_sub(place.since) < STARTING_MS);
         self.waiting
             .retain(|place| now.saturating_sub(place.seen) < WAITING_MS);
+        self.forget_ended(asking.wish.busy, now);
 
         if self.starting.iter().any(|place| place.is_for(asking)) {
             return Turn {
                 granted: true,
                 ahead: 0,
+                too_long: false,
             };
         }
 
@@ -85,16 +146,19 @@ impl Desk {
                     main: asking.main,
                     since: now,
                     seen: now,
+                    takes: asking.wish.takes_ms,
                 });
                 self.waiting.len() - 1
             });
         self.waiting[index].seen = now;
         let mine = self.waiting[index].clone();
-        let ahead = self
+        let before: Vec<u64> = self
             .waiting
             .iter()
             .filter(|place| (!place.main, place.since) < (!mine.main, mine.since))
-            .count();
+            .map(|place| place.takes)
+            .collect();
+        let ahead = before.len();
         let idle = asking
             .wish
             .online
@@ -102,18 +166,33 @@ impl Desk {
             .min(asking.wish.online.saturating_sub(self.starting.len()));
 
         if ahead >= idle {
+            let too_long = asking.wish.saves_ms.is_some_and(|saves| {
+                self.free_at(&asking.wish, &before, now)
+                    .is_some_and(|free| free.saturating_sub(mine.since) > saves)
+            });
+
+            if too_long {
+                self.waiting.remove(index);
+            }
+
             return Turn {
                 granted: false,
                 ahead,
+                too_long,
             };
         }
 
         self.waiting.remove(index);
-        self.starting.push(Place { since: now, ..mine });
+        self.starting.push(Place {
+            since: now,
+            ..mine.clone()
+        });
+        self.running.push(Place { since: now, ..mine });
 
         Turn {
             granted: true,
             ahead: 0,
+            too_long: false,
         }
     }
 }

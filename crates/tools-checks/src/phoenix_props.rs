@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::changes;
 use astral_core::wire::kind_defaults::screen_tree;
 use astral_tools_build::repo;
 use serde_json::Value;
@@ -171,7 +172,14 @@ fn write(output: &[&str], text: &str, check: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// The recordings, the code that reads them and the files written from them.
+const READ: [&str; 3] = ["apps/web/", "crates/", "packages/sdk/"];
+
 pub fn run(check: bool) -> Result<(), String> {
+    if check && !changes::touches(&READ) {
+        return Ok(());
+    }
+
     let (names, props) = collected()?;
     write(&OUTPUT, &lua_generated(&names, &props), check)?;
     write(&WEB_OUTPUT, &web_generated(&names, &props), check)
