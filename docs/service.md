@@ -57,6 +57,10 @@ whizzler astral worker secret apps/crash-intake GITHUB_APP_KEY < key.pem
 
 Without the key each server logs an error on every try, and `GET /v1/workflows/timer` and `https://crash.astral.llc/v1/filing` answer `{"works": false}`, which fails the nightly run.
 
+## Cloudflare's limits
+
+The servers run on Cloudflare's free plan, whose daily limits once stopped them. `cloudflare-limits.yml` runs `whizzler astral worker limits` four times a day: it reads the account's usage from Cloudflare's analytics and keeps one issue open while something is over 70% of its limit. The bot's connection keeps one Durable Object awake all day, which takes 85% of the daily GB-seconds by itself, so that limit warns from 95%. `--dry-run` prints the usage without touching GitHub. It needs the same `CLOUDFLARE_API_TOKEN` as the deploys.
+
 ## Crash reports
 
 `apps/crash-intake` answers `https://crash.astral.llc`. One Durable Object (`src/ledger.rs`) keeps every crash, so reports that arrive together are all counted. Twenty seconds after a new crash, or a known one in a new version, it opens an issue or comments on the one with the same fingerprint or the same frames. Every hour it reads which pull request closed a crash issue and records the first version with the fix, so phones can say that an update helps. Write "Fixed in #123" in a comment to name another pull request than the one that closed the issue.

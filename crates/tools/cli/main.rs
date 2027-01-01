@@ -347,7 +347,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "worker",
-        "worker <deploy|secret> <worker directory> ...",
+        "worker <build|deploy|migrate|secret|limits> ...",
         worker::run,
     ),
     (
