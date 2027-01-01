@@ -23,7 +23,7 @@ fn a_trace_names_what_a_test_read_but_not_what_it_made() {
     let here = root.display();
     let trace = format!(
         "12  execve(\"{here}/target/debug/astral\", [\"astral\", \"lint\"], 0x7ffe) = 0\n\
-         12  openat(AT_FDCWD<{here}/docs>, \"../docs/a.md\", O_RDONLY|O_CLOEXEC) = 3<{here}/docs/a.md>\n\
+         12  openat(AT_FDCWD<{here}/notes>, \"../notes/a.md\", O_RDONLY|O_CLOEXEC) = 3<{here}/notes/a.md>\n\
          12  statx(AT_FDCWD<{here}>, \"missing\", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7ffd) = -1 ENOENT (No such file)\n\
          13  openat(AT_FDCWD<{here}>, \"caf\\303\\251.txt\", O_RDONLY <unfinished ...>\n\
          13  <... openat resumed>) = 4\n\
@@ -44,7 +44,7 @@ fn a_record_holds_until_a_file_a_folder_or_a_gap_changes() {
     let kept = record(
         &checkout,
         &paths(&[
-            "docs",
+            "notes",
             "notes/a.md",
             "notes/known.md",
             "missing",
@@ -60,7 +60,7 @@ fn a_record_holds_until_a_file_a_folder_or_a_gap_changes() {
     std::fs::remove_file(root.join("missing")).expect("a file");
 
     std::fs::write(root.join("notes/b.md"), "").expect("a file");
-    assert_eq!(changed(&checkout, &kept).as_deref(), Some("docs"));
+    assert_eq!(changed(&checkout, &kept).as_deref(), Some("notes"));
     std::fs::remove_file(root.join("notes/b.md")).expect("a file");
 
     std::fs::write(root.join("notes/a.md"), "two").expect("a file");
