@@ -1,11 +1,13 @@
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use crate::runtime::java::GlobalRef;
 use astral_core::app::bridge_traffic::{self, Outgoing};
 use astral_core::app::guest_event::Remaining;
 use astral_core::app::{self, guest_event};
+use astral_core::support::executor;
 use astral_core::wire::{host_calls, host_taps, loops};
 use jni::Env;
 use jni::errors::Result;
@@ -25,10 +27,10 @@ const BRIDGE_PACKAGES: [&str; 2] = [
 
 const FUNCTION0: &str = "kotlin.jvm.functions.Function0";
 const GUEST_EVENT_PASS: i32 = 0;
-const GUEST_EVENT_CLOSE_MENU: i32 = 2;
 const MINIMUM_HOST_REQUEST: usize = 16;
 const HOST_REQUEST_KIND: u8 = 1;
 const EVENT_ARGUMENT: i32 = 1;
+const MENU_CLOSES_WITHIN: Duration = Duration::from_millis(350);
 
 thread_local! {
     static DELIVERING: Cell<bool> = const { Cell::new(false) };
@@ -431,13 +433,16 @@ fn dismiss_message_menu(env: &mut Env) -> Result<()> {
 }
 
 fn handled(env: &mut Env, event: &[u8]) -> Result<bool> {
-    let outcome = guest_event::handle(event);
-
-    if outcome == GUEST_EVENT_CLOSE_MENU {
+    if let Some(row) = guest_event::closing_row(event) {
         java::on_main(env, dismiss_message_menu)?;
+        executor::after(MENU_CLOSES_WITHIN, move || {
+            app::pressable::press(&row);
+        });
+
+        return Ok(true);
     }
 
-    Ok(outcome != GUEST_EVENT_PASS)
+    Ok(guest_event::handle(event) != GUEST_EVENT_PASS)
 }
 
 struct EventMethod {

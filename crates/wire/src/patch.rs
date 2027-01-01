@@ -1355,6 +1355,46 @@ pub fn listened(node: i32, event: &str) -> Option<Listened> {
     .flatten()
 }
 
+/// The picture an addon gave a node and Discord's own, as the values the wire holds.
+fn swapped_picture(patched: &Patched) -> Option<(String, &[u8])> {
+    let property = properties::current().uri;
+
+    if !patched.props.contains(&property) {
+        return None;
+    }
+
+    let props = patched.written.as_ref()?.props.as_ref()?;
+    let shown = props
+        .iter()
+        .find(|(name, _)| properties::property_named(name) == Some(property))?
+        .1
+        .as_str()?;
+
+    match patched.saved.get(property) {
+        Saved::Value(tag, own) if Tag::parse(tag) == Some(Tag::String) => {
+            Some((shown.to_owned(), own))
+        }
+        _ => None,
+    }
+}
+
+/// An event about a picture an addon swapped, with the address Discord gave it. Discord waits for
+/// its own address before it shows a picture as loaded.
+pub fn with_own_picture(event: &[u8]) -> Option<Vec<u8>> {
+    let node = i32::from_le_bytes(event.get(2..6)?.try_into().ok()?);
+
+    with_state(|state| {
+        let (shown, own) = swapped_picture(state.patched.get(&node)?)?;
+        let length = u32::try_from(shown.len()).ok()?.to_le_bytes();
+        let value = [&length[..], shown.as_bytes()].concat();
+        let start = event.windows(value.len()).position(|part| part == value)?;
+        let end = start + value.len();
+
+        Some([&event[..start], own, &event[end..]].concat())
+    })
+    .flatten()
+}
+
 /// Discord's outline of a node, such as a circle, without the gaps it cuts for a status dot.
 fn without_holes(outline: &RawProp, properties: &AstralWireProperties) -> Option<Vec<u8>> {
     if Tag::parse(outline.tag) != Some(Tag::Map) {

@@ -167,6 +167,18 @@ pub fn decode<'a>(event: &'a [u8], ids: &EventIds) -> Event<'a> {
     }
 }
 
+/// The addon's row `event` presses, when a press on it closes Discord's menu. The menu has to be gone before the
+/// addon runs, or closing it closes what the addon opens instead.
+pub fn closing_row(event: &[u8]) -> Option<String> {
+    let Event::Press(node) = decode(event, IDS.get()?) else {
+        return None;
+    };
+
+    super::identifier_of(node).filter(|identifier| {
+        super::pressable::pressable(identifier) == super::pressable::Pressable::MessageAction
+    })
+}
+
 fn press(node: i32) -> i32 {
     if crate::wire::profile_tabs::native_pressed(node) {
         crate::lua::host::platform(crate::lua::host::platform_call::Call::RefreshDecorations);
@@ -237,20 +249,22 @@ fn note_scrolling(event: &[u8]) {
     }
 }
 
-/// Asks Discord for more rows than the screen did when an addon orders them.
-fn widened_range(event: &[u8]) -> Option<i32> {
-    let wider = {
+/// Hands Discord the event it expects: about more rows than the screen asked for when an addon orders them, and about
+/// its own picture when an addon swapped it.
+fn replaced(event: &[u8]) -> Option<i32> {
+    let replacement = {
         let _held = super::wire();
         crate::wire::row_order::widened(event)
+            .or_else(|| crate::wire::patch::with_own_picture(event))
     }?;
 
-    crate::wire::send_event::deliver(&wider).then_some(HANDLED)
+    crate::wire::send_event::deliver(&replacement).then_some(HANDLED)
 }
 
 pub fn handle(event: &[u8]) -> i32 {
     note_scrolling(event);
     plugins_event(event)
-        .or_else(|| widened_range(event))
+        .or_else(|| replaced(event))
         .unwrap_or_else(|| handle_builtin(event))
 }
 
@@ -312,7 +326,7 @@ fn handle_builtin(event: &[u8]) -> i32 {
 pub fn handle_beside_native(event: &[u8]) -> i32 {
     note_scrolling(event);
 
-    if let Some(outcome) = plugins_event(event).or_else(|| widened_range(event)) {
+    if let Some(outcome) = plugins_event(event).or_else(|| replaced(event)) {
         return outcome;
     }
 
