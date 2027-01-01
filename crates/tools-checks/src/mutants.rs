@@ -91,6 +91,7 @@ fn write_results(
         (Verdict::Missed, "missed.txt"),
         (Verdict::NeverRun, "never-run.txt"),
         (Verdict::Refused, "unviable.txt"),
+        (Verdict::Elsewhere, "elsewhere.txt"),
         (Verdict::Untested, "untested.txt"),
     ] {
         let names: Vec<&str> = mutants
@@ -147,12 +148,13 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&notes);
     let counts = write_results(&output, &mutants, &verdicts?)?;
     println!(
-        "{} noticed, {} ran too long, {} not noticed, {} in code no test runs, {} do not compile, {} not tested, {} s",
+        "{} noticed, {} ran too long, {} not noticed, {} in code no test runs, {} do not compile, {} outside functions, {} not tested, {} s",
         counts[&Verdict::Caught],
         counts[&Verdict::TimedOut],
         counts[&Verdict::Missed],
         counts[&Verdict::NeverRun],
         counts[&Verdict::Refused],
+        counts[&Verdict::Elsewhere],
         counts[&Verdict::Untested],
         began.elapsed().as_secs(),
     );

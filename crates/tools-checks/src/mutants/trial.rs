@@ -27,6 +27,8 @@ pub enum Verdict {
     /// No test runs the function at all.
     NeverRun,
     Refused,
+    /// The code is outside every function that can hold it, such as a constant.
+    Elsewhere,
     /// The time for this run was up.
     Untested,
 }
@@ -197,12 +199,11 @@ pub fn all(
             return Verdict::Refused;
         }
 
-        let tests = built
-            .reported_as
-            .get(&mutant.id)
-            .and_then(|first| coverage.reaching.get(first));
+        let Some(first) = built.reported_as.get(&mutant.id) else {
+            return Verdict::Elsewhere;
+        };
 
-        match tests {
+        match coverage.reaching.get(first) {
             None => Verdict::NeverRun,
             Some(_) if Instant::now() > until => Verdict::Untested,
             Some(tests) => judge(built, &coverage, tests, mutant),
