@@ -124,6 +124,8 @@ assert(marker.colors[1] == 0xFFF0B232 and marker.colors[2] == 0xFFF0B232 and mar
 on_press({ message_id = delayed }, "message-latency")
 assert(tooltip_text == "This message was sent with a delay of 3 seconds and 500 milliseconds.")
 assert(decorate({ message_id = "missing" }) == nil)
+assert(decorate({ message_id = "missing", channel_id = "channel" }) == nil, "a message Discord has not stored yet has no marker")
+cache_lookups = {}
 
 cached_messages["1564475392000000124"] = {
 	id = "1564475392000000124",
