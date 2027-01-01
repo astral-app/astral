@@ -56,9 +56,12 @@ dofile(arg[1])
 
 gateway({ type = astral.DispatchType.GuildCreate, data = { id = "1" } })
 assert(#requests == 0, "nothing applies before READY")
+gateway({ type = "INITIAL_GUILD", data = { id = "8" } })
 gateway({ type = astral.DispatchType.Ready, data = { guilds = { { id = "2" }, { id = "3", unavailable = true } } } })
 gateway({ type = astral.DispatchType.GuildCreate, data = { id = "3" } })
 assert(#requests == 0, "a server coming back from an outage is not new")
+gateway({ type = astral.DispatchType.GuildCreate, data = { id = "8" } })
+assert(#requests == 0, "the server Discord opened in is not new")
 gateway({ type = astral.DispatchType.GuildCreate, data = { id = "4" } })
 assert(#requests == 1 and requests[1].path == "/users/@me/guilds/4/settings", "a joined server gets the defaults")
 local body = requests[1].body

@@ -4032,8 +4032,9 @@ fn voice_tracks_states_and_speaking() {
     start_host(&root, developer_settings(&root), None);
     assert!(events::needs_gateway_events());
     process(
-        r#"{"op":0,"t":"READY","d":{"user":{"id":"10"},"guilds":[{"id":"1","voice_states":[{"user_id":"11","channel_id":"5","self_mute":true}]}]}}"#,
+        r#"{"op":0,"t":"INITIAL_GUILD","d":{"id":"1","voice_states":[{"user_id":"11","channel_id":"5","self_mute":true}]}}"#,
     );
+    process(r#"{"op":0,"t":"READY","d":{"user":{"id":"10"},"guilds":[{"id":"2"}]}}"#);
     process(
         r#"{"op":0,"t":"VOICE_STATE_UPDATE","d":{"user_id":"10","channel_id":"5","guild_id":"1","self_deaf":true,"self_video":false}}"#,
     );

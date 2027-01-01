@@ -18,6 +18,7 @@ const LANE: &str = "live";
 const STAGE: &str = "live";
 const WHERE_STAGE: &str = "live where";
 const READY: &str = "READY";
+const FIRST_SERVER: &str = "INITIAL_GUILD";
 const MOST_VIEWS: usize = 16;
 const LONGEST_NAME: usize = 64;
 const PAGE: usize = 200;
@@ -25,6 +26,7 @@ const PRIVATE_KEYS: &str = "00000000000000000000:";
 
 static IN_USE: AtomicBool = AtomicBool::new(false);
 static CONNECTED: Mutex<String> = Mutex::new(String::new());
+static FIRST: Mutex<Option<(String, live_steps::Fields)>> = Mutex::new(None);
 
 /// The rows an addon follows.
 pub struct View {
@@ -277,6 +279,15 @@ fn deliver(account: Option<&str>, steps: Steps) {
 
 /// Reads what an event from Discord says, and tells the addons after Discord has it.
 pub fn observe(kind: &str, message: &[u8]) {
+    if kind == FIRST_SERVER {
+        *FIRST.lock().unwrap_or_else(PoisonError::into_inner) = live_steps::read_first(message);
+        return;
+    }
+
+    let first = (kind == READY)
+        .then(|| FIRST.lock().unwrap_or_else(PoisonError::into_inner).take())
+        .flatten();
+
     let account = (kind == READY)
         .then(|| {
             sonic_rs::get(message, ["d", "user", "id"])
@@ -293,7 +304,11 @@ pub fn observe(kind: &str, message: &[u8]) {
         return;
     }
 
-    let steps = read_event(kind, message, &person);
+    let mut steps = read_event(kind, message, &person);
+
+    if let Some(first) = first {
+        live_steps::add_first(&mut steps, first);
+    }
 
     if !steps.is_empty() {
         crate::support::executor::spawn_in_order(LANE.to_owned(), move || {
