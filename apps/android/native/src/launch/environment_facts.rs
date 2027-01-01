@@ -25,7 +25,7 @@ const STANDARD_DATA_PREFIXES: [&str; 4] = [
     "/mnt/expand/",
 ];
 
-fn application<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
+pub fn application<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
     env.call_static_method(
         jni::jni_str!("android/app/ActivityThread"),
         jni::jni_str!("currentApplication"),

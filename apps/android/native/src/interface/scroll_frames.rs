@@ -50,8 +50,10 @@ fn post_frame(env: &mut Env) -> Result<()> {
 }
 
 /// Counts frames until no list moves any more.
-pub fn count(env: &mut Env, context: &JObject) -> Result<()> {
-    if let Ok(rate) = environment_facts::refresh_rate(env, context)
+pub fn count(env: &mut Env) -> Result<()> {
+    let context = environment_facts::application(env)?;
+
+    if let Ok(rate) = environment_facts::refresh_rate(env, &context)
         && let Ok(rate) = u32::try_from(rate)
         && rate > 0
     {
