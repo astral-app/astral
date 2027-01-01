@@ -16,9 +16,14 @@ const READ: i32 = 11;
 const LINE: i32 = 12;
 const MUTE: i32 = 13;
 const COPY: i32 = 21;
+const HEADER: i32 = 30;
+const HEADER_PIN: i32 = 31;
+const PIN: i32 = 41;
+const PINNED: i32 = 42;
 const RADIUS: i64 = 12;
 
 static ASKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 unsafe fn one_entry(title: *const c_char, entries: *mut AstralMenuEntry, _: usize) -> usize {
     let title = unsafe { CStr::from_ptr(title) };
@@ -34,6 +39,27 @@ unsafe fn one_entry(title: *const c_char, entries: *mut AstralMenuEntry, _: usiz
     }
 
     1
+}
+
+/// One entry that follows the mute row, one that follows a row this sheet lacks and one that asks for nothing.
+unsafe fn placed_entries(
+    _: *const c_char,
+    entries: *mut AstralMenuEntry,
+    capacity: usize,
+) -> usize {
+    let entries = unsafe { core::slice::from_raw_parts_mut(entries, capacity) };
+    let after = ["res://ic_mana_bell", "res://ic_mana_pin", ""];
+
+    for (entry, after) in entries.iter_mut().zip(after) {
+        entry.label[0] = b'A' as c_char;
+        entry.action_id[0] = b'A' as c_char;
+
+        for (slot, byte) in entry.after.iter_mut().zip(after.bytes()) {
+            *slot = byte as c_char;
+        }
+    }
+
+    after.len()
 }
 
 fn press(identifier: &str) {
@@ -145,6 +171,7 @@ fn card(bytes: &[u8], card: i32) -> Option<Vec<i32>> {
 
 #[test]
 fn the_menu_of_a_held_channel_or_dm_takes_rows() {
+    let _alone = ONE_AT_A_TIME.lock();
     astral_wire_set_popover_menu_provider(Some(one_entry));
     let translated = sheet(Some("Copier l’identifiant"));
     let plain = sheet(None);
@@ -187,4 +214,84 @@ fn the_menu_of_a_held_channel_or_dm_takes_rows() {
         None,
         "nor one that opened from something without an id"
     );
+}
+
+#[test]
+fn a_row_follows_the_discord_row_it_names() {
+    let _alone = ONE_AT_A_TIME.lock();
+    astral_wire_set_popover_menu_provider(Some(placed_entries));
+    press("dm.row:200000000000000001");
+
+    let both = sheet(Some("Copier l’identifiant"));
+    let muted = card(&both, CARDS[0]).expect("the mute row's card takes the first entry");
+    assert_eq!((muted.len(), &muted[..3]), (5, &[READ, LINE, MUTE][..]));
+    let last = card(&both, CARDS[1]).expect("the others go to the usual place");
+    assert_eq!((last.len(), last[0]), (5, COPY));
+
+    let shared = card(&sheet(None), CARDS[0]).expect("which can be the same row");
+    assert_eq!((shared.len(), &shared[..3]), (9, &[READ, LINE, MUTE][..]));
+}
+
+/// A sheet whose header has a pin button, and whose card may have a pin row below its unpin row.
+fn sheet_with_header(has_pin: bool) -> Vec<u8> {
+    let mut out = Out::batch();
+    out.create(SHEET, b"sheet", 0);
+    out.create(CONTENT, b"view", 0);
+    out.create(HEADER, b"view", 0);
+    out.create(HEADER_PIN, b"view", 1);
+    out.prop_string(current().accessibility_id, b"header.pin");
+    out.create(HEADER_PIN * 10, b"image", 1);
+    out.prop_string(current().uri, b"res://ic_mana_pin");
+    out.put_children(HEADER_PIN, &[HEADER_PIN * 10]);
+    out.put_children(HEADER, &[HEADER_PIN]);
+    out.create(CARDS[0], b"view", 0);
+
+    if has_pin {
+        row(&mut out, PINNED, "Unpin", "ic_mana_pin_upright_slash", &[]);
+        out.create(LINE, b"view", 0);
+        row(&mut out, PIN, "Pin", "ic_mana_pin", &[]);
+        out.put_children(CARDS[0], &[PINNED, LINE, PIN]);
+    } else {
+        row(&mut out, READ, "Read", "ic_mana_eye", &[]);
+        out.put_children(CARDS[0], &[READ]);
+    }
+
+    out.create(CARDS[1], b"view", 0);
+    row(
+        &mut out,
+        COPY,
+        "Copy Channel ID",
+        "ic_mana_id",
+        &[current().radius],
+    );
+    out.put_children(CARDS[1], &[COPY]);
+    out.put_children(CONTENT, &[HEADER, CARDS[0], CARDS[1]]);
+    out.put_children(SHEET, &[CONTENT]);
+    let bytes = out.written().to_vec();
+    out.discard();
+
+    bytes
+}
+
+#[test]
+fn a_row_follows_only_rows_of_the_cards_and_the_exact_icon_first() {
+    let _alone = ONE_AT_A_TIME.lock();
+    astral_wire_set_popover_menu_provider(Some(placed_entries));
+    press("dm.row:200000000000000001");
+
+    let exact = card(&sheet_with_header(true), CARDS[0]).expect("the pin row's card");
+    assert_eq!((exact.len(), &exact[..3]), (5, &[PINNED, LINE, PIN][..]));
+
+    let without = sheet_with_header(false);
+    assert_eq!(
+        card(&without, HEADER),
+        Some(vec![HEADER_PIN]),
+        "leaves the header alone"
+    );
+    let usual = card(&without, CARDS[1]).expect("everything goes to the usual place");
+    assert_eq!(
+        (usual.iter().filter(|id| **id == COPY).count(), usual[0]),
+        (1, COPY)
+    );
+    assert!(usual.len() >= 4, "{usual:?}");
 }
