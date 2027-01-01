@@ -2189,6 +2189,7 @@ function astral.ui.message_action(label, callback, options) end
 ---@field menus? ("message" | "media" | "server" | "channel" | "user" | "menu")[] the long-press menus the row joins; every menu but messages when left out, API 0.9.0. `media` joins a message's menu only when a photo, video, GIF or sticker was held, and `menu.media` lists its addresses; API 0.29.0
 ---@field keep_menu? boolean presents a plugin sheet over the menu and returns to it when the sheet closes
 ---@field place? "top" | "before_delete" where the row goes in message menus
+---@field after? string the icon of the Discord row to follow in a channel's or DM's sheet, such as "res://ic_mana_pin" for Pin, in every language and whether or not that row is switched on; without such a row the action goes to its usual place; API 0.41.0
 ---Adds a row to Discord's long-press menus: a server's popover, a channel's sheet after Copy Channel ID, a profile's menu, any other titled popover, and with `menus` a message's menu, where `menu` also carries the message's fields. Needs `ui.message_actions`.
 ---@param label string
 ---@param callback fun(menu: astral.Menu)

@@ -2473,7 +2473,7 @@ pub unsafe fn astral_lua_popover_menu(
     let place = (host.popover_channel.clone(), host.popover_guild.clone());
 
     for plugin in plugins_with_menu_in(&place.0, &place.1) {
-        let actions: Vec<(String, String, String, bool, c_int)> = unsafe { &*plugin }
+        let actions: Vec<(String, String, String, String, bool, c_int)> = unsafe { &*plugin }
             .menu_actions
             .iter()
             .map(|action| {
@@ -2481,13 +2481,14 @@ pub unsafe fn astral_lua_popover_menu(
                     action.tap_identifier(),
                     action.label.clone(),
                     action.icon.clone(),
+                    action.after.clone(),
                     action.danger,
                     action.when,
                 )
             })
             .collect();
 
-        for (identifier, label, icon, danger, when) in actions {
+        for (identifier, label, icon, after, danger, when) in actions {
             if count >= capacity {
                 return count;
             }
@@ -2501,6 +2502,7 @@ pub unsafe fn astral_lua_popover_menu(
             write_text(&mut entry.action_id, &identifier);
             write_text(&mut entry.label, &label);
             write_text(&mut entry.icon, &icon);
+            write_text(&mut entry.after, &after);
             entry.danger = c_int::from(danger);
         }
     }
