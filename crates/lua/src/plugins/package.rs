@@ -550,6 +550,13 @@ impl Package {
             .map(|(key, _)| key.as_str())
     }
 
+    /// Keeps the code of every module, so that the package works when its folder changes.
+    pub fn read_modules(&self) {
+        for module in self.modules.values() {
+            module.code();
+        }
+    }
+
     pub fn activates_on(&self, prefix: &str, value: &str) -> bool {
         self.activate_on
             .iter()
