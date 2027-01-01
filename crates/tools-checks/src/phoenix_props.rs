@@ -66,6 +66,7 @@ fn field_line(name: &str, seen: Option<&Seen>) -> String {
     let Some(seen) = seen.filter(|seen| !seen.types.is_empty()) else {
         return format!("---@field {name}? any\n");
     };
+
     let types = seen.types.iter().copied().collect::<Vec<_>>().join("|");
     let kinds = seen.kinds.iter().cloned().collect::<Vec<_>>().join(", ");
 

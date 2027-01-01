@@ -247,6 +247,7 @@ const LUA_CHECKS: [(&str, Check); 25] = [
     }),
     ("workflows", workflows::lint_all),
 ];
+
 const NAMED_ABOVE: Duration = Duration::from_millis(500);
 
 /// Runs the checks side by side, says which ones took long, and reports everything they found.
