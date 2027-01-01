@@ -153,6 +153,14 @@ impl ApiEntries {
     }
 
     #[must_use]
+    /// Whether a function's answer can be nil although nothing went wrong.
+    pub fn may_find_nothing(&self, path: &str) -> bool {
+        self.signatures
+            .get(path)
+            .and_then(|signature| signature.returns.as_ref())
+            .is_some_and(|kinds| kinds.contains("nil"))
+    }
+
     pub fn with_signatures(mut self, signatures: impl IntoIterator<Item = Signature>) -> Self {
         self.signatures = signatures
             .into_iter()
@@ -501,6 +509,17 @@ fn argument_problems(source: &str, mask: &str, entries: &ApiEntries) -> Vec<Prob
     problems
 }
 
+fn missing_value_problems(source: &str, entries: &ApiEntries) -> Vec<Problem> {
+    crate::missing_values::findings(source, &|path| entries.may_find_nothing(path))
+        .into_iter()
+        .map(|finding| {
+            let (start, end) = (finding.start, finding.end);
+
+            Problem::marking(source, start, end, Severity::Warning, finding.message)
+        })
+        .collect()
+}
+
 fn modern_problems(source: &str, entries: &ApiEntries) -> Vec<Problem> {
     crate::modern::findings(source, &|path| entries.is_function(path))
         .into_iter()
@@ -596,6 +615,7 @@ pub fn lint(input: &LintInput) -> Vec<Problem> {
     if let Some(entries) = input.entries {
         problems.extend(api_problems(input.source, &mask, entries));
         problems.extend(argument_problems(input.source, &mask, entries));
+        problems.extend(missing_value_problems(input.source, entries));
         problems.extend(modern_problems(input.source, entries));
         problems.extend(case_problems(input.source, entries));
     }
