@@ -1,0 +1,24 @@
+id = "astral.timezones"
+name = "Timezones"
+description = "Shows people's local time in their profile and beside their name in messages."
+version = "0.0.1"
+min_api_version = "0.44.0"
+icon = "GlobeEarthIcon"
+main = "main.lua"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"network",
+	"secrets",
+	"storage",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.message_actions",
+	"ui.toasts",
+	"ui.web_auth",
+]
+network_hosts = ["timezone.creations.works"]
+
+[[authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"

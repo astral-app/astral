@@ -3962,6 +3962,33 @@ updated = 1798773535
 name = "Mime | N0_.q3"
 id = "957164619061932045"
 
+[[plugins]]
+id = "astral.timezones"
+name = "Timezones"
+version = "0.0.1"
+min_api_version = "0.44.0"
+description = "Shows people's local time in their profile and beside their name in messages."
+icon = "GlobeEarthIcon"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"network",
+	"secrets",
+	"storage",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.message_actions",
+	"ui.toasts",
+	"ui.web_auth",
+]
+base = "plugins/astral.timezones/"
+added = 1798840658
+updated = 1798840658
+
+[[plugins.authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
+
 [[themes]]
 id = "astral"
 name = "astral"
