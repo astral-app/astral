@@ -1,6 +1,10 @@
 use std::collections::VecDeque;
 
 use astral_core::app::notification_log::{Entry, Kind, clear, newest_first, read, record, write};
+use astral_core::discord::cache::set_current_user;
+
+const ONE: &str = "100000000000000001";
+const TWO: &str = "100000000000000002";
 
 fn texts(value: &serde_json::Value, found: &mut Vec<String>) {
     match value {
@@ -64,9 +68,33 @@ fn the_log_survives_a_restart() {
         kind: Kind::Notification,
         title: "Mention".to_owned(),
         body: "adrian said \"hi\"".to_owned(),
+        account: Some("1".to_owned()),
     }]);
     assert!(read(&file).is_empty());
     assert!(write(&file, &entries));
     assert_eq!(read(&file), entries);
     let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn each_account_sees_and_clears_only_its_own_notifications() {
+    let titles = || -> Vec<String> {
+        newest_first()
+            .into_iter()
+            .map(|entry| entry.title)
+            .collect()
+    };
+
+    set_current_user(ONE);
+    clear();
+    record(Kind::Notification, "For one", "");
+    set_current_user(TWO);
+    clear();
+    record(Kind::Notification, "For two", "");
+    assert_eq!(titles(), ["For two"]);
+
+    clear();
+    assert!(titles().is_empty());
+    set_current_user(ONE);
+    assert_eq!(titles(), ["For one"]);
 }
