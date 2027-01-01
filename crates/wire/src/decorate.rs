@@ -33,7 +33,7 @@ use super::format::{
 use super::ids::{avatar_user, current_channel, parse_id, prefixed, wire_set_current_channel};
 use super::insert::{INSERT_CAPACITY, wire_inserted_children};
 use super::message_text::wire_apply_message_text;
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 
 use super::patch::{
     message_of_identifier, read_identifier, wire_mark_refresh_busy, wire_patching_active,

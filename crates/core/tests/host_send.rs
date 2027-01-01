@@ -5,7 +5,7 @@ use astral_core::wire::host_log;
 use astral_core::wire::host_names;
 use astral_core::wire::host_send::{self, HostValue};
 use astral_core::wire::image_pins;
-use astral_core::wire::out::AstralWireBuffer;
+use astral_core::wire::out::{AstralWireBuffer, PropertyOut};
 
 #[test]
 fn encodes_a_call_frame_like_phoenix_guest() {

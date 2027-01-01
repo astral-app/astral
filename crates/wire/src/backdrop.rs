@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::cursor::Cursor;
 use super::format::{Span, batch_of, property_cursor, spans_of};
 use super::insert::InsertMotion;
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::patch::read_identifier;
 use super::properties;
 use super::shader::{self, Painting};

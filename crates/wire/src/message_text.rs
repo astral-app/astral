@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use super::format::{Span, batch_of, child, spans_of, type_is};
 use super::mentions::{Unresolved, decorated, spans_property};
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties;
 use super::tween::wire_tween_fade;
 

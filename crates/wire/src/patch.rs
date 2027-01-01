@@ -18,7 +18,7 @@ use super::abi::{
 use super::cursor::Cursor;
 use super::format::{Span, batch_of, child, spans_of, type_is, wire_child_list, wire_creation};
 use super::ids::parse_id;
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::owned_nodes::OwnedNodes;
 use super::prefixes::Prefixes;
 use super::properties::{self, AstralWireProperties};

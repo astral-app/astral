@@ -1,5 +1,5 @@
-use astral_wire::out::Out;
-use astral_wire::tag::{Op, Tag};
+use astral_base::out::Out;
+use astral_base::tag::{Op, Tag};
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -125,7 +125,11 @@ impl<'a> Writer<'a> {
 
     pub fn finish(mut self) -> Vec<u8> {
         self.out.put_op(Op::Commit);
-        let bytes = self.out.to_vec();
+        let bytes = if self.out.failed == 0 {
+            self.out.written().to_vec()
+        } else {
+            Vec::new()
+        };
         self.out.discard();
         bytes
     }

@@ -1,3 +1,4 @@
+use super::PropertyOut;
 use super::{
     AstralDecorationContext, AstralDecorator, AstralTag, Batch, Decorated, HashMap, Icons,
     MAX_DECORATED, MAX_TAGGED_CHILDREN, MAX_TAGS, Mutex, Op, Ordering, OsStrExt, Out, STAT_AUTHORS,

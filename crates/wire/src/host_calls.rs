@@ -3,7 +3,7 @@ use core::ffi::c_int;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::cursor::{Cursor, MAX_DEPTH};
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::rewriter::{ImageRewriter, Slot};
 
 const CALL_HEADER: usize = 16;

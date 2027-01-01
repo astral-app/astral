@@ -5,7 +5,7 @@ use super::children::{self, NodeRecord};
 use super::cursor::Cursor;
 use super::fast_map::HashMap;
 use super::format::{Span, batch_of, child, property_cursor, spans_of};
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties::{self, property_named};
 use super::tag::{Op, Tag};
 

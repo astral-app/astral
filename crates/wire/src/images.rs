@@ -4,7 +4,7 @@ use core::ffi::c_int;
 use std::sync::{Mutex, RwLock};
 
 use super::format::{Span, batch_of, child, find_string, find_tag, spans_of, type_is};
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties;
 use super::theme::{shown_color, tracked_color};
 

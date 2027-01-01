@@ -1,5 +1,5 @@
 use astral_core::wire::format::{MAX_SPANS, Span, find_string, find_tag, property_cursor, scan};
-use astral_core::wire::out::Out;
+use astral_core::wire::out::{Out, PropertyOut};
 
 use astral_core::wire::properties::{
     ABSENT, FALLBACK, NAMES, any_absent, astral_wire_reset_properties, current, name_of, refused,

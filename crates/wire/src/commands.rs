@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use super::composer::wire_composer_node;
 use super::message_menu::wire_row_of_message;
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties;
 
 static PENDING: Mutex<Vec<u8>> = Mutex::new(Vec::new());

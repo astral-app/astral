@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::wire::cursor::Cursor;
-use crate::wire::out::Out;
+use crate::wire::out::{Out, PropertyOut};
 use crate::wire::tag::{Op, Tag};
 
 pub enum Prop {

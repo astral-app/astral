@@ -19,7 +19,7 @@ use super::format::{
     wire_first_of_type, wire_parent_of,
 };
 
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties::{self, AstralWireProperties};
 
 mod buttons;

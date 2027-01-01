@@ -125,7 +125,7 @@ fn show(screen: &CapturedScreen) {
 #[test]
 fn a_profile_gradient_never_becomes_the_app_theme() {
     use astral_core::wire::backdrop::take_gradient_changed;
-    use astral_core::wire::out::Out;
+    use astral_core::wire::out::{Out, PropertyOut};
     use astral_core::wire::tag::Op;
 
     const ROOT: i32 = 1;

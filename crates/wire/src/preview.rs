@@ -13,7 +13,7 @@ use super::insert::{
     MARGIN, MUTED, NativeProps, PADDING, RADIUS, ROW, TINT, WIDTH, put_node,
 };
 
-use super::out::Out;
+use super::out::{Out, PropertyOut};
 use super::properties;
 use astral_base::enums::{Align, InsertNodeType, Justify};
 
