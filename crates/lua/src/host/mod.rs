@@ -66,6 +66,7 @@ pub mod platform_call;
 pub mod plugin_apis;
 pub(crate) mod prepare;
 pub mod private_text;
+pub mod recent_errors;
 mod recent_rows;
 pub mod regex;
 pub mod regions;
@@ -139,7 +140,6 @@ pub const SOURCE_LIMIT: usize = 256 << 10;
 pub const MODULES_LIMIT: usize = 1 << 20;
 pub const BUDGET_SLICES: c_int = 40;
 pub const SLICE_INSTRUCTIONS: c_int = 5000;
-pub const MAX_ERRORS: i32 = 5;
 pub const MAX_DISPLAYED_TEXTS: usize = 512;
 pub const MAX_DISPLAYED_TEXT: usize = 8000;
 
@@ -638,7 +638,7 @@ pub struct Plugin {
     pub permissions: BTreeSet<Capability>,
     pub used_permissions: BTreeSet<Capability>,
     pub missed_settings: BTreeSet<String>,
-    pub errors: i32,
+    pub errors: recent_errors::RecentErrors,
     pub slow_calls: u32,
     pub refused: bool,
     pub has_played: bool,
@@ -753,7 +753,7 @@ impl Plugin {
     }
 
     pub fn reset_health(&mut self) {
-        self.errors = 0;
+        self.errors.clear();
         self.slow_calls = 0;
         self.refused = false;
         self.refusals.clear();
@@ -775,9 +775,8 @@ impl Plugin {
 
     pub fn record_error(&mut self, stage: &str, message: &str) -> bool {
         self.last_error = format!("{stage}: {message}");
-        self.errors += 1;
 
-        self.errors >= MAX_ERRORS && self.mark_failed()
+        self.errors.add(std::time::Instant::now()) && self.mark_failed()
     }
 
     pub fn string_key(&self, id: i64) -> Option<String> {
