@@ -315,13 +315,12 @@ astral.ui.patch({ source = "https://cdn.discordapp.com/clan-badges/", path = "^"
 	hidden = true,
 })
 
+-- Changes the answer in place, since a long one and its text together can take more memory than an addon has.
 local fn strip_response(strip_body)
 	return fn(_, response)
-		if response.status != 200 then
-			return nil
+		if response.status == 200 and type(response.json) == "table" then
+			strip_body(response.json)
 		end
-		local body = astral.json.decode(response.body)
-		return type(body) == "table" and strip_body(body) and { body = astral.json.encode(body) } or nil
 	end
 end
 
@@ -340,9 +339,7 @@ local fn clean_messages(clean, value)
 end
 
 local fn strip_messages(body)
-	local clean = cleaner_of(stripped_fields(false))
-	clean_messages(clean, body)
-	return clean.changed
+	clean_messages(cleaner_of(stripped_fields(false)), body)
 end
 
 local MESSAGE_ROUTES = {
@@ -368,18 +365,15 @@ local strip_profile = {
 		clean.person(profile.user)
 		clean.member(profile.guild_member)
 		clean.each(profile.mutual_friends, clean.person)
-		local changed = clean.changed
 		if enabled("badges", false) and profile.badges != nil then
 			profile.badges = astral.json.array()
-			changed = true
 		end
 		local profile_fields = stripped_fields(true)
 		for _, part in ipairs({ "user_profile", "guild_member_profile" }) do
 			if type(profile[part]) == "table" then
-				changed = strip(profile[part], profile_fields) or changed
+				strip(profile[part], profile_fields)
 			end
 		end
-		return changed
 	end),
 }
 
