@@ -93,3 +93,31 @@ The studio saves the booted phone's memory so it opens faster, 24 to 25 MB for e
 - gzip gets a snapshot down to 6.7 to 7.1 MB, but unpacking takes about 40 ms, as long as the slowest read of the whole file (16 to 43 ms), so opening would get slower.
 
 The snapshot stays one uncompressed file.
+
+## Skipping CI jobs whose files already passed
+
+A job could look up whether the exact files it reads passed before and skip itself. Replayed over 400 CI runs on 2027-01-01, by hashing what each job reads.
+
+| Job | Runs with files that had passed before |
+| --- | ---: |
+| Web lint | 64% |
+| Servers | 15% |
+| Rust lint | 14% |
+| Android | 11% |
+| Lua lint | 11% |
+| iOS | 10% |
+| Rust tests | 9% |
+
+Only the web lint repeats more than a third of the time, and it is the shortest of them. The jobs keep running. Single Rust tests are remembered instead, because most changes reach few of them.
+
+## Telling authors when a refresh is larger than it needs to be
+
+A lint could suggest the call for one message or one user in place of `astral.ui.refresh()`. Of 30 calls read in our own addons on 2027-01-01, two (both in ReviewDB) concern a single user. The others change a whole screen, so the lint would almost never have something to say. The studio's **History** already names the smallest call that fits.
+
+## Describing a name once for every addon
+
+Each addon builds its own table for a hooked view's names. Sharing one table isn't possible: every addon has its own Lua state, and reusing a table within one breaks addons that keep it.
+
+## One recording format everywhere
+
+The phone's journal and its activity list became one list on 2027-01-01, as a trial for the other three recordings. The panel that reads them went from 484 to 503 lines, so nothing got simpler. The other recordings keep their formats.
