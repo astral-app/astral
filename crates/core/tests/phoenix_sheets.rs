@@ -181,6 +181,26 @@ fn accepts_icon_names_written_as_full_resource_uris() {
 }
 
 #[test]
+fn an_input_is_as_wide_as_its_sheet_or_shares_the_row_with_its_button() {
+    let rendered = sheet(&json!([
+        { "type": "input", "key": "name" },
+        { "type": "input", "key": "sent", "action": "send" },
+    ]));
+    let alone = find(&rendered, &|node| node.kind() == b"input").expect("an input");
+    assert_eq!(
+        text(alone, properties::current().width).as_deref(),
+        Some("fill")
+    );
+
+    let beside = find(&rendered, &|node| {
+        node.kind() == b"input" && number(node, properties::current().flex).is_some()
+    })
+    .expect("the input beside its button");
+    assert_eq!(number(beside, properties::current().flex), Some(1.0));
+    assert_eq!(text(beside, properties::current().width), None);
+}
+
+#[test]
 fn an_input_starts_with_the_value_it_is_given() {
     let rendered = sheet(&json!([{ "type": "input", "key": "name", "value": "Friends" }]));
     let field = find(&rendered, &|node| node.kind() == b"input").expect("an input");
