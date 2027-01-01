@@ -37,7 +37,7 @@ fn start(name: &str) -> MutexGuard<'static, ()> {
     write(
         &folder.join("manifest.toml"),
         &format!(
-            "id = '{PLUGIN}'\nname = 'Patient'\nversion = '1.0'\nmin_api_version = '0.37.0'\nmain = 'main.lua'\npermissions = ['ui.patch']\n"
+            "id = '{PLUGIN}'\nname = 'Patient'\nversion = '1.0'\nmin_api_version = '0.37.0'\nmain = 'main.lua'\npermissions = ['ui.patch', 'ui.insert']\n"
         ),
     );
     write(&folder.join("main.lua"), MAIN);
@@ -86,6 +86,16 @@ fn eventually(wanted: &str) {
     }
 
     panic!("{wanted} was not found: {}", eval(PLUGIN, "return shown()"));
+}
+
+fn draws_within_ten_seconds() {
+    let (drawn, seen) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        show(FIRST, "patient.first");
+        let _ = drawn.send(());
+    });
+
+    assert!(seen.recv_timeout(Duration::from_secs(10)).is_ok());
 }
 
 #[test]
@@ -137,5 +147,55 @@ fn waits_are_counted_and_stop_with_their_task() {
         )
         .contains("inside astral.async")
     );
+    stop_host();
+}
+
+#[test]
+fn a_wait_that_starts_while_its_element_is_drawn_does_not_stop_the_drawing() {
+    let _turn = start("wait-while-drawn");
+    eval(
+        PLUGIN,
+        "astral.ui.patch('patient.first', fn()
+			if not begun then
+				begun = true
+				look('patient.first', 5000)
+			end
+		end)",
+    );
+
+    draws_within_ten_seconds();
+
+    eventually("patient.first");
+    remove(FIRST);
+    stop_host();
+}
+
+#[test]
+fn an_addon_may_register_more_while_its_element_is_drawn() {
+    let _turn = start("register-while-drawn");
+    eval(
+        PLUGIN,
+        "astral.ui.patch('patient.first', fn()
+			if not begun then
+				begun = true
+				astral.ui.patch('patient.second', fn() found = 'patched' end)
+				astral.ui.insert('patient.second', || -> { type = 'text', text = 'more' })
+			end
+		end)
+		astral.ui.insert('patient.first', fn()
+			if not inserted then
+				inserted = true
+				astral.ui.patch('patient.third', || -> nil)
+				astral.ui.insert('patient.third', || -> { type = 'text', text = 'more' })
+			end
+			return { type = 'text', text = 'one' }
+		end)",
+    );
+    draws_within_ten_seconds();
+
+    show(SECOND, "patient.second");
+    assert_eq!(eval(PLUGIN, "return shown()"), "patched");
+    remove(FIRST);
+    remove(SECOND);
     stop_host();
 }

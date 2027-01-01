@@ -325,13 +325,40 @@ fn forget_removed(state: &mut State, bytes: *const u8, spans: &[Span]) {
     }
 }
 
+/// The selectors an addon registered while a batch was being patched, which the next use of the state takes over.
+static NEXT_PREFIXES: Mutex<Option<Arc<PatchPrefixes>>> = Mutex::new(None);
+
 static PATCHER: Callback = Callback::new();
 static REFRESH_BUSY: AtomicBool = AtomicBool::new(false);
 
 fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> Option<T> {
     let mut state = STATE.lock().ok()?;
+    let state = state.get_or_insert_with(State::default);
+    take_prefixes(state);
 
-    Some(work(state.get_or_insert_with(State::default)))
+    Some(work(state))
+}
+
+/// Does `work` unless a batch is being patched, which asks addons while it holds the state.
+fn with_idle_state<T>(work: impl FnOnce(&mut State) -> T) -> Option<T> {
+    let mut state = STATE.try_lock().ok()?;
+    let state = state.get_or_insert_with(State::default);
+    take_prefixes(state);
+
+    Some(work(state))
+}
+
+fn take_prefixes(state: &mut State) {
+    let next = NEXT_PREFIXES.lock().ok().and_then(|mut next| next.take());
+
+    if let Some(prefixes) = next {
+        state.prefixes = prefixes;
+
+        if promote_seen(state) {
+            state.refresh_all = true;
+            wire_mark_refresh_busy();
+        }
+    }
 }
 
 pub fn wire_mark_refresh_busy() {
@@ -389,14 +416,11 @@ pub unsafe fn astral_wire_set_patch_prefixes(prefixes: *const *const c_char, cou
         *stored = sources;
     }
 
-    let promoted = with_state(|state| {
-        state.prefixes = prefixes;
-        promote_seen(state)
-    })
-    .unwrap_or(false);
+    if let Ok(mut next) = NEXT_PREFIXES.lock() {
+        *next = Some(prefixes);
+    }
 
-    if promoted {
-        with_state(|state| state.refresh_all = true);
+    if with_idle_state(|_| ()).is_none() {
         wire_mark_refresh_busy();
     }
 }
@@ -520,9 +544,17 @@ fn promote_seen(state: &mut State) -> bool {
     promote_led_to(state) || promoted
 }
 
+/// What a search for a drawn node found. While a batch is being patched, nobody can tell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drawn {
+    Node(i32),
+    Nothing,
+    Busy,
+}
+
 /// The newest drawn node a registered selector covers, by its identifier and type.
-pub fn newest_drawn(covers: impl Fn(&str, &str) -> bool) -> Option<i32> {
-    with_state(|state| {
+pub fn newest_drawn(covers: impl Fn(&str, &str) -> bool) -> Drawn {
+    with_idle_state(|state| {
         state
             .patched
             .iter()
@@ -537,7 +569,9 @@ pub fn newest_drawn(covers: impl Fn(&str, &str) -> bool) -> Option<i32> {
             .map(|(id, _)| *id)
             .max()
     })
-    .flatten()
+    .map_or(Drawn::Busy, |found| {
+        found.map_or(Drawn::Nothing, Drawn::Node)
+    })
 }
 
 pub fn wire_patching_active() -> c_int {

@@ -1930,7 +1930,10 @@ fn press_offset(lua: &mut Lua) -> Result<f64, String> {
 }
 
 /// The newest node on screen that a selector stands for.
+/// The newest drawn node of a selector, or nil and true while nobody can tell.
 pub fn drawn_node(lua: &mut Lua) -> Outcome {
+    use crate::wire::patch::Drawn;
+
     lua.require_permission(Capability::UiPatch)?;
 
     let wanted = crate::host::NodePatch {
@@ -1942,8 +1945,13 @@ pub fn drawn_node(lua: &mut Lua) -> Outcome {
     };
 
     match crate::wire::patch::newest_drawn(|identifier, kind| wanted.covers(identifier, kind)) {
-        Some(node) => lua.push_integer(node.into()),
-        None => lua.push_nil(),
+        Drawn::Node(node) => lua.push_integer(node.into()),
+        Drawn::Nothing => lua.push_nil(),
+        Drawn::Busy => {
+            lua.push_nil();
+            lua.push_bool(true);
+            return Ok(2);
+        }
     }
 
     Ok(1)

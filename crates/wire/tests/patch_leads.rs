@@ -7,7 +7,7 @@ use astral_wire::format::{MAX_SPANS, Span, wire_scan};
 use astral_wire::out::{AstralWireBuffer, Out};
 
 use astral_wire::patch::{
-    astral_wire_refresh_node_patches, astral_wire_request_node_patch_refresh,
+    Drawn, astral_wire_refresh_node_patches, astral_wire_request_node_patch_refresh,
     astral_wire_set_node_patcher, astral_wire_set_patch_prefixes, listened, newest_drawn,
     wire_patch_nodes,
 };
@@ -236,7 +236,7 @@ fn a_row_patched_by_its_id_is_still_known_by_the_path_to_it() {
     );
     assert_eq!(
         newest_drawn(|identifier, kind| identifier == "anchor:first" && kind == "+"),
-        Some(ROW)
+        Drawn::Node(ROW)
     );
 
     *PATCH.lock().unwrap() = Some(json!(9));
