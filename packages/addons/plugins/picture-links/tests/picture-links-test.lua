@@ -92,6 +92,7 @@ wait()
 local cover = banner.build()
 assert(cover.action == BANNER and cover.label == "VIEW_BANNER", "the banner can be tapped")
 assert(cover.children[1].action == AVATAR, "the half of the avatar over it opens the avatar")
+assert(not cover.absolute, "an absolute view takes taps before the buttons Discord draws over the banner")
 
 banner.press(nil, BANNER)
 assert(#presses == 1 and presses[1] == AVATAR, "opens Discord's viewer")

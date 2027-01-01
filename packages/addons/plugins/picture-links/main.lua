@@ -88,10 +88,10 @@ astral.ui.on(AVATAR, "press", fn()
 end)
 
 -- Half of the avatar lies over the banner, and taps there reach the banner instead.
+-- Not absolute: that would take the taps of the buttons Discord draws over the banner.
 astral.ui.insert(BANNER, fn()
 	return {
 		type = astral.InsertNodeType.View,
-		absolute = true,
 		fill = true,
 		fill_height = true,
 		justify = astral.Justify.End,
