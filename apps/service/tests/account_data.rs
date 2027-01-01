@@ -18,6 +18,9 @@ fn the_copy_holds_what_is_stored_and_nothing_that_signs_in() {
             account: json!({ "id": "7", "name": "Ada" }),
             devices: vec![session_entry(&device, &hash)],
             sync: json!({ "revision": 3, "document": r#"{"plugins":{}}"#, "updated_at": 5 }),
+            sync_copies: vec![
+                json!({ "revision": 2, "document": r#"{"themes":{}}"#, "updated_at": 4 }),
+            ],
             workspace: json!({ "state": "not json", "updated_at": 6 }),
             reviews: vec![json!({ "addon_id": "astral.a", "rating": 5 })],
             link: json!({
@@ -32,6 +35,7 @@ fn the_copy_holds_what_is_stored_and_nothing_that_signs_in() {
     );
 
     assert_eq!(copy["sync"]["document"], json!({ "plugins": {} }));
+    assert_eq!(copy["sync_copies"][0]["document"], json!({ "themes": {} }));
     assert_eq!(copy["workspace"]["state"], "not json");
     assert_eq!(copy["github_login"], "ada");
     assert_eq!(copy["github_id"], 7);

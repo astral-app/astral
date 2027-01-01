@@ -19,6 +19,8 @@ const READ_DEVICES: &str = "SELECT token_hash, device, created_at, used_at FROM 
 const READ_SYNC: &str =
     "SELECT revision, document, updated_at FROM sync_documents WHERE account_id = ?1";
 
+const READ_SYNC_COPIES: &str = "SELECT revision, document, updated_at, copied_at FROM sync_copies WHERE account_id = ?1 ORDER BY revision DESC";
+
 const READ_WORKSPACE: &str =
     "SELECT state, updated_at FROM playground_workspaces WHERE account_id = ?1";
 
@@ -50,6 +52,7 @@ pub struct Stored {
     pub account: Value,
     pub devices: Vec<SessionEntry>,
     pub sync: Value,
+    pub sync_copies: Vec<Value>,
     pub sync_deletion: Value,
     pub workspace: Value,
     pub reviews: Vec<Value>,
@@ -82,6 +85,7 @@ pub fn export(stored: Stored, now: i64) -> Value {
         "account": stored.account,
         "devices": stored.devices,
         "sync": with_parsed(stored.sync, "document"),
+        "sync_copies": stored.sync_copies.into_iter().map(|copy| with_parsed(copy, "document")).collect::<Vec<_>>(),
         "sync_deleted_at": stored.sync_deletion["deleted_at"],
         "workspace": with_parsed(stored.workspace, "state"),
         "reviews": stored.reviews,
@@ -144,6 +148,7 @@ async fn read_stored(env: &Env, id: &str, own_hash: &str) -> Result<Stored> {
             .map(|device| session_entry(device, own_hash))
             .collect(),
         sync: one(&database, READ_SYNC, id).await?,
+        sync_copies: many(&database, READ_SYNC_COPIES, id).await?,
         sync_deletion: one(&database, READ_SYNC_DELETION, id).await?,
         workspace: one(&database, READ_WORKSPACE, id).await?,
         reviews: many(&database, READ_REVIEWS, id).await?,
