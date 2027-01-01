@@ -76,7 +76,13 @@ fn supply_chain(root: &std::path::Path) -> Result<(), String> {
 
 /// Checks need no code generator, and Cargo with the build cache reuses far more of them than Whizzler does.
 fn clippy(root: &std::path::Path, packages: Option<&[String]>) -> Result<(), String> {
-    let mut arguments = strings(&["clippy", "--quiet", "--all-targets"]);
+    let mut arguments = strings(&[
+        "clippy",
+        "--quiet",
+        "--all-targets",
+        "--config",
+        "build.warnings=\"deny\"",
+    ]);
 
     match packages {
         Some([]) => {

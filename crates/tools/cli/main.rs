@@ -312,7 +312,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ("stand-in", "stand-in [--plugin <folder>]", stand_in::run),
     (
         "test",
-        "test [--only rust,lua,native] [--phoenix <PhoenixFatClient>] [--skip-signatures]",
+        "test [<plugin folder>...] [--only rust,lua,native] [--phoenix <PhoenixFatClient>] [--skip-signatures]",
         test::run,
     ),
     (

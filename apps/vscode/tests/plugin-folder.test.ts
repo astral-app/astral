@@ -17,11 +17,13 @@ test('a plugin carries every file of its folder', () => {
 		['main.lua', 'require("lib.util")'],
 		['lib/util.lua', 'return 1'],
 		['i18n/de.toml', 'hi = "Hallo"'],
+		['media/icon.png', 'bmV3'],
 	]);
 
 	expect(pluginIn('/w/demo', files)).toEqual({
 		title: 'demo',
 		source: 'require("lib.util")',
 		modules: { 'lib/util.lua': 'return 1', 'i18n/de.toml': 'hi = "Hallo"' },
+		media: { 'media/icon.png': 'bmV3' },
 	});
 });

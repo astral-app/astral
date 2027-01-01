@@ -34,6 +34,7 @@ test('an editor names the addon whose source it sends', () => {
 	expect(sent({ kind: 'astral.source', source: 'a', title: 'mine', modules })).toEqual({
 		source: 'a',
 		title: 'mine',
+		media: [],
 		files: { 'lib/util.lua': 'return 1' },
 	});
 	expect(sent({ kind: 'astral.source', source: 'a' })?.files).toEqual({});

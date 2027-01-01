@@ -16,6 +16,7 @@ const DEMO = {
 	title: 'demo',
 	source: 'require("lib.util")',
 	modules: { 'lib/util.lua': 'return 1' },
+	media: {},
 };
 
 describe('studioLink', () => {
@@ -23,7 +24,17 @@ describe('studioLink', () => {
 		const link = await studioLink('/studio/phone', DEMO, 'http://localhost:5179/');
 
 		expect(link.startsWith('http://localhost:5179/studio/phone#p=')).toBe(true);
-		expect(await unpacked(link)).toEqual(DEMO);
+		expect(await unpacked(link)).toEqual({
+			title: DEMO.title,
+			source: DEMO.source,
+			modules: DEMO.modules,
+		});
+	});
+
+	test('leaves pictures and sounds out of the address', async () => {
+		const link = await studioLink('/studio', { ...DEMO, media: { 'icon.png': 'bmV3' } });
+
+		expect(await unpacked(link)).not.toHaveProperty('media');
 	});
 });
 
@@ -35,6 +46,6 @@ describe('simulatorHtml', () => {
 		expect(html).toContain("script-src 'nonce-abc123'");
 		expect(html).toContain('src="https://astral.llc/studio/phone#p=abc"');
 		expect(html).toContain(`'${SOURCE_MESSAGE}'`);
-		expect(html).toContain("postMessage(event.data, 'https://astral.llc')");
+		expect(html).toContain("postMessage(newest, 'https://astral.llc')");
 	});
 });

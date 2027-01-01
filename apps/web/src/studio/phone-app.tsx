@@ -3,7 +3,7 @@ import './chrome.css';
 
 import { onSettled } from 'solid-js';
 
-import { editorSource } from './editor-source';
+import { askForSource, editorSource } from './editor-source';
 import { PhoneStage } from './popout';
 import { Session, fetchText } from './session';
 import { Studio } from './studio';
@@ -25,13 +25,22 @@ export function PhoneApp() {
 		if (sent) {
 			const title = sent.title || (workspace.draft ?? '');
 
-			session.open(sent.source, {}, session.authors, editorDisk(title), sent.files);
+			session.open(
+				sent.source,
+				{},
+				session.authors,
+				editorDisk(title),
+				sent.files,
+				{},
+				sent.media,
+			);
 		}
 	}
 
 	onSettled(() => {
 		document.body.classList.add('pp-body');
 		window.addEventListener('message', takeSource);
+		askForSource(window.parent);
 		void session.load();
 		void workspace.start();
 		void studio.load(fetchText);

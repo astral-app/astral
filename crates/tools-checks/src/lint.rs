@@ -67,7 +67,10 @@ pub fn wanted_parts(only: &str) -> Result<Vec<&'static str>, String> {
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
-    let flags = Flags::new("lint").string("only", "").parse(arguments)?;
+    let flags = Flags::new("lint")
+        .string("only", "")
+        .parse(arguments)?
+        .nothing_else()?;
     let parts = wanted_parts(&flags.get("only"))?;
 
     if parts.contains(&"lua") {

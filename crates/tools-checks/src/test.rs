@@ -104,7 +104,15 @@ fn run_plugin_folders(
     })
 }
 
-pub fn test_lua(work: &Path) -> Result<(), String> {
+/// Tests the changed plugins and those that depend on them.
+pub fn test_changed_lua(work: &Path) -> Result<(), String> {
+    test_lua(work, selected_plugin_folders()?.as_ref())
+}
+
+fn test_lua(
+    work: &Path,
+    selected: Option<&std::collections::BTreeSet<String>>,
+) -> Result<(), String> {
     let mirror = crate::desugared::Mirror::new(work)?;
     mirror.tree(&repo::path(&["crates", "tools", "support"]))?;
     let [preamble, enums] = enum_arguments(work, &mirror)?;
@@ -127,14 +135,10 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
     )
     .map_err(|error| format!("prelude: {error}"))?;
 
-    let selected = selected_plugin_folders()?;
     let mut folders = Vec::new();
 
     for folder in repo::all_plugin_folders()? {
-        if !selected
-            .as_ref()
-            .is_none_or(|names| names.contains(&signing::name_of(&folder)))
-        {
+        if !selected.is_none_or(|names| names.contains(&signing::name_of(&folder))) {
             continue;
         }
 
@@ -213,12 +217,55 @@ fn test_web() -> Result<(), String> {
     repo::run(&site, "bun", &["run", "test"].map(str::to_owned))
 }
 
+/// The names of the plugin folders somebody asked to test.
+fn asked_folders(asked: &[String]) -> Result<std::collections::BTreeSet<String>, String> {
+    let known = repo::all_plugin_folders()?;
+
+    asked
+        .iter()
+        .map(|folder| {
+            let name = signing::name_of(Path::new(folder));
+
+            known
+                .iter()
+                .any(|known| signing::name_of(known) == name)
+                .then_some(name)
+                .ok_or_else(|| format!("{folder} is not the folder of a plugin"))
+        })
+        .collect()
+}
+
+fn test_folders(asked: &[String]) -> Result<(), String> {
+    let folders = asked_folders(asked)?;
+    let work = repo::scratch()?;
+    test_lua(&work.0, Some(&folders))?;
+
+    let shipped: Vec<String> = repo::plugin_folders()?
+        .iter()
+        .map(|folder| signing::name_of(folder))
+        .filter(|name| folders.contains(name))
+        .collect();
+
+    if !shipped.is_empty() {
+        crate::stand_in::run_stand_in(&work.0.join("stand-in"), &shipped)?;
+    }
+
+    println!("{} plugin(s) passed their tests", folders.len());
+
+    Ok(())
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("test")
         .string("phoenix", &environment("ASTRAL_PHOENIX_BINARY"))
         .string("only", "")
         .boolean("skip-signatures")
         .parse(arguments)?;
+
+    if !flags.rest.is_empty() {
+        return test_folders(&flags.rest);
+    }
+
     let parts = lint::wanted_parts(&flags.get("only"))?;
     let work = repo::scratch()?;
 
@@ -235,8 +282,8 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
 
     if parts.contains(&"lua") {
-        test_lua(&work.0)?;
-        let running = crate::stand_in::run_stand_in(&work.0.join("stand-in"), "")?;
+        test_changed_lua(&work.0)?;
+        let running = crate::stand_in::run_stand_in(&work.0.join("stand-in"), &[])?;
         println!("stand-in Phoenix: {running} plugins ran without errors");
 
         if !flags.flag("skip-signatures") {

@@ -5,6 +5,7 @@ const STOP_WORDS: [&str; 34] = [
     "into", "is", "it", "me", "my", "of", "on", "or", "out", "so", "that", "the", "their", "them",
     "this", "to", "want", "with", "you",
 ];
+
 const SUFFIXES: [&str; 8] = ["ings", "ing", "ers", "er", "ed", "es", "ion", "s"];
 const MINIMUM_STEM: usize = 3;
 const FLOOR: f32 = 0.55;
@@ -52,10 +53,16 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether a stem is at least half of a word that starts with it, as "translat" is of "translation" but "not" isn't of
+/// "notification".
+fn is_enough_of(stem: &str, word: &str) -> bool {
+    stem.len() >= MINIMUM_STEM && word.starts_with(stem) && stem.len() * 2 >= word.len()
+}
+
 fn word_matches(query: &str, document: &str) -> bool {
     let (query, document) = (stem(query), stem(document));
 
-    document.starts_with(query) || (document.len() >= MINIMUM_STEM && query.starts_with(document))
+    document.starts_with(query) || is_enough_of(document, query)
 }
 
 /// A name without its spaces, for people who leave them out.

@@ -1,4 +1,4 @@
-use astral_core::app::dev_server::put_pack_file;
+use astral_core::app::dev_server::{put_pack_file, write_plugin};
 use serde_json::json;
 
 use crate::support;
@@ -40,4 +40,63 @@ fn only_files_of_an_installed_pack_can_be_written() {
         status("bundles", "astral.campfire", "../settings.toml"),
         400
     );
+}
+
+const PUSHED: &str = "id = \"you.pushed\"\nmain = \"main.lua\"";
+
+#[test]
+fn a_push_removes_the_files_that_are_gone_and_leaves_others_alone() {
+    let plugins = support::work("dev-push-removed");
+    let first = json!({
+        "manifest": PUSHED,
+        "main": "return 1",
+        "modules": {"lib/old.lua": "return 2", "lib/kept.lua": "return 3", "i18n/de.toml": ""},
+        "assets": {"media/old.png": "bmV3"},
+    });
+    assert!(write_plugin(&plugins, &first).is_ok());
+    let folder = plugins.join("you.pushed");
+    std::fs::write(folder.join("notes.txt"), "mine").expect("saved");
+
+    let second = json!({
+        "manifest": PUSHED,
+        "main": "return 1",
+        "modules": {"lib/kept.lua": "return 3"},
+        "assets": {},
+    });
+    assert!(write_plugin(&plugins, &second).is_ok());
+
+    assert!(folder.join("main.lua").exists());
+    assert!(folder.join("manifest.toml").exists());
+    assert!(folder.join("lib/kept.lua").exists());
+    assert!(folder.join("notes.txt").exists());
+    assert!(!folder.join("lib/old.lua").exists());
+    assert!(!folder.join("i18n").exists());
+    assert!(!folder.join("media").exists());
+
+    let only_main = json!({"manifest": PUSHED, "main": "return 4"});
+    assert!(write_plugin(&plugins, &only_main).is_ok());
+    assert!(folder.join("lib/kept.lua").exists());
+}
+
+#[test]
+fn a_push_names_the_files_it_did_not_take() {
+    let plugins = support::work("dev-push-skipped");
+    let large = "AAAA".repeat((400 << 10) / 3);
+    let push = json!({
+        "manifest": PUSHED,
+        "main": "",
+        "modules": {"../outside.lua": ""},
+        "assets": {"large.png": large, "small.png": "bmV3"},
+    });
+
+    let Ok(pushed) = write_plugin(&plugins, &push) else {
+        panic!("the push was refused");
+    };
+
+    assert_eq!(
+        pushed.skipped.keys().collect::<Vec<_>>(),
+        ["../outside.lua", "large.png"]
+    );
+    assert!(pushed.skipped["large.png"].contains("384 KB"));
+    assert!(plugins.join("you.pushed/small.png").exists());
 }

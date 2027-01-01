@@ -17,7 +17,14 @@ import {
 	languageServerCommand,
 	usesBundledServer,
 } from './command-line';
-import { MAIN_FILE, PLUGIN_FILES, pluginIn, possibleFolders, type Plugin } from './plugin-folder';
+import {
+	MAIN_FILE,
+	PLUGIN_FILES,
+	isText,
+	pluginIn,
+	possibleFolders,
+	type Plugin,
+} from './plugin-folder';
 import { SOURCE_MESSAGE, simulatorHtml, studioLink } from './simulator-page';
 
 const PUSH_DELAY_MS = 300;
@@ -32,6 +39,7 @@ let diagnostics: vscode.DiagnosticCollection;
 let client: LanguageClient | undefined;
 const pendingSaves = new Map<string, ReturnType<typeof setTimeout>>();
 let simulator: vscode.WebviewPanel | undefined;
+let shownFolder: string | undefined;
 let simulatorTimer: ReturnType<typeof setTimeout> | undefined;
 
 function settings() {
@@ -157,7 +165,11 @@ async function pluginFolder(file: vscode.Uri): Promise<vscode.Uri | undefined> {
 	return undefined;
 }
 
-async function textOf(uri: vscode.Uri) {
+async function contentOf(uri: vscode.Uri) {
+	if (!isText(uri.path)) {
+		return Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('base64');
+	}
+
 	const open = vscode.workspace.textDocuments.find(
 		(document) => document.uri.toString() === uri.toString(),
 	);
@@ -169,14 +181,14 @@ async function readPlugin(folder: vscode.Uri): Promise<Plugin> {
 	const uris = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, PLUGIN_FILES));
 	const files = await Promise.all(
 		uris.map(
-			async (uri) => [uri.path.slice(folder.path.length + 1), await textOf(uri)] as const,
+			async (uri) => [uri.path.slice(folder.path.length + 1), await contentOf(uri)] as const,
 		),
 	);
 
 	return pluginIn(folder.path, new Map(files));
 }
 
-async function openPlugin(): Promise<Plugin | undefined> {
+async function openFolder(): Promise<vscode.Uri | undefined> {
 	const document = vscode.window.activeTextEditor?.document;
 	const folder = document && (await pluginFolder(document.uri));
 
@@ -186,33 +198,34 @@ async function openPlugin(): Promise<Plugin | undefined> {
 		return undefined;
 	}
 
-	return readPlugin(folder);
+	return folder;
 }
 
 async function openInStudio() {
-	const plugin = await openPlugin();
+	const folder = await openFolder();
 
-	if (plugin) {
+	if (folder) {
+		const plugin = await readPlugin(folder);
 		const link = await studioLink('/studio', plugin, studioUrl());
 
 		await vscode.env.openExternal(vscode.Uri.parse(link));
 	}
 }
 
-function sendToSimulator({ title, source, modules }: Plugin) {
-	void simulator?.webview.postMessage({ kind: SOURCE_MESSAGE, title, source, modules });
+function sendToSimulator(plugin: Plugin) {
+	void simulator?.webview.postMessage({ kind: SOURCE_MESSAGE, ...plugin });
 }
 
 async function refreshSimulator(changed: vscode.Uri) {
 	const folder = await pluginFolder(changed);
 
-	if (folder) {
+	if (folder && folder.path === shownFolder) {
 		sendToSimulator(await readPlugin(folder));
 	}
 }
 
 function refreshSimulatorSoon(changed: vscode.Uri) {
-	if (!simulator || !/\.(?:lua|toml)$/.test(changed.path)) {
+	if (!simulator || !shownFolder || !changed.path.startsWith(`${shownFolder}/`)) {
 		return;
 	}
 
@@ -237,11 +250,15 @@ function watchPluginFiles(): vscode.FileSystemWatcher {
 }
 
 async function showSimulator() {
-	const plugin = await openPlugin();
+	const folder = await openFolder();
 
-	if (!plugin) {
+	if (!folder) {
 		return;
 	}
+
+	const plugin = await readPlugin(folder);
+
+	shownFolder = folder.path;
 
 	if (simulator) {
 		simulator.reveal(vscode.ViewColumn.Beside, true);
@@ -259,8 +276,10 @@ async function showSimulator() {
 		{ enableScripts: true, retainContextWhenHidden: true },
 	);
 	simulator.webview.html = simulatorHtml(link, randomBytes(16).toString('hex'));
+	sendToSimulator(plugin);
 	simulator.onDidDispose(() => {
 		simulator = undefined;
+		shownFolder = undefined;
 	});
 }
 

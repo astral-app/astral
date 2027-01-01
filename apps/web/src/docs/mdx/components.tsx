@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/solid-router';
+import { engineDownload } from 'virtual:astral-docs/engine';
 // What MDX pages are written with. Tags not listed here compile to plain HTML (see `build/docs/mdx.ts`).
 import type { JSX } from '@solidjs/web';
 import { Show, omit } from 'solid-js';
@@ -28,6 +29,7 @@ const languages: Record<string, string> = {
 	ts: 'TypeScript',
 };
 
+const MEGABYTE = 1_000_000;
 const LUA_LANGUAGES = new Set(['lua', 'luals', 'pluto']);
 
 type Tone = 'info' | 'tip' | 'warn';
@@ -228,6 +230,9 @@ function File(props: FileProps) {
 
 /** How many plugins the marketplace lists, counted from the catalog at build time. */
 const PluginCount = () => <>{pluginCount}</>;
+const EngineDownload = () => (
+	<>{engineDownload ? `${(engineDownload / MEGABYTE).toFixed(1)} MB` : 'the whole engine'}</>
+);
 
 export const components = {
 	a: A,
@@ -249,4 +254,5 @@ export const components = {
 	File,
 	Icon: DocIcon,
 	PluginCount,
+	EngineDownload,
 };
