@@ -12,6 +12,7 @@ use astral_core::network::http;
 use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
 use astral_phone::addon_test::{AddonTest, Progress, TestStep};
+use astral_phone::came_from::{Question, Trail};
 use astral_phone::delivery::Delivery;
 use astral_phone::hunt::{Attempt, Deed, Hunt, Report};
 use astral_phone::judge;
@@ -1072,6 +1073,10 @@ pub fn journal(recall: Recall) -> Result<JournalReply, String> {
             )),
         }
     })
+}
+
+pub fn came_from(question: &Question) -> Result<Option<Trail>, String> {
+    with_phone(|simulator| simulator.came_from(question))
 }
 
 pub fn why(node: i64) -> Result<Why, String> {

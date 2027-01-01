@@ -9,7 +9,7 @@ use crate::host::{self as host, Plugin};
 use crate::plugins::api_signatures;
 
 const CHECKER: &str = r#"
-local signatures, warn, note = ...
+local signatures, warn, note, answered = ...
 local warned = {}
 
 local function kind_of(value)
@@ -67,6 +67,9 @@ local function wrap(path, params)
     holder[key] = function(...)
         note(path, ...)
         check(path, params, ...)
+        if answered then
+            return answered(path, (...), original(...))
+        end
         return original(...)
     end
 end
@@ -107,6 +110,7 @@ fn warn(lua: &mut Lua) -> Outcome {
 
 fn note_call(lua: &mut Lua) -> Outcome {
     super::activity::called(lua);
+    super::text_origins::called(lua);
 
     Ok(0)
 }
@@ -128,5 +132,11 @@ pub(crate) fn install(plugin: *mut Plugin) -> bool {
 
     lua.push_host_function(plugin, note_call);
 
-    host::call(plugin, 3, 0, "type checks")
+    if host::text_origins::is_on() {
+        lua.push_host_function(plugin, host::text_origins::answer);
+    } else {
+        lua.push_nil();
+    }
+
+    host::call(plugin, 4, 0, "type checks")
 }
