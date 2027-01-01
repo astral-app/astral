@@ -179,3 +179,13 @@ fn accepts_icon_names_written_as_full_resource_uris() {
         );
     }
 }
+
+#[test]
+fn an_input_starts_with_the_value_it_is_given() {
+    let rendered = sheet(&json!([{ "type": "input", "key": "name", "value": "Friends" }]));
+    let field = find(&rendered, &|node| node.kind() == b"input").expect("an input");
+    assert_eq!(
+        text(field, properties::current().value).as_deref(),
+        Some("Friends")
+    );
+}
