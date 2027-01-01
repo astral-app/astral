@@ -1,0 +1,5 @@
+VIEW_BANNER = "Prikaži natpis"
+SAVE = "Spremi"
+SHARE = "Podijeli"
+FAILED = "Slika se nije otvorila. Pokušaj ponovno."
+SAVE_FAILED = "Slika se nije spremila. Pokušaj ponovno."

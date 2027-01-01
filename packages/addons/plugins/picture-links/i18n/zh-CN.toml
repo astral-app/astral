@@ -1,0 +1,5 @@
+VIEW_BANNER = "查看横幅"
+SAVE = "保存"
+SHARE = "分享"
+FAILED = "无法打开图片，请重试。"
+SAVE_FAILED = "无法保存图片，请重试。"
