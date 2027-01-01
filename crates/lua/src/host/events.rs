@@ -1403,8 +1403,13 @@ fn activate_dormant_plugins(kind: &EventKind) {
         return;
     };
 
+    if !host::sleepers::may_want(kind) {
+        return;
+    }
+
     let started = {
         let _held = host::lock();
+        host::sleepers::note();
 
         if !host::wants_activation(kind) {
             return;

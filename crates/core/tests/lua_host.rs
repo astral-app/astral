@@ -4751,7 +4751,7 @@ fn activate_on_gateway_event() {
         &root,
         "typing",
         "id = 'astral.typing-watcher'\nname = 'Typing'\nversion = '1.0'\nmain = 'main.lua'\npermissions = ['events.gateway']\nactivate_on = ['event:TYPING_START']\n",
-        "astral.state.seen = {}\nastral.events.on('gateway', function(event) astral.state.seen[#astral.state.seen + 1] = event.type end, { types = { 'TYPING_START' } })\n",
+        "astral.state.seen = {}\nastral.state.watch = astral.events.on('gateway', function(event) astral.state.seen[#astral.state.seen + 1] = event.type end, { types = { 'TYPING_START' } })\n",
     );
     start_host(&root, developer_settings(&root), None);
     assert!(!running("astral.typing-watcher"));
@@ -4766,6 +4766,25 @@ fn activate_on_gateway_event() {
         ),
         "1TYPING_START"
     );
+    process(r#"{"op":0,"t":"PRESENCE_UPDATE","s":3,"d":{"user":{"id":"3"}}}"#);
+    eval(
+        "astral.typing-watcher",
+        "astral.events.off(astral.state.watch) return ''",
+    );
+    let before = lua_host::times_locked();
+
+    for number in 0..1000 {
+        process(&format!(
+            r#"{{"op":0,"t":"PRESENCE_UPDATE","s":{number},"d":{{"user":{{"id":"3"}}}}}}"#
+        ));
+    }
+
+    assert_eq!(lua_host::times_locked(), before);
+    lua_host::set_enabled("astral.typing-watcher", false);
+    lua_host::set_enabled("astral.typing-watcher", true);
+    assert!(!running("astral.typing-watcher"));
+    process(r#"{"op":0,"t":"TYPING_START","s":4,"d":{"user_id":"3","channel_id":"2"}}"#);
+    assert!(running("astral.typing-watcher"));
     stop_host();
 
     let root = work.join("activate-on-command-host");
