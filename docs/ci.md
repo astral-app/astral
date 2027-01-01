@@ -146,7 +146,7 @@ Releases are built that way only while the repository variable `ANDROID_SEPARATE
 
 ## Open tables on iOS
 
-`astral build-ipa --open-tables` renames the `__DATA_CONST` segment of Discord's Phoenix framework to `__DATA_ASTRAL` and drops the flag that has dyld make it read-only after loading. astral then replaces the two entries it needs in Phoenix's own tables as soon as the framework loads, instead of searching memory for the objects that use them. An app built without the option works as before. Releases use it only while the repository variable `IOS_OPEN_TABLES` is `true`: whether iOS loads such a framework has to be checked on a phone first.
+`astral build-ipa --open-tables` renames the `__DATA_CONST` segment of Discord's Phoenix framework to `__DATA_ASTRAL` and drops the flag that has dyld make it read-only after loading. astral then replaces the two entries it needs in Phoenix's own tables as soon as the framework loads, instead of searching memory for the objects that use them. An app built without the option works as before. Releases use it while the repository variable `IOS_OPEN_TABLES` is `true`. It was tried on iOS 27.2 with Discord 361.0: the framework loads, and astral is in place about 0.14 seconds after the framework, before Discord draws its first screen. The memory search took 0.3 to 1.2 seconds there and sometimes missed that screen. To go back, delete the variable.
 
 ## Nightly
 
