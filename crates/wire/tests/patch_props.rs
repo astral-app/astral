@@ -11,6 +11,7 @@ use astral_wire::out::{AstralWireBuffer, Out};
 use astral_wire::patch::{
     astral_wire_refresh_node_patches, astral_wire_request_node_patch_refresh,
     astral_wire_set_node_patcher, astral_wire_set_patch_prefixes, wire_patch_nodes,
+    with_own_picture,
 };
 
 use astral_wire::properties::{NAMES, current, property_named, resolve_names};
@@ -151,6 +152,42 @@ fn a_patch_follows_the_picture_of_a_node() {
     assert_eq!(last.as_deref(), Some("source:https://cdn.example/2/b.webp"));
 }
 
+fn load_event(node: i32, uri: &str) -> Vec<u8> {
+    let mut event = vec![1, 1];
+    event.extend(node.to_le_bytes());
+    event.extend([7, 0, 8]);
+    event.extend(1_u32.to_le_bytes());
+    event.extend(current().uri.to_le_bytes());
+    event.push(Tag::String as u8);
+    event.extend((uri.len() as u32).to_le_bytes());
+    event.extend(uri.as_bytes());
+
+    event
+}
+
+fn discord_hears_about_its_own_picture() {
+    const OWN: &str = "https://cdn.example/1/a.webp";
+    const SHOWN: &str = "https://cdn.example/1/much-larger.webp";
+    set_prefix(c"source:https://cdn.example/");
+    astral_wire_set_node_patcher(Some(patcher));
+    set_patch(Some((0, json!({ "uri": SHOWN }))));
+
+    frame(|out| {
+        out.create(NODE + 4, b"image", 1);
+        out.prop_string(current().uri, OWN.as_bytes());
+    });
+
+    assert_eq!(
+        with_own_picture(&load_event(NODE + 4, SHOWN)),
+        Some(load_event(NODE + 4, OWN))
+    );
+    assert_eq!(with_own_picture(&load_event(NODE + 4, OWN)), None);
+    assert_eq!(with_own_picture(&load_event(NODE + 5, SHOWN)), None);
+
+    with_new_patch(None);
+    assert_eq!(with_own_picture(&load_event(NODE + 4, SHOWN)), None);
+}
+
 fn set_prefix(prefix: &CStr) {
     let pointers: [*const c_char; 1] = [prefix.as_ptr()];
     unsafe { astral_wire_set_patch_prefixes(pointers.as_ptr(), 1) };
@@ -269,6 +306,7 @@ fn a_patch_sets_properties_by_name_and_puts_them_back() {
 
     a_patch_fills_the_gaps_of_an_outline();
     a_patch_follows_the_picture_of_a_node();
+    discord_hears_about_its_own_picture();
 
     astral_wire_set_node_patcher(None);
 }
