@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 
 import { headersFile, redirectsFile, slashlessCopy } from '../build/cloudflare';
+import { securityText } from '../build/security';
+import { robots, sitemap } from '../build/sitemap';
 
 const SITE = 'https://astral.llc';
 const MISSING = '404.html';
@@ -25,9 +27,22 @@ async function writeMissingPage(part: string) {
 
 const pages = await Array.fromAsync(new Bun.Glob('*/**/index.html').scan({ cwd: client }));
 
+const studioPages = await Promise.all(
+	pages
+		.filter((page) => page.startsWith('studio/'))
+		.map((page) => Bun.file(join(client, page)).text()),
+);
+
+if (studioPages.length === 0) {
+	throw new Error('The build has no studio page.');
+}
+
 await Promise.all([
-	Bun.write(join(client, '_headers'), headersFile()),
+	Bun.write(join(client, '_headers'), headersFile(studioPages)),
 	Bun.write(join(client, '_redirects'), redirectsFile()),
+	Bun.write(join(client, 'sitemap.xml'), sitemap(SITE, ['index.html', ...pages])),
+	Bun.write(join(client, 'robots.txt'), robots(SITE)),
+	Bun.write(join(client, '.well-known', 'security.txt'), securityText(new Date())),
 	...PARTS.map(writeMissingPage),
 	...pages.map((page) =>
 		Bun.write(join(client, slashlessCopy(page) ?? page), Bun.file(join(client, page))),
