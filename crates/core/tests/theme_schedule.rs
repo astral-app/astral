@@ -1,29 +1,53 @@
 use astral_core::app::daylight::{Daylight, daylight, zone_coordinates};
 
-use astral_core::app::theme_schedule::{
-    DAY_STARTS, NIGHT_STARTS, Period, minutes_to_change, period_at, period_for,
-    period_with_daylight,
-};
+use astral_core::app::theme_schedule::{USUAL_DAY, day_exception, is_day};
+use astral_core::lua::host::exceptions::minutes_to_edge;
+
+const NOON: u32 = 12 * 60;
+
+fn day_at(
+    minute: u32,
+    follow_system: bool,
+    system_dark: Option<bool>,
+    daylight: Option<Daylight>,
+) -> bool {
+    let day = day_exception(follow_system, system_dark, daylight);
+
+    is_day(&day, system_dark, minute)
+}
+
+fn minutes_to_change(
+    minute: u32,
+    follow_system: bool,
+    system_dark: Option<bool>,
+    daylight: Option<Daylight>,
+) -> Option<u32> {
+    let hours = day_exception(follow_system, system_dark, daylight).hours?;
+
+    minutes_to_edge(&[hours], minute)
+}
 
 #[test]
 fn the_day_runs_from_seven_to_seven() {
-    assert_eq!(period_at(0), Period::Night);
-    assert_eq!(period_at(DAY_STARTS - 1), Period::Night);
-    assert_eq!(period_at(DAY_STARTS), Period::Day);
-    assert_eq!(period_at(12 * 60), Period::Day);
-    assert_eq!(period_at(NIGHT_STARTS - 1), Period::Day);
-    assert_eq!(period_at(NIGHT_STARTS), Period::Night);
-    assert_eq!(period_at(23 * 60 + 59), Period::Night);
+    for (minute, day) in [
+        (0, false),
+        (7 * 60 - 1, false),
+        (7 * 60, true),
+        (NOON, true),
+        (19 * 60 - 1, true),
+        (19 * 60, false),
+        (24 * 60 - 1, false),
+    ] {
+        assert_eq!(day_at(minute, false, None, None), day, "{minute}");
+    }
 }
 
 #[test]
 fn following_the_system_uses_its_appearance_when_known() {
-    let noon = 12 * 60;
-
-    assert_eq!(period_for(noon, true, Some(true)), Period::Night);
-    assert_eq!(period_for(0, true, Some(false)), Period::Day);
-    assert_eq!(period_for(noon, true, None), Period::Day);
-    assert_eq!(period_for(noon, false, Some(true)), Period::Day);
+    assert!(!day_at(NOON, true, Some(true), None));
+    assert!(day_at(0, true, Some(false), None));
+    assert!(day_at(NOON, true, None, None));
+    assert!(day_at(NOON, false, Some(true), None));
 }
 
 #[test]
@@ -57,22 +81,22 @@ fn following_the_sun_switches_at_sunrise_and_sunset() {
         sunset: 16 * 60,
     };
 
-    assert_eq!(
-        period_with_daylight(7 * 60 + 59, false, None, Some(sun)),
-        Period::Night
-    );
-    assert_eq!(
-        period_with_daylight(8 * 60, false, None, Some(sun)),
-        Period::Day
-    );
-    assert_eq!(
-        period_with_daylight(17 * 60, false, None, Some(sun)),
-        Period::Night
-    );
-    assert_eq!(
-        period_with_daylight(12 * 60, true, Some(true), Some(sun)),
-        Period::Night
-    );
+    assert!(!day_at(8 * 60 - 1, false, None, Some(sun)));
+    assert!(day_at(8 * 60, false, None, Some(sun)));
+    assert!(!day_at(17 * 60, false, None, Some(sun)));
+    assert!(!day_at(NOON, true, Some(true), Some(sun)));
+}
+
+#[test]
+fn a_day_that_ends_after_midnight_lasts_past_it() {
+    let sun = Daylight {
+        sunrise: 3 * 60,
+        sunset: 30,
+    };
+
+    assert!(day_at(23 * 60, false, None, Some(sun)));
+    assert!(day_at(29, false, None, Some(sun)));
+    assert!(!day_at(30, false, None, Some(sun)));
 }
 
 #[test]
@@ -94,7 +118,7 @@ fn the_next_change_is_known_unless_the_system_decides() {
 
     assert_eq!(minutes_to_change(evening, false, None, None), Some(5));
     assert_eq!(
-        minutes_to_change(NIGHT_STARTS, false, None, None),
+        minutes_to_change(USUAL_DAY.to, false, None, None),
         Some(12 * 60)
     );
     assert_eq!(
