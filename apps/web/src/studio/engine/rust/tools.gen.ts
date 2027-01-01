@@ -114,6 +114,7 @@ export type Tools = {
 	ui_audit: { input: Studio.UiAuditRequest; reply: Array<LintLint.Problem> };
 	touch_targets: { input: Studio.TouchTargetsRequest; reply: Array<LayoutTargets.SmallTarget> };
 	shader_whole: { input: string; reply: string };
+	shader_inputs: { input: Studio.InputsRequest; reply: Array<Array<number>> };
 	shader_flashes: { input: Studio.ClipRequest; reply: Array<GraphicsFlashing.Flashing> };
 	phoenix_sheet: { input: JsonValue; reply: JsonValue };
 	phoenix_layout: { input: Layout.Request; reply: Record<string, Layout.Frame> };
