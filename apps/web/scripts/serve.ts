@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 
-import { IMMUTABLE, ISOLATED_PAGE_HEADERS, REVALIDATE, isIsolatedPage } from '../build/isolation';
 import { MOVED } from '../build/cloudflare';
+import { IMMUTABLE, REVALIDATE } from '../build/isolation';
+import { SECURITY_HEADERS, pageHeaders } from '../build/security';
 import { changedFile, encodedFile } from './encoded-file';
 
 const HOST = process.env.HOST || '127.0.0.1';
@@ -61,14 +62,16 @@ for (const path of paths) {
 	} else if (path.startsWith('assets/')) {
 		routes[route] = new Response(file, { headers: IMMUTABLE });
 	} else if (path === SERVICE_WORKER) {
-		routes[route] = new Response(file, { headers: REVALIDATE });
+		routes[route] = new Response(file, { headers: { ...REVALIDATE, ...SECURITY_HEADERS } });
 	} else if (path.endsWith('.html')) {
-		const headers = isIsolatedPage(route)
-			? { ...REVALIDATE, ...ISOLATED_PAGE_HEADERS }
-			: REVALIDATE;
-
 		// A handler, not a static Response, so a rebuild's page is read from disk on each request.
-		routes[route] = () => new Response(file, { headers });
+		routes[route] = async () => {
+			const page = await file.text();
+
+			return new Response(page, {
+				headers: { 'content-type': 'text/html;charset=utf-8', ...pageHeaders(route, page) },
+			});
+		};
 	} else {
 		routes[route] = file;
 	}
@@ -101,7 +104,14 @@ async function fallback(request: Request): Promise<Response> {
 		}
 	}
 
-	return server.fetch(request);
+	const response: Response = await server.fetch(request);
+	const headers = new Headers(response.headers);
+
+	for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+		headers.set(name, value);
+	}
+
+	return new Response(response.body, { status: response.status, headers });
 }
 
 Bun.serve({
