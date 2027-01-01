@@ -166,7 +166,7 @@ pub(super) fn explain_launch() -> bool {
     };
 
     if let Some(end) = ended {
-        crate::support::executor::after(recovery::SETTLE, move || announce(&end));
+        recovery::once_seen(move || announce(&end));
         return true;
     }
 
@@ -174,7 +174,7 @@ pub(super) fn explain_launch() -> bool {
         return false;
     };
 
-    crate::support::executor::after(recovery::SETTLE, move || {
+    recovery::once_seen(move || {
         let question = Question {
             title: tr("ASTRAL_CAUSE_TESTING_TITLE").into(),
             message: tr_with("ASTRAL_CAUSE_TESTING", &[("number", launches.to_string())]),

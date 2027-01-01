@@ -6,7 +6,7 @@ use super::state::app;
 use crate::lua::host as lua_host;
 use crate::support::translations::{tr, tr_with};
 
-pub(super) const SETTLE: Duration = Duration::from_millis(1500);
+const SETTLE: Duration = Duration::from_millis(1500);
 
 static SAFE_START: Mutex<Option<Reason>> = Mutex::new(None);
 
@@ -37,8 +37,13 @@ pub fn request_safe_start(reason: Reason) {
     });
 }
 
+/// Runs `work` shortly after the start, once somebody can see Discord. A start in the background shows nothing.
+pub(super) fn once_seen(work: impl FnOnce() + Send + 'static) {
+    crate::support::executor::after(SETTLE, move || super::visibility::when_visible(work));
+}
+
 pub fn prompt_recovery(failures: core::ffi::c_int) {
-    crate::support::executor::after(SETTLE, move || match super::cause_search::offer(failures) {
+    once_seen(move || match super::cause_search::offer(failures) {
         Some(question) => super::questions::ask_to(&question, super::cause_search::begin),
         None => ask_to_resume(tr_with(
             "ASTRAL_LAUNCH_RECOVERY",
@@ -57,7 +62,7 @@ pub fn prompt_safe_start() {
 }
 
 fn prompt(message: String) {
-    crate::support::executor::after(SETTLE, move || ask_to_resume(message));
+    once_seen(move || ask_to_resume(message));
 }
 
 fn ask_to_resume(message: String) {
@@ -111,7 +116,7 @@ pub fn announce_roll_back(failures: core::ffi::c_int, plugins: &[String]) {
         ),
     );
     let names = plugins.join(", ");
-    crate::support::executor::after(SETTLE, move || {
+    once_seen(move || {
         super::host::toast(&message, &names);
     });
 }
