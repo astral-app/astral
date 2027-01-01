@@ -3,6 +3,7 @@ const STOP_WORDS: [&str; 34] = [
     "into", "is", "it", "me", "my", "of", "on", "or", "out", "so", "that", "the", "their", "them",
     "this", "to", "want", "with", "you",
 ];
+
 const SUFFIXES: [&str; 8] = ["ings", "ing", "ers", "er", "ed", "es", "ion", "s"];
 const MINIMUM_STEM: usize = 3;
 const FLOOR: f32 = 0.55;

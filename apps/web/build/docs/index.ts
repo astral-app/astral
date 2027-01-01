@@ -7,6 +7,8 @@ import { type SectionMeta, type SourcePage, collect, generatedDir } from './sour
 import { compileDoc } from './mdx.ts';
 import { sdkFunctionLinks } from './sdk.ts';
 import { compatStatus } from './compat.ts';
+import { compressedSize } from '../precompress.ts';
+import { studioOutput } from '../studio-output.ts';
 
 const repo = resolve(import.meta.dirname, '../../../..');
 const web = resolve(import.meta.dirname, '../..');
@@ -16,6 +18,7 @@ const mainId = 'virtual:astral-docs';
 const searchId = 'virtual:astral-docs/search';
 const linksId = 'virtual:astral-docs/sdk-links';
 const compatId = 'virtual:astral-docs/compat';
+const engineId = 'virtual:astral-docs/engine';
 const generatedRoot = join(repo, generatedDir);
 
 type Docs = { sections: SectionMeta[]; pages: SourcePage[] };
@@ -32,13 +35,23 @@ const markdown = (page: SourcePage) =>
  */
 export function astralDocs(): Plugin {
 	let cache: Promise<Docs> | undefined;
+	let building = false;
 	const docs = () => (cache ??= collect(repo, web));
 
 	return {
 		name: 'astral-docs',
 		enforce: 'pre',
+		configResolved({ command }) {
+			building = command === 'build';
+		},
 		resolveId(id) {
-			if (id === mainId || id === searchId || id === linksId || id === compatId) {
+			if (
+				id === mainId ||
+				id === searchId ||
+				id === linksId ||
+				id === compatId ||
+				id === engineId
+			) {
 				return `\0${id}`;
 			}
 
@@ -50,6 +63,16 @@ export function astralDocs(): Plugin {
 		async load(id) {
 			if (id === `\0${compatId}`) {
 				return `export const compat = ${JSON.stringify(compatStatus(repo))};`;
+			}
+
+			if (id === `\0${engineId}`) {
+				const size = building
+					? await compressedSize(
+							studioOutput('preview.wasm', 'studio', 'build', '--preview'),
+						)
+					: undefined;
+
+				return `export const engineDownload = ${JSON.stringify(size)};`;
 			}
 
 			if (id === `\0${linksId}`) {

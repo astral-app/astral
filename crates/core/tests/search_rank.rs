@@ -55,6 +55,7 @@ fn similar_meaning_is_kept_without_shared_words() {
         entry("YouTube Adblock", "Skips sponsored segments in embeds"),
         entry("Avatar Radius", "Rounds profile pictures"),
     ];
+
     let embed = |texts: &[String]| {
         Some(
             texts

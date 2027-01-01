@@ -2,6 +2,8 @@ import type { Plugin } from './plugin-folder';
 
 export const SOURCE_MESSAGE = 'astral.source';
 
+const READY_MESSAGE = 'astral.ready';
+
 function toBase64Url(bytes: Uint8Array): string {
 	return Buffer.from(bytes)
 		.toString('base64')
@@ -11,19 +13,23 @@ function toBase64Url(bytes: Uint8Array): string {
 }
 
 /**
- * A studio link carrying a plugin in its `#p=` fragment, the way the studio's share links do.
+ * A studio link carrying a plugin in its `#p=` fragment, the way the studio's share links do. Pictures and sounds are
+ * too large for an address, so they are left out.
  * @param page The studio page: `/studio`, or `/studio/phone` for the simulator alone.
- * @param plugin The plugin and all its files.
+ * @param plugin The plugin.
+ * @param plugin.title Its name.
+ * @param plugin.source Its main.lua.
+ * @param plugin.modules Its other files.
  * @param base The studio's origin.
  * @returns The link.
  */
 export async function studioLink(
 	page: string,
-	plugin: Plugin,
+	{ title, source, modules }: Plugin,
 	base = 'https://astral.llc',
 ): Promise<string> {
 	const packed = await new Response(
-		new Blob([JSON.stringify(plugin)])
+		new Blob([JSON.stringify({ title, source, modules })])
 			.stream()
 			.pipeThrough(new CompressionStream('deflate-raw')),
 	).arrayBuffer();
@@ -55,9 +61,15 @@ export function simulatorHtml(link: string, nonce: string): string {
 <iframe id="phone" src="${attribute(link)}" allow="clipboard-write; autoplay"></iframe>
 <script nonce="${nonce}">
 const phone = document.getElementById('phone');
+let newest;
+const send = () => newest && phone.contentWindow.postMessage(newest, '${origin}');
 window.addEventListener('message', (event) => {
-	if (event.data && event.data.kind === '${SOURCE_MESSAGE}') {
-		phone.contentWindow.postMessage(event.data, '${origin}');
+	const kind = event.data && event.data.kind;
+	if (kind === '${READY_MESSAGE}' && event.source === phone.contentWindow) {
+		send();
+	} else if (kind === '${SOURCE_MESSAGE}') {
+		newest = event.data;
+		send();
 	}
 });
 </script>

@@ -18,6 +18,7 @@ use astral_tools_build::signing;
 
 /// A busy computer answers late, and one without a simulated phone refuses at once.
 const SIMULATED_PATIENCE: Duration = Duration::from_secs(20);
+
 const PAIRING_CODE_LENGTH: usize = 8;
 const DEVICE_PORT: u16 = 9324;
 pub const STUDIO: &str = "studio";
@@ -401,7 +402,8 @@ impl Dev {
                 .map(|extension| extension.to_string_lossy().to_lowercase())
                 .unwrap_or_default();
 
-            if ["wgsl", "mp3", "m4a", "wav", "caf", "aac", "png", "webp"].contains(&extension.as_str())
+            if ["wgsl", "mp3", "m4a", "wav", "caf", "aac", "png", "webp"]
+                .contains(&extension.as_str())
                 && let (Ok(relative), Ok(data)) = (file.strip_prefix(folder), std::fs::read(file))
             {
                 assets.insert(repo::text(relative), STANDARD.encode(data));

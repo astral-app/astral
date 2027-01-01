@@ -50,6 +50,7 @@ fn names(source: &str, wanted: &str) -> bool {
 /// Whether an addon calls an API function by its whole name or through a local for its group.
 fn uses(source: &str, function: &str) -> bool {
     let mut parts = function.rsplitn(3, '.');
+
     let grouped = match (parts.next(), parts.next(), parts.next()) {
         (Some(name), Some(group), Some(_)) => names(source, &format!("{group}.{name}")),
         _ => false,
@@ -154,11 +155,13 @@ pub fn install(plugins: &Path) -> Result<Vec<String>, String> {
         let name = file.file_stem().unwrap_or_default().to_string_lossy();
         let source = repo::read(&file)?;
         let extra = file.with_extension("toml");
+
         let extra = if extra.exists() {
             repo::read(&extra)?
         } else {
             String::new()
         };
+
         let folder = plugins.join(format!("example-{name}"));
         let manifest =
             manifest(&name, &source, &extra).map_err(|error| format!("{name}: {error}"))?;

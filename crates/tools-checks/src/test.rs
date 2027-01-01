@@ -138,9 +138,7 @@ fn test_lua(
     let mut folders = Vec::new();
 
     for folder in repo::all_plugin_folders()? {
-        if !selected
-            .is_none_or(|names| names.contains(&signing::name_of(&folder)))
-        {
+        if !selected.is_none_or(|names| names.contains(&signing::name_of(&folder))) {
             continue;
         }
 

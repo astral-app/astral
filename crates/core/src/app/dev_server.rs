@@ -301,7 +301,10 @@ fn is_asset(path: &str) -> bool {
 }
 
 fn pushed_files<'a>(body: &'a Value, key: &str) -> impl Iterator<Item = (&'a String, &'a Value)> {
-    body.get(key).and_then(Value::as_object).into_iter().flatten()
+    body.get(key)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
 }
 
 fn asset_bytes(asset: &Value) -> Result<Vec<u8>, String> {
@@ -425,6 +428,7 @@ pub fn write_plugin(plugins: &Path, body: &Value) -> Result<Pushed, Response> {
 
 fn put_plugin(request: &Request) -> Response {
     let plugins = PathBuf::from(hooks(|hooks| hooks.state_directory.clone())).join("plugins");
+
     let Pushed {
         identifier,
         skipped,
@@ -432,6 +436,7 @@ fn put_plugin(request: &Request) -> Response {
         Ok(pushed) => pushed,
         Err(refused) => return refused,
     };
+
     let directory = plugins.join(&identifier);
     let _ = std::fs::remove_file(directory.join("signature"));
     let reloaded = identifier.clone();

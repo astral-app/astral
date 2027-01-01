@@ -101,10 +101,7 @@ impl Flags {
     /// Fails when something was given that the command doesn't read.
     pub fn nothing_else(self) -> Result<Flags, String> {
         match self.rest.first() {
-            Some(argument) => Err(format!(
-                "astral {} does not take {argument}",
-                self.name
-            )),
+            Some(argument) => Err(format!("astral {} does not take {argument}", self.name)),
             None => Ok(self),
         }
     }
