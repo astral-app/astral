@@ -300,7 +300,7 @@ pub fn rules() -> Vec<Rule> {
         Rule::whole(
             "lua tests",
             |path| (under(path, &CORE_LUA) || under(path, &ADDON_LUA)) && !native(path),
-            |_, work| test::test_lua(work),
+            |_, work| test::test_changed_lua(work),
         ),
         Rule::whole(
             "signatures",

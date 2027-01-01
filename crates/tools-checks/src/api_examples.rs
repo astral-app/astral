@@ -130,7 +130,7 @@ fn manifest(name: &str, source: &str, extra: &str) -> Result<String, String> {
         name = "astral"
         id = "1"
     };
-    manifest.insert("id".into(), format!("example.{name}").into());
+    manifest.insert("id".into(), id_of(name).into());
     manifest.insert("name".into(), name.into());
     manifest.insert(
         PERMISSIONS_KEY.into(),
@@ -141,13 +141,18 @@ fn manifest(name: &str, source: &str, extra: &str) -> Result<String, String> {
     toml::to_string(&manifest).map_err(|error| error.to_string())
 }
 
-/// Puts every example into `plugins` as an addon of its own, and says how many there are.
-pub fn install(plugins: &Path) -> Result<usize, String> {
-    let files = files()?;
+/// The id of an example: an addon's id may not hold the underscores its file name has.
+fn id_of(name: &str) -> String {
+    format!("example.{}", name.replace('_', "-"))
+}
 
-    for file in &files {
+/// Puts every example into `plugins` as an addon of its own, and answers with their ids.
+pub fn install(plugins: &Path) -> Result<Vec<String>, String> {
+    let mut installed = Vec::new();
+
+    for file in files()? {
         let name = file.file_stem().unwrap_or_default().to_string_lossy();
-        let source = repo::read(file)?;
+        let source = repo::read(&file)?;
         let extra = file.with_extension("toml");
         let extra = if extra.exists() {
             repo::read(&extra)?
@@ -162,14 +167,20 @@ pub fn install(plugins: &Path) -> Result<usize, String> {
             .and_then(|()| std::fs::write(folder.join("manifest.toml"), manifest))
             .and_then(|()| std::fs::write(folder.join("main.lua"), source))
             .map_err(|error| format!("{}: {error}", folder.display()))?;
+        installed.push(id_of(&name));
     }
 
-    Ok(files.len())
+    Ok(installed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_example_gets_an_id_that_loads() {
+        assert_eq!(id_of("on_device"), "example.on-device");
+    }
 
     const SDK: &str = "function astral.files.info(name) end\nfunction astral.files.usage() end\nfunction astral.supports(path) end\n";
 

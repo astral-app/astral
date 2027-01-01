@@ -353,7 +353,13 @@ impl Dev {
     }
 
     pub fn push(&self, folder: &Path) -> Result<(), String> {
-        println!("{}", self.upload(folder)?);
+        let reply = self.upload(folder)?;
+        println!("{reply}");
+
+        for (file, reason) in skipped_files(&reply) {
+            eprintln!("{file} is not on the phone: {reason}");
+        }
+
         Ok(())
     }
 
@@ -395,7 +401,7 @@ impl Dev {
                 .map(|extension| extension.to_string_lossy().to_lowercase())
                 .unwrap_or_default();
 
-            if ["mp3", "m4a", "wav", "caf", "aac", "png", "webp"].contains(&extension.as_str())
+            if ["wgsl", "mp3", "m4a", "wav", "caf", "aac", "png", "webp"].contains(&extension.as_str())
                 && let (Ok(relative), Ok(data)) = (file.strip_prefix(folder), std::fs::read(file))
             {
                 assets.insert(repo::text(relative), STANDARD.encode(data));
@@ -524,6 +530,14 @@ impl Dev {
             std::thread::sleep(Duration::from_secs(1));
         }
     }
+}
+
+/// The files of a push the phone did not take, with its reasons.
+pub fn skipped_files(reply: &str) -> BTreeMap<String, String> {
+    serde_json::from_str::<Value>(reply)
+        .ok()
+        .and_then(|reply| serde_json::from_value(reply["skipped"].clone()).ok())
+        .unwrap_or_default()
 }
 
 fn print_indented(reply: &str) {

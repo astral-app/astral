@@ -37,6 +37,19 @@ fn substring_matches_rank_first_and_unrelated_entries_drop() {
 }
 
 #[test]
+fn a_short_word_is_no_match_for_a_long_one_that_starts_with_it() {
+    let status = entry("Better Status Indicators", "Shows who is not online");
+    let notifier = entry("Relationship Notifier", "Tells you who removed you");
+    let declutter = entry("Declutter", "Hides what you never use");
+    let translate = entry("Translate", "Translates messages");
+
+    assert_eq!(word_score("notification", &status), 0.0);
+    assert_eq!(word_score("notification", &notifier), 1.0);
+    assert_eq!(word_score("hidden", &declutter), 1.0);
+    assert_eq!(word_score("translation", &translate), 1.0);
+}
+
+#[test]
 fn similar_meaning_is_kept_without_shared_words() {
     let entries = [
         entry("YouTube Adblock", "Skips sponsored segments in embeds"),

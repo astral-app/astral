@@ -98,6 +98,17 @@ impl Flags {
         Ok(self)
     }
 
+    /// Fails when something was given that the command doesn't read.
+    pub fn nothing_else(self) -> Result<Flags, String> {
+        match self.rest.first() {
+            Some(argument) => Err(format!(
+                "astral {} does not take {argument}",
+                self.name
+            )),
+            None => Ok(self),
+        }
+    }
+
     pub fn get(&self, name: &str) -> String {
         self.values.get(name).cloned().unwrap_or_default()
     }

@@ -4,9 +4,6 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-[package.metadata.cargo-machete]
-ignored = ["workspace-hack"]
-
 [dependencies]
 
 [dependencies.astral-graphics]
@@ -16,7 +13,3 @@ path = "../graphics"
 version = "31"
 default-features = false
 features = ["wgsl-in"]
-
-[dependencies.workspace-hack]
-version = "0.1"
-path = "../workspace-hack"

@@ -50,10 +50,16 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether a stem is at least half of a word that starts with it, as "translat" is of "translation" but "not" isn't of
+/// "notification".
+fn is_enough_of(stem: &str, word: &str) -> bool {
+    stem.len() >= MINIMUM_STEM && word.starts_with(stem) && stem.len() * 2 >= word.len()
+}
+
 fn word_matches(query: &str, document: &str) -> bool {
     let (query, document) = (stem(query), stem(document));
 
-    document.starts_with(query) || (document.len() >= MINIMUM_STEM && query.starts_with(document))
+    document.starts_with(query) || is_enough_of(document, query)
 }
 
 fn document_words(entry: &Entry) -> Vec<String> {

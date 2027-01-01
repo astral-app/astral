@@ -231,12 +231,11 @@ fn safe_relative(path: &str) -> bool {
     !path.is_empty() && !path.starts_with('/') && !path.contains("..") && !path.contains('\\')
 }
 
-fn write_file(path: &Path, bytes: &[u8]) {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-
-    let _ = std::fs::write(path, bytes);
+fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    path.parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(path, bytes))
+        .map_err(|error| format!("Failed to write {}: {error}", path.display()))
 }
 
 fn extension(path: &str) -> &str {
@@ -246,12 +245,12 @@ fn extension(path: &str) -> &str {
         .unwrap_or_default()
 }
 
-fn write_source(path: &Path, source: &str) {
-    write_file(path, source.as_bytes());
-
+fn write_source(path: &Path, source: &str) -> Result<(), String> {
     if path.extension().is_some_and(|extension| extension == "lua") {
         let _ = std::fs::remove_file(path.with_extension("luac"));
     }
+
+    write_file(path, source.as_bytes())
 }
 
 fn put_plugin_settings(request: &Request) -> Response {
@@ -275,24 +274,87 @@ fn put_plugin_settings(request: &Request) -> Response {
     let directory = PathBuf::from(hooks(|hooks| hooks.state_directory.clone()))
         .join("plugins")
         .join(identifier);
-    write_file(&directory.join("settings.toml"), text.as_bytes());
+
+    if let Err(problem) = write_file(&directory.join("settings.toml"), text.as_bytes()) {
+        return error(500, &problem);
+    }
+
     super::refresh_settings();
 
     response(200, json!({ "applied": true }))
 }
 
-fn put_plugin(request: &Request) -> Response {
-    let body = &request.json;
+/// What a pushed addon left behind: its id, and the files that could not be taken, each with the reason.
+pub struct Pushed {
+    pub identifier: String,
+    pub skipped: BTreeMap<String, String>,
+}
 
+fn is_source(path: &str) -> bool {
+    let translation = path.starts_with("i18n/") && extension(path) == "toml";
+
+    extension(path) == "lua" || translation || path == "settings.toml"
+}
+
+fn is_asset(path: &str) -> bool {
+    ASSET_EXTENSIONS.contains(&extension(path))
+}
+
+fn pushed_files<'a>(body: &'a Value, key: &str) -> impl Iterator<Item = (&'a String, &'a Value)> {
+    body.get(key).and_then(Value::as_object).into_iter().flatten()
+}
+
+fn asset_bytes(asset: &Value) -> Result<Vec<u8>, String> {
+    let bytes = asset
+        .as_str()
+        .and_then(decode_base64)
+        .ok_or("the file is not readable")?;
+
+    if bytes.len() > MAX_ASSET_BYTES {
+        return Err(format!(
+            "{} KB is more than the {} KB a file may have",
+            bytes.len().div_ceil(1024),
+            MAX_ASSET_BYTES >> 10
+        ));
+    }
+
+    Ok(bytes)
+}
+
+/// Removes the files an earlier push left that are not part of the addon any more.
+fn remove_old(directory: &Path, folder: &Path, old: &dyn Fn(&str) -> bool) {
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            remove_old(directory, &path, old);
+            let _ = std::fs::remove_dir(&path);
+            continue;
+        }
+
+        let Ok(relative) = path.strip_prefix(directory) else {
+            continue;
+        };
+
+        if old(&relative.to_string_lossy()) {
+            let _ = std::fs::remove_file(path.with_extension("luac"));
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
+/// Writes a pushed addon to the plugins folder. A push that lists its modules or assets lists all of them, so
+/// others that are still there go.
+pub fn write_plugin(plugins: &Path, body: &Value) -> Result<Pushed, Response> {
     let (Some(manifest_text), Some(main_source)) = (
         body.get("manifest").and_then(Value::as_str),
         body.get("main").and_then(Value::as_str),
     ) else {
-        return error(400, "manifest and main are required");
+        return Err(error(400, "manifest and main are required"));
     };
 
     let Ok(manifest) = manifest_text.parse::<toml::Table>() else {
-        return error(400, "invalid manifest");
+        return Err(error(400, "invalid manifest"));
     };
 
     let identifier = manifest
@@ -303,57 +365,74 @@ fn put_plugin(request: &Request) -> Response {
     let main = manifest
         .get("main")
         .and_then(toml::Value::as_str)
-        .unwrap_or("main.lua")
-        .to_owned();
+        .unwrap_or("main.lua");
 
     if identifier.is_empty()
         || identifier.contains('/')
         || identifier.contains("..")
         || main.contains('/')
     {
-        return error(400, "invalid manifest");
+        return Err(error(400, "invalid manifest"));
     }
 
-    let directory = PathBuf::from(hooks(|hooks| hooks.state_directory.clone()))
-        .join("plugins")
-        .join(&identifier);
-    write_file(&directory.join("manifest.toml"), manifest_text.as_bytes());
-    write_source(&directory.join(&main), main_source);
+    let directory = plugins.join(&identifier);
+    let full = |problem: String| error(500, &problem);
+    write_file(&directory.join("manifest.toml"), manifest_text.as_bytes()).map_err(full)?;
+    write_source(&directory.join(main), main_source).map_err(full)?;
+    let mut skipped = BTreeMap::new();
 
-    for (path, module) in body
-        .get("modules")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        let translation = path.starts_with("i18n/") && extension(path) == "toml";
-        let settings_schema = path == "settings.toml";
-
-        if let Some(source) = module.as_str().filter(|_| {
-            (extension(path) == "lua" || translation || settings_schema) && safe_relative(path)
-        }) {
-            write_source(&directory.join(path), source);
-        }
-    }
-
-    for (path, asset) in body
-        .get("assets")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        let Some(encoded) = asset
-            .as_str()
-            .filter(|_| ASSET_EXTENSIONS.contains(&extension(path)) && safe_relative(path))
-        else {
-            continue;
+    for (path, module) in pushed_files(body, "modules") {
+        let written = match module.as_str() {
+            Some(source) if is_source(path) && safe_relative(path) => {
+                write_source(&directory.join(path), source)
+            }
+            _ => Err("an addon can't have this file".to_owned()),
         };
 
-        if let Some(bytes) = decode_base64(encoded).filter(|bytes| bytes.len() <= MAX_ASSET_BYTES) {
-            write_file(&directory.join(path), &bytes);
+        if let Err(reason) = written {
+            skipped.insert(path.clone(), reason);
         }
     }
 
+    for (path, asset) in pushed_files(body, "assets") {
+        let written = if is_asset(path) && safe_relative(path) {
+            asset_bytes(asset).and_then(|bytes| write_file(&directory.join(path), &bytes))
+        } else {
+            Err("an addon can't have this file".to_owned())
+        };
+
+        if let Err(reason) = written {
+            skipped.insert(path.clone(), reason);
+        }
+    }
+
+    let gone = |key: &str, path: &str| {
+        body.get(key)
+            .and_then(Value::as_object)
+            .is_some_and(|files| !files.contains_key(path))
+    };
+
+    remove_old(&directory, &directory, &|path| {
+        (is_source(path) && path != main && gone("modules", path))
+            || (is_asset(path) && gone("assets", path))
+    });
+
+    Ok(Pushed {
+        identifier,
+        skipped,
+    })
+}
+
+fn put_plugin(request: &Request) -> Response {
+    let plugins = PathBuf::from(hooks(|hooks| hooks.state_directory.clone())).join("plugins");
+    let Pushed {
+        identifier,
+        skipped,
+    } = match write_plugin(&plugins, &request.json) {
+        Ok(pushed) => pushed,
+        Err(refused) => return refused,
+    };
+    let directory = plugins.join(&identifier);
     let _ = std::fs::remove_file(directory.join("signature"));
     let reloaded = identifier.clone();
     on_main(move || {
@@ -364,7 +443,7 @@ fn put_plugin(request: &Request) -> Response {
     match plugin_named(&identifier) {
         Some(plugin) => response(
             200,
-            json!({"id": identifier, "running": plugin.get("running").and_then(Value::as_bool).unwrap_or(false), "error": field(&plugin, "error")}),
+            json!({"id": identifier, "running": plugin.get("running").and_then(Value::as_bool).unwrap_or(false), "error": field(&plugin, "error"), "skipped": skipped}),
         ),
         None => error(500, "the plugin did not load"),
     }
@@ -398,8 +477,10 @@ pub fn put_pack_file(state: &Path, body: &Value) -> Response {
         return error(400, "the file is not readable or too large");
     };
 
-    write_file(&directory.join(file), &bytes);
-    response(200, json!({ "written": file }))
+    match write_file(&directory.join(file), &bytes) {
+        Ok(()) => response(200, json!({ "written": file })),
+        Err(problem) => error(500, &problem),
+    }
 }
 
 fn logs(request: &Request) -> Response {
