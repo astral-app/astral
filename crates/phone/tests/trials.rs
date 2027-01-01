@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use astral_phone::hunt::effect::{Effect, Search, outlined};
 use astral_phone::judge::day::Way;
 use astral_phone::judge::drafts::{Draft, Interruption, is_safe};
 use astral_phone::judge::modes::Action;
@@ -447,4 +448,82 @@ fn a_callback_that_changes_something_is_told_apart() {
     let found = old_in("changing", CHANGING);
     assert_eq!(found.len(), 1, "{}", json!(found));
     assert!(found[0].changes_each_time);
+}
+
+const EFFECT_TRIES: usize = 60;
+
+const SHOWS_THE_FIRST: &str = r#"
+local seen = false
+
+astral.events.on(astral.Event.MessageCreate, fn()
+	seen = true
+	astral.ui.refresh()
+end)
+
+astral.ui.insert({ id = "message.content:" }, fn()
+	return seen and { type = "text", text = "seen" } or nil
+end)
+"#;
+
+const ONLY_LISTENS: &str = r#"
+local heard = 0
+
+astral.events.on(astral.Event.MessageCreate, fn()
+	heard += 1
+end)
+"#;
+
+const ADDS_TO_MENU: &str = r#"
+astral.ui.message_action("Count words", fn() end)
+"#;
+
+fn effect_of(name: &str, source: &str) -> (Option<Effect>, usize) {
+    let (mut simulator, root) = phone_with(name, source, &json!({}), fast_clock::answer);
+    add_screens(&mut simulator);
+    let mut search = Search::begin(&mut simulator, PLUGIN, 1).expect("a search");
+
+    for _ in 0..EFFECT_TRIES {
+        search.step(&mut simulator);
+    }
+
+    let found = search.report().found;
+    search.end(&mut simulator);
+    let nodes = found.as_ref().map_or(0, |effect| {
+        hunt::prepare(&mut simulator, PLUGIN, &effect.attempt);
+
+        for deed in &effect.attempt.deeds {
+            hunt::act(&mut simulator, PLUGIN, deed);
+        }
+
+        hunt::finish(&mut simulator);
+        simulator.tick(simulator.now_ms() + 1000.0);
+
+        outlined(&mut simulator, PLUGIN, &effect.contrasts).len()
+    });
+    let _ = std::fs::remove_dir_all(root);
+
+    (found, nodes)
+}
+
+#[test]
+fn a_text_that_waits_for_a_message_is_found_and_outlined() {
+    let (found, nodes) = effect_of("waits", SHOWS_THE_FIRST);
+    let found = found.expect("an effect");
+    assert!(found.is_noticed(), "{}", json!(found));
+    assert_eq!(found.attempt.deeds.len(), 1, "{}", json!(found));
+    assert!(nodes > 0, "{}", json!(found));
+}
+
+#[test]
+fn a_row_in_the_menu_of_a_message_is_found() {
+    let (found, nodes) = effect_of("menu", ADDS_TO_MENU);
+    let found = found.expect("an effect");
+    assert_eq!(found.attempt.deeds.len(), 1, "{}", json!(found));
+    assert_eq!(nodes, 1, "{}", json!(found));
+}
+
+#[test]
+fn an_addon_that_only_listens_shows_nothing() {
+    let (found, _) = effect_of("listens", ONLY_LISTENS);
+    assert!(found.is_none(), "{}", json!(found));
 }

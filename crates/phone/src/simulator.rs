@@ -882,6 +882,12 @@ impl Simulator {
         routes::find(route, self.android).is_some_and(|screen| self.library.has(screen.capture))
     }
 
+    /// Whether an element on the screen `route` names has one of `identifiers`.
+    pub fn screen_shows_any(&self, route: &str, identifiers: &BTreeSet<String>) -> bool {
+        routes::find(route, self.android)
+            .is_some_and(|screen| self.library.shows_any(screen.capture, identifiers))
+    }
+
     pub fn channel(&self) -> &str {
         &self.channel
     }
@@ -2508,6 +2514,7 @@ impl Simulator {
         }
 
         text.clone_into(&mut self.draft);
+        app::composer_styles(text);
         self.stale = true;
     }
 
