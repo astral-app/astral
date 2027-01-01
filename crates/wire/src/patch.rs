@@ -1,6 +1,7 @@
 use super::fast_map::HashMap;
 use super::tag::{Op, Tag};
 use core::ffi::{c_char, c_int};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::ffi::CString;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +31,7 @@ const MAX_PREFIX_LENGTH: usize = 256;
 const PATCHED_CAPACITY: usize = 4096;
 const ORDER_SLACK: usize = 4;
 const SEEN_CAPACITY: usize = 4096;
+const UNNAMED_CAPACITY: usize = 8192;
 const RAW_CAPACITY: usize = 40;
 const EVENTS_CAPACITY: usize = 512;
 const OUTLINE_CAPACITY: usize = 512;
@@ -171,6 +173,19 @@ impl Patched {
             || super::relative::is_relative(&self.kind)
     }
 
+    /// The node's own identifier, which a node found by a path only has in Discord's tree.
+    fn own_identifier(&self, id: i32) -> Cow<'_, [u8]> {
+        if !self.is_found_by_path() {
+            return Cow::Borrowed(&self.identifier);
+        }
+
+        Cow::Owned(
+            super::children::node_record(id)
+                .map(|record| record.identifier.into_bytes())
+                .unwrap_or_default(),
+        )
+    }
+
     fn add_lead(&mut self, lead: Lead) {
         let is_known = self.led_from.contains(&lead)
             || (self.identifier == lead.identifier && self.kind == lead.path);
@@ -233,6 +248,8 @@ struct State {
     prefixes: Arc<PatchPrefixes>,
     patched: HashMap<i32, Patched>,
     seen: HashMap<i32, Patched>,
+    /// What Discord gave the elements without an identifier, for a path that leads there later.
+    unnamed: HashMap<i32, SavedProps>,
     scaled: OwnedNodes<ScaledText>,
     labeled: OwnedNodes<Labeled>,
     wrappers: HashMap<i32, Vec<(i32, Patched)>>,
@@ -286,6 +303,7 @@ fn forget_node(state: &mut State, gone: i32) {
     orphan_wrappers(state, gone);
     state.patched.remove(&gone);
     state.seen.remove(&gone);
+    state.unnamed.remove(&gone);
     state.scaled.forget(gone);
     state.anchors.remove(&gone);
     state.text_sizes.remove(&gone);
@@ -409,6 +427,69 @@ fn note_known_anchors(state: &mut State) {
     }
 }
 
+/// Finds the elements drawn earlier that the paths of the addons lead to.
+fn promote_led_to(state: &mut State) -> bool {
+    if state.prefixes.paths.is_empty() {
+        return false;
+    }
+
+    let named = state.seen.iter().chain(&state.patched);
+    let mut leads = Vec::new();
+
+    for (id, element) in named {
+        let identifier = element.own_identifier(*id);
+
+        for (_, path) in path_matches(&state.prefixes, &identifier) {
+            let target =
+                super::insert::follow_path(core::ptr::null(), &[], *id, &path, &mut Vec::new());
+
+            if target > 0 {
+                leads.push((
+                    target,
+                    Lead {
+                        identifier: identifier.to_vec(),
+                        path,
+                    },
+                ));
+            }
+        }
+    }
+
+    let mut promoted = false;
+
+    for (target, lead) in leads {
+        if let Some(patched) = state.patched.get_mut(&target) {
+            let known = patched.led_from.len();
+            patched.add_lead(lead);
+            promoted |= patched.led_from.len() > known;
+            continue;
+        }
+
+        let saved = match state.seen.remove(&target) {
+            Some(seen) => seen.saved,
+            None => match state.unnamed.remove(&target) {
+                Some(saved) => saved,
+                None => continue,
+            },
+        };
+
+        insert_patched(
+            state,
+            target,
+            Patched {
+                identifier: lead.identifier,
+                kind: lead.path,
+                originals: originals_in(&saved),
+                saved,
+                ..Patched::default()
+            },
+        );
+        promoted = true;
+    }
+
+    promoted
+}
+
 fn promote_seen(state: &mut State) -> bool {
     note_known_anchors(state);
     let matching: Vec<(i32, Option<Vec<u8>>)> = state
@@ -436,7 +517,7 @@ fn promote_seen(state: &mut State) -> bool {
         }
     }
 
-    promoted
+    promote_led_to(state) || promoted
 }
 
 /// The newest drawn node a registered selector covers, by its identifier and type.
@@ -841,6 +922,7 @@ fn patch_ancestors(
         }
 
         state.seen.remove(&target);
+        state.unnamed.remove(&target);
         insert_patched(state, target, patched);
     }
 }
@@ -1189,6 +1271,55 @@ fn remember_seen(
     }
 
     state.seen.insert(span.id, seen);
+}
+
+fn remember_unnamed(state: &mut State, span: &Span, data: &[u8]) {
+    if state.unnamed.len() >= UNNAMED_CAPACITY && !state.unnamed.contains_key(&span.id) {
+        return;
+    }
+
+    let mut saved = SavedProps::default();
+    save_props(&mut saved, data, span);
+    state.unnamed.insert(span.id, saved);
+}
+
+fn save_props(saved: &mut SavedProps, bytes: &[u8], span: &Span) {
+    let (mut cursor, count) = super::format::property_cursor(bytes, span);
+
+    for _ in 0..count {
+        if cursor.failed() {
+            break;
+        }
+
+        let property = cursor.read16();
+        let tag = cursor.read8();
+        let start = cursor.offset();
+        cursor.skip_value(tag, 0);
+
+        let Some(value) = bytes.get(start..cursor.offset()) else {
+            break;
+        };
+
+        saved.store(property, tag, value);
+    }
+}
+
+fn originals_in(saved: &SavedProps) -> [Option<RawProp>; SLOTS] {
+    let properties = properties::current();
+    let mut originals: [Option<RawProp>; SLOTS] = Default::default();
+
+    for slot in Slot::ALL {
+        if let Saved::Value(tag, value) = saved.get(slot.property(&properties))
+            && value.len() <= slot.capacity()
+        {
+            originals[slot.index()] = Some(RawProp {
+                tag,
+                value: value.to_vec(),
+            });
+        }
+    }
+
+    originals
 }
 
 fn capture_originals(
@@ -2564,7 +2695,10 @@ fn remember_early_nodes(bytes: *const u8, spans: &[Span]) {
         note_text_sizes(state, bytes, spans);
 
         for span in spans.iter().filter(|span| span.op == Op::Create) {
-            let Some((identifier, kind)) = patch_identifier(batch_of(bytes, span), span) else {
+            let data = batch_of(bytes, span);
+
+            let Some((identifier, kind)) = patch_identifier(data, span) else {
+                remember_unnamed(state, span, data);
                 continue;
             };
 
@@ -2612,6 +2746,10 @@ pub unsafe fn wire_patch_nodes(
 
                 if let Some(patched) = state.patched.get_mut(&span.id) {
                     capture_originals(data, span, patched, &properties);
+                }
+
+                if let Some(saved) = state.unnamed.get_mut(&span.id) {
+                    save_props(saved, data, span);
                 }
 
                 retarget(state, bytes, spans, span, data);
@@ -2677,6 +2815,10 @@ pub unsafe fn wire_patch_nodes(
             }
 
             let Some((identifier, kind)) = patch_identifier(data, span) else {
+                if !state.patched.contains_key(&span.id) {
+                    remember_unnamed(state, span, data);
+                }
+
                 continue;
             };
 

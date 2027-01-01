@@ -7,7 +7,8 @@ use std::sync::Mutex;
 use astral_wire::abi::{AstralNodePatch, AstralPatchTarget, PATCH_OPACITY};
 
 use astral_wire::insert::{
-    AstralInsertNode, INSERT_TEXT, astral_wire_set_insert_prefixes, astral_wire_set_node_inserter,
+    AstralInsertNode, INSERT_TEXT, astral_wire_refresh_node_inserts,
+    astral_wire_set_insert_prefixes, astral_wire_set_node_inserter,
 };
 
 use astral_wire::out::AstralWireBuffer;
@@ -135,4 +136,42 @@ fn two_hundred_patches_all_reach_their_element() {
         .collect();
 
     assert_eq!(*PATCHED.lock().expect("patched"), expected);
+}
+
+#[test]
+fn an_addon_inserts_near_a_row_that_another_already_uses() {
+    let insert_by = |paths: &[&CStr]| {
+        let pointers: Vec<*const c_char> = paths.iter().map(|path| path.as_ptr()).collect();
+        unsafe { astral_wire_set_insert_prefixes(pointers.as_ptr(), pointers.len()) };
+    };
+    const BESIDE: &CStr = c"place.0:\x1f+";
+    const AROUND: &CStr = c"place.0:\x1f^";
+
+    astral_wire_set_node_inserter(Some(insert_label));
+    insert_by(&[BESIDE]);
+    let mut batch = screen_with(1);
+    batch.create(FIRST_NODE + 1, "view", 0);
+    batch.create(FIRST_NODE + 2, "view", 0);
+    batch.children(FIRST_NODE + 2, &[FIRST_NODE, FIRST_NODE + 1]);
+    assert!(rewritten(&batch).contains("by "));
+
+    insert_by(&[BESIDE, AROUND]);
+    let mut buffer = AstralWireBuffer {
+        bytes: null_mut(),
+        length: 0,
+    };
+    assert_ne!(
+        unsafe { astral_wire_refresh_node_inserts(&mut buffer) },
+        0,
+        "the second addon draws without Discord drawing the row again"
+    );
+    let bytes = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) };
+    assert!(String::from_utf8_lossy(bytes).contains("by "));
+    unsafe { astral_wire_buffer_free(&mut buffer) };
+
+    assert_eq!(
+        unsafe { astral_wire_refresh_node_inserts(&mut buffer) },
+        0,
+        "and only once"
+    );
 }

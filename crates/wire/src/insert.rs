@@ -304,6 +304,8 @@ struct PathBase {
     resolved: i32,
     searched: Vec<i32>,
     user: u64,
+    /// Whether other paths may lead from here since it was last followed.
+    has_new_paths: bool,
 }
 
 impl PathBase {
@@ -489,6 +491,11 @@ pub unsafe fn astral_wire_set_insert_prefixes(prefixes: *const *const c_char, co
     let prefixes = unsafe { c_strings(prefixes, count, MAX_PREFIX_LENGTH) };
     with_state(|state| {
         state.prefixes = Arc::new(InsertPrefixes::new(&prefixes));
+
+        for base in &mut state.bases {
+            base.has_new_paths = true;
+        }
+
         state.adopt_seen();
     });
 }

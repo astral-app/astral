@@ -144,6 +144,7 @@ pub(super) fn note_base(state: &mut State, node: i32, identifier: &[u8], user: u
         resolved: 0,
         searched: Vec::new(),
         user,
+        has_new_paths: false,
     };
 
     match state

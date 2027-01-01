@@ -119,11 +119,16 @@ pub(super) fn resolve_paths(
         .collect();
 
     for base in &mut bases {
-        match state.targets.get(&base.resolved) {
-            Some(target) if !target.left_behind => continue,
-            None if !base.may_resolve(&relisted) => continue,
-            _ => {}
+        let is_settled = match state.targets.get(&base.resolved) {
+            Some(target) => !target.left_behind,
+            None => !base.may_resolve(&relisted),
+        };
+
+        if is_settled && !core::mem::take(&mut base.has_new_paths) {
+            continue;
         }
+
+        base.has_new_paths = false;
 
         base.searched.clear();
         insert_at_paths(state, bytes, spans, base, writer);
