@@ -20,6 +20,8 @@ pub struct Started {
     pub place: Option<Rc<str>>,
     /// The addons whose event it answers.
     pub answers: Option<Senders>,
+    /// The recorded call or run that started it, while the studio records.
+    pub cause: Option<u64>,
 }
 
 /// A function a plugin gave to work that answers later.
@@ -70,6 +72,7 @@ pub(crate) fn answering(answers: Option<&Senders>) -> Option<Started> {
     answers.map(|answers| Started {
         place: None,
         answers: Some(answers.clone()),
+        cause: None,
     })
 }
 
@@ -103,7 +106,10 @@ fn joined(line: &str, outer: &str) -> Rc<str> {
 /// The plugin line that is running, and what started the work it is part of.
 pub fn here(lua: &mut Lua, plugin: &Plugin) -> Option<Started> {
     let Some(line) = running_line(lua) else {
-        return plugin.started.clone();
+        return plugin.started.clone().map(|started| Started {
+            cause: super::activity::cause(),
+            ..started
+        });
     };
 
     let outer = plugin.started.as_ref();
@@ -116,6 +122,7 @@ pub fn here(lua: &mut Lua, plugin: &Plugin) -> Option<Started> {
     Some(Started {
         place: Some(place),
         answers: outer.and_then(|outer| outer.answers.clone()),
+        cause: super::activity::cause(),
     })
 }
 
@@ -132,7 +139,11 @@ pub fn leave_task(lua: &mut Lua) -> Outcome {
     let plugin = unsafe { &mut *plugin_of(lua) };
     let place = lua.text(1).map(Rc::from);
     let answers = plugin.started.take().and_then(|started| started.answers);
-    plugin.started = (place.is_some() || answers.is_some()).then_some(Started { place, answers });
+    plugin.started = (place.is_some() || answers.is_some()).then_some(Started {
+        place,
+        answers,
+        cause: None,
+    });
 
     Ok(0)
 }

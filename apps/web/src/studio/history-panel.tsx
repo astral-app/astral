@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, flush, onSettled } from 'solid-js';
 
 import type { Session } from './session';
 
@@ -12,10 +12,12 @@ import {
 	type PastScreen,
 	causeText,
 	joinMoments,
-	momentLines,
+	type Chain,
 	momentTime,
 	refreshAdvice,
 	shortValue,
+	stepBar,
+	stepTime,
 } from './journal';
 
 const REFRESH_MS = 500;
@@ -40,17 +42,21 @@ export function HistoryPanel(props: HistoryPanelProps) {
 	const control = props.session.control;
 	const shown = () => (control.phone.past ? past() : null);
 	const newestFirst = createMemo(() => moments().toReversed());
-	const lines = createMemo(() => {
-		const index = moments().findIndex((moment) => moment.id === chosen());
-
-		return index < 0
-			? []
-			: momentLines(moments()[index], moments()[index + 1], control.activity.entries);
-	});
-
+	const [chain, setChain] = createSignal<Chain | null>(null);
+	const steps = () => chain()?.steps ?? [];
+	const origin = createMemo(() => moments().find((moment) => moment.id === chain()?.origin));
 	const calledRefresh = createMemo(() =>
-		lines().some((line) => line.kind === 'call' && line.text.includes('ui.refresh')),
+		steps().some((step) => step.kind === 'call' && step.text.startsWith('ui.refresh')),
 	);
+
+	async function follow() {
+		const id = chosen();
+		const found = id === null ? null : await control.chain(id).catch(() => null);
+
+		if (id === chosen()) {
+			setChain(found);
+		}
+	}
 
 	async function refresh() {
 		if (!control.phone.on || document.hidden) {
@@ -61,6 +67,7 @@ export function HistoryPanel(props: HistoryPanelProps) {
 			setRecent(control.phone.recentFrames());
 		}
 
+		void follow();
 		const known = moments();
 		const last = known.at(-1)?.id ?? 0;
 		const listed = await control.journal(Math.max(0, last - 1)).catch(() => null);
@@ -103,6 +110,8 @@ export function HistoryPanel(props: HistoryPanelProps) {
 		const asked = looking;
 
 		setChosen(moment.id);
+		flush();
+		void follow();
 		const screen = await control.look(moment.id);
 
 		if (asked === looking) {
@@ -156,7 +165,7 @@ export function HistoryPanel(props: HistoryPanelProps) {
 
 	return (
 		<div class='history-panel' ref={(element) => (panel = element)}>
-			<div class='console-row'>
+			<div class='console-row history-actions'>
 				<Show
 					when={shown() || scrubbed() !== null}
 					fallback={<span class='console-muted'>Pick a moment to see its screen.</span>}
@@ -273,18 +282,42 @@ export function HistoryPanel(props: HistoryPanelProps) {
 									>
 										Follow it in Flow
 									</Button>
-									<For each={lines()}>
-										{(line) => (
-											<div class='timeline-entry'>
+									<Show when={origin()}>
+										{(cause) => (
+											<button
+												type='button'
+												class='silence-line'
+												onClick={() => void look(cause())}
+											>
+												Set off by: {causeText(cause().cause)}
+											</button>
+										)}
+									</Show>
+									<For each={steps()}>
+										{(step) => (
+											<div
+												class='timeline-entry chain-step'
+												style={{ '--depth': step.depth }}
+											>
 												<span
 													class={[
 														'timeline-kind',
-														`timeline-${line.kind}`,
+														`timeline-${step.kind}`,
 													]}
 												>
-													{line.kind}
+													{step.kind}
 												</span>
-												<code>{line.text}</code>
+												<code>{step.text}</code>
+												<span class='console-muted chain-time'>
+													{stepTime(step)}
+												</span>
+												<Show when={stepBar(steps(), step)}>
+													{(bar) => (
+														<span class='chain-bar'>
+															<span style={bar()} />
+														</span>
+													)}
+												</Show>
 											</div>
 										)}
 									</For>

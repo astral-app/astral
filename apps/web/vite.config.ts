@@ -43,4 +43,5 @@ export default defineConfig({
 	},
 	// Addon icons and screenshots live elsewhere in the repository.
 	server: { fs: { allow: [repoRoot] } },
+	preview: { host: '127.0.0.1' },
 });

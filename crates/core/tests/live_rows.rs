@@ -534,7 +534,7 @@ fn rows_nobody_remembers_come_from_the_store_until_discord_lists_them() {
 
 #[test]
 fn other_addons_get_a_turn_between_two_live_lists() {
-    const TWO: &str = "told = {}\nlocal fn follow(name) return astral.live({ from = 'relationships', on_change = fn() table.insert(told, name) end }) end\nfirst = follow('a')\nsecond = follow('b')\nfn heard() local said = table.concat(told, ',') told = {} return said end\n";
+    const TWO: &str = "told = {}\nlocal fn follow(name) return astral.live({ from = 'relationships', on_change = fn() table.insert(told, name) end }) end\nfirst = follow('a')\nsecond = follow('b')\nfn heard() if #told < 2 then return '' end local said = table.concat(told, ',') told = {} return said end\n";
     let root = support::work("live-turns");
     let turn = start(&root, TWO, None);
     hear(&ready(ME, &[friend(1, 1)]));

@@ -39,7 +39,7 @@ import { appsOnPhone, installApp } from './sim/phone-apps';
 import { PhoneSounds } from './sim/phone-sounds';
 import { playVoice, stopVoice } from './sim/voice-player';
 import { type PackageFiles, readDataPackage } from './sim/data-package';
-import type { Moment, PastScreen, WrittenScenario } from './journal';
+import type { Chain, Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 import type { Why } from './why';
@@ -379,6 +379,15 @@ export class PhoneControl {
 		this.phone.recall(past?.frame ?? null);
 
 		return past;
+	}
+
+	/**
+	 * Reads what a moment set in motion, also what came after later moments.
+	 * @param moment The moment.
+	 * @returns Its callbacks, calls and changes of the screen.
+	 */
+	async chain(moment: number): Promise<Chain> {
+		return (await this.phone.tool('phone_journal', { kind: 'chain', moment })) as Chain;
 	}
 
 	/**

@@ -3,6 +3,7 @@ mod bridge;
 pub mod bridge_log;
 mod busy;
 pub mod came_from;
+pub mod chain;
 mod chaos;
 mod choices;
 mod controls;
