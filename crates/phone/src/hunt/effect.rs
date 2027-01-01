@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::mutate::simpler;
+use super::place::Place;
 use super::samples::samples;
 use super::{Attempt, Deed, Hunt, screens};
 
@@ -165,6 +166,8 @@ impl Contrast {
 pub struct Effect {
     pub attempt: Attempt,
     pub contrasts: Vec<Contrast>,
+    /// Where it was found.
+    pub place: Place,
 }
 
 impl Effect {
@@ -400,6 +403,7 @@ pub struct Search {
     doubts: BTreeMap<Sign, usize>,
     noise: Noise,
     tries: usize,
+    place: Place,
     found: Option<Effect>,
 }
 
@@ -426,6 +430,7 @@ impl Search {
             doubts: BTreeMap::new(),
             noise: Noise::new(),
             tries: 0,
+            place: Place::of(simulator),
             found: None,
         };
 
@@ -564,6 +569,7 @@ impl Search {
         Some(Effect {
             attempt: attempt.with(attempt.deeds[..step].to_vec()),
             contrasts,
+            place: self.place.clone(),
         })
     }
 
