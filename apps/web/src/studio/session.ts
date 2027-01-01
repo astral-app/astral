@@ -1,3 +1,4 @@
+import type { StudioPlace } from './word-trail';
 import type { AddonFile } from './workspace/addon-files';
 import { mediaKey, pushedMedia } from './workspace/plugin-media';
 import { MAIN_FILE, pluginCode, shippedFiles, type PluginFiles } from './workspace/plugin-files';
@@ -141,6 +142,7 @@ export class Session {
 	#denied = cell<string[]>([]);
 	#olderApi = cell('');
 	#consoleTab = cell<ConsoleTab>('log');
+	#place = cell<StudioPlace | null>(null);
 	#ready = cell(false);
 	#phoneShown = false;
 	#entries = cell(new Map<string, ApiEntry>());
@@ -497,6 +499,13 @@ export class Session {
 	}
 	set consoleTab(value: ConsoleTab) {
 		this.#consoleTab.set(value);
+	}
+	/** A place asked for on the phone, until the editor or History shows it. */
+	get place(): StudioPlace | null {
+		return this.#place.get();
+	}
+	set place(value: StudioPlace | null) {
+		this.#place.set(value);
 	}
 	get ready() {
 		return this.#ready.get();

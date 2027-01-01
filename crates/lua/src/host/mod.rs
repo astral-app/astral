@@ -94,6 +94,7 @@ mod switches;
 mod synced_settings;
 pub mod taps;
 pub mod test_globals;
+pub mod text_origins;
 pub mod text_style;
 pub mod theme;
 pub mod theme_elements;
@@ -1392,11 +1393,13 @@ fn note_answer(lua: &mut Lua, owner: &str, stage: &str, depth: usize) {
             .ok()
             .filter(|_| number >= LOWEST_COLOR)
         {
-            provenance::answered(owner, stage, provenance::Answer::Color(color));
+            provenance::answered(owner, stage, provenance::Answer::Color(color), 0);
         }
     } else if lua.is_string(-1) {
+        let origin = lua.origin_at(-1).id();
+
         if let Some(text) = lua.text(-1) {
-            provenance::answered(owner, stage, provenance::Answer::Text(text));
+            provenance::answered(owner, stage, provenance::Answer::Text(text), origin);
         }
     } else if lua.is_table(-1) && depth > 0 {
         lua.push_nil();
@@ -1422,6 +1425,10 @@ pub(crate) fn call_started(
     results: c_int,
     stage: &str,
 ) -> bool {
+    if text_origins::is_on() && !SETUP_STAGES.contains(&stage) {
+        text_origins::hand_over(unsafe { &*plugin }, arguments, stage);
+    }
+
     run_stage(plugin, started, results, stage, |sandbox| {
         match sandbox.call(arguments, results) {
             Some(message) => Ran::Failed(message),
@@ -3501,6 +3508,7 @@ fn deliver_network_response(request: u64, result: &Value) {
         lua.push_json(&refused, 0);
     }
 
+    text_origins::is_answered(request);
     callback.call_or_stop(plugin, 1, 0, "network callback");
 }
 
