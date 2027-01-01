@@ -191,3 +191,88 @@ fn a_long_loop_keeps_only_a_few_values() {
     assert_eq!(earlier.as_array().map(Vec::len), Some(20));
     ask(&mut simulator, &json!({ "command": "unwatch" }));
 }
+
+#[test]
+fn a_followed_expression_is_read_without_running_code() {
+    let _only = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = Folder::new(
+        "followed",
+        r#"local read = 0
+local waiting = setmetatable({ first = { count = 1 } }, {
+	__len = function() read += 1 return 99 end,
+	__index = function() read += 1 return 5 end,
+})
+local token = "abc"
+local total = 0
+
+local fn on_typing(event)
+	total += 1
+	waiting[total] = event.data.user_id .. #token
+	return read
+end
+
+local fn never()
+	print("never")
+end
+
+astral.events.on(astral.Event.Gateway, on_typing, { "TYPING_START" })
+"#,
+    );
+    let mut simulator = phone(&folder.0);
+    let wanted = [
+        "#waiting",
+        "waiting.first.count",
+        "waiting[2]",
+        "waiting.nothing",
+        "token",
+        "read",
+        "print(1)",
+        "elsewhere",
+    ];
+    ask(
+        &mut simulator,
+        &json!({ "command": "follow", "expressions": wanted }),
+    );
+    let first = ask(&mut simulator, &json!({ "command": "values", "seen": 0 }));
+    assert_eq!(
+        first["followed"][0]["problem"],
+        "No function that ran uses waiting yet."
+    );
+    let written = &first["written"][PLUGIN];
+    assert_eq!(written["lines"][0], 1);
+    assert_eq!(
+        written["functions"],
+        json!([
+            { "name": "__len", "from": 3, "to": 3 },
+            { "name": "__index", "from": 4, "to": 4 },
+            { "name": "on_typing", "from": 9, "to": 13 },
+            { "name": "never", "from": 15, "to": 17 },
+        ])
+    );
+
+    types(&mut simulator, "777");
+    types(&mut simulator, "888");
+    let used = ask(
+        &mut simulator,
+        &json!({ "command": "values", "seen": first["revision"] }),
+    );
+    let said = |index: usize| {
+        let found = &used["followed"][index];
+        found["value"]
+            .as_str()
+            .or(found["problem"].as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    assert_eq!(said(0), "2");
+    assert_eq!(said(1), "1");
+    assert_eq!(said(2), "\"8883\"");
+    assert_eq!(said(3), "nil");
+    assert_eq!(said(4), "hidden");
+    assert!(said(6).starts_with("Write a name"), "{}", said(6));
+    assert!(said(7).starts_with("No function"), "{}", said(7));
+    let before = said(5);
+    let again = ask(&mut simulator, &json!({ "command": "values", "seen": 0 }));
+    assert_eq!(again["followed"][5]["value"], before.as_str());
+    ask(&mut simulator, &json!({ "command": "unwatch" }));
+}

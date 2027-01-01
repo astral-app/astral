@@ -6,6 +6,7 @@ import type { Session } from '~/studio/session';
 
 import { type Attempt, type Crash, hunt } from './hunt';
 import { type Learned, keepLearned, learnedAbout, withFailed } from './learned-steps';
+import { Pressure } from './pressure';
 import { ruleFiles } from './test-files';
 
 const QUIET_KEY = 'astral.studio.quiet-hunt';
@@ -128,11 +129,13 @@ async function battery(): Promise<Battery | undefined> {
 class QuietHunt {
 	#phone: SimulatedPhone | undefined;
 	#isOver = false;
+	readonly #pressure = new Pressure();
 
 	constructor(private readonly session: Session) {}
 
 	stop() {
 		this.#isOver = true;
+		this.#pressure.stop();
 		this.#phone?.stop();
 	}
 
@@ -157,6 +160,12 @@ class QuietHunt {
 	}
 
 	async #hunt(length: number) {
+		await this.#pressure.eased();
+
+		if (this.#isOver) {
+			return;
+		}
+
 		const { phone, plugin } = await this.session.control.spare();
 
 		this.#phone = phone;
@@ -192,6 +201,7 @@ class QuietHunt {
 					await this.#keep(phone, plugin, before);
 				}
 
+				await this.#pressure.eased();
 				await idle();
 
 				return !this.#isOver && performance.now() < ends;

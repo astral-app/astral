@@ -9,8 +9,11 @@ use astral_lint::syntax::concrete::{TokenKind, tokens};
 use serde_json::{Value, json};
 
 use crate::api::FrameInfo;
+use crate::compiler::lines_with_code;
 use crate::debugger::{HIDDEN, chunk_of, stack_depth, value_preview};
 use crate::handle::{CallFrame, Lua};
+use crate::pins::function_lines;
+use crate::watched::Watched;
 
 const MOST_LOCALS: c_int = 200;
 const MOST_EARLIER: usize = 20;
@@ -41,6 +44,8 @@ struct Code {
     names: BTreeMap<usize, BTreeSet<String>>,
     returns: BTreeSet<usize>,
     lines: BTreeMap<usize, Line>,
+    runnable: BTreeSet<usize>,
+    functions: Vec<(String, usize, usize)>,
 }
 
 struct Frame {
@@ -56,6 +61,7 @@ struct Watch {
     began: u64,
     code: BTreeMap<String, Code>,
     frames: Vec<Frame>,
+    watched: Vec<Watched>,
 }
 
 static WATCHING: AtomicBool = AtomicBool::new(false);
@@ -96,6 +102,13 @@ impl Code {
 
             is_field = matches!(text, "." | ":" | "?.");
         }
+
+        code.functions = function_lines(source);
+        code.runnable = lines_with_code(source)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|line| usize::try_from(line).ok())
+            .collect();
 
         code
     }
@@ -139,6 +152,7 @@ pub(crate) fn loads(chunk: &str, source: &[u8]) {
     if chunk == watch.plugin {
         watch.code.clear();
         watch.frames.clear();
+        watch.watched.iter_mut().for_each(Watched::forget);
         watch.began = watch.revision + 1;
     }
 
@@ -217,6 +231,10 @@ pub fn on_line(lua: &mut Lua, frame: CallFrame, info: &FrameInfo) {
     let Some(watch) = guard.as_mut().filter(|watch| watch.follows(&chunk)) else {
         return;
     };
+
+    for watched in &mut watch.watched {
+        watched.look_in(lua, frame);
+    }
 
     let line = usize::try_from(info.current_line).unwrap_or_default();
     let function = info.line_defined;
@@ -301,15 +319,76 @@ fn shown(values: &Shown) -> Value {
 }
 
 /// Follows a plugin from its next start on.
-pub fn start(plugin: &str) {
+pub fn start(plugin: &str, expressions: &[String]) {
     *watch() = Some(Watch {
         plugin: plugin.to_owned(),
         revision: 0,
         began: 0,
         code: BTreeMap::new(),
         frames: Vec::new(),
+        watched: expressions.iter().map(|text| Watched::new(text)).collect(),
     });
     WATCHING.store(true, Ordering::Relaxed);
+}
+
+/// Replaces the expressions that are followed besides the lines.
+pub fn follow(expressions: &[String]) {
+    if let Some(watch) = watch().as_mut() {
+        watch
+            .watched
+            .retain(|watched| expressions.contains(&watched.text));
+
+        for text in expressions {
+            if watch.watched.iter().all(|watched| watched.text != *text) {
+                watch.watched.push(Watched::new(text));
+            }
+        }
+    }
+}
+
+/// What the followed expressions are worth now.
+fn worth(plugin: &str) -> Value {
+    let _held = crate::host::lock();
+
+    let Some(mut lua) = crate::host::find(plugin).and_then(|plugin| unsafe { (*plugin).lua() })
+    else {
+        return json!([]);
+    };
+
+    watch().as_mut().map_or_else(
+        || json!([]),
+        |watch| {
+            watch
+                .watched
+                .iter()
+                .map(|watched| match watched.value(&mut lua) {
+                    Ok(value) => json!({ "text": watched.text, "value": value }),
+                    Err(problem) => json!({ "text": watched.text, "problem": problem }),
+                })
+                .collect()
+        },
+    )
+}
+
+/// The lines with code and the functions of each file, to tell what has not run.
+fn written(watch: &Watch) -> Value {
+    watch
+        .code
+        .iter()
+        .map(|(chunk, code)| {
+            let functions: Vec<Value> = code
+                .functions
+                .iter()
+                .map(|(name, from, to)| json!({ "name": name, "from": from, "to": to }))
+                .collect();
+
+            (
+                chunk.clone(),
+                json!({ "lines": code.runnable, "functions": functions }),
+            )
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
 }
 
 pub fn stop() {
@@ -319,6 +398,11 @@ pub fn stop() {
 
 /// The lines whose values changed after revision `seen`, all of them when the plugin started since.
 pub fn changed(seen: u64) -> Value {
+    let plugin = watch()
+        .as_ref()
+        .filter(|watch| !watch.watched.is_empty())
+        .map(|watch| watch.plugin.clone());
+    let followed = plugin.map_or_else(|| json!([]), |plugin| worth(&plugin));
     let guard = watch();
 
     let Some(watch) = guard.as_ref() else {
@@ -338,6 +422,7 @@ pub fn changed(seen: u64) -> Value {
 
     json!({
         "watching": true, "revision": watch.revision, "restarted": restarted, "lines": lines,
+        "followed": followed, "written": if restarted { written(watch) } else { Value::Null },
     })
 }
 

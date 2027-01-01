@@ -162,8 +162,11 @@ struct Recorder {
     chunk: String,
     steps: Vec<[u32; STEP_FIELDS]>,
     runs: Vec<(u64, String)>,
+    starts: Vec<bool>,
+    last_entered: u64,
     storage: Vec<Value>,
     changes: Option<u64>,
+    settings: Vec<(String, Value)>,
     texts: Interned<String>,
     frames: Interned<Vec<[u32; 2]>>,
     locals: Interned<Vec<[u32; 2]>>,
@@ -539,6 +542,8 @@ impl Recorder {
         let run = crate::host::activity::current().unwrap_or_default();
 
         if self.runs.last() != Some(&run) {
+            self.starts.push(run.0 > self.last_entered);
+            self.last_entered = self.last_entered.max(run.0);
             self.runs.push(run);
         }
 
@@ -547,12 +552,20 @@ impl Recorder {
 
     fn note_storage(&mut self) -> usize {
         let changes = crate::plugins::storage::changes();
+        let settings = crate::host::settings_of(&self.chunk);
 
-        if self.changes != Some(changes) {
+        if self.changes != Some(changes) || self.settings != settings {
             self.changes = Some(changes);
+            self.settings = settings;
+            let entry = |from: &str, key: &str, value: &Value| json!({ "from": from, "key": key, "value": shortened(&value.to_string()) });
             let state: Vec<Value> = crate::host::api::stored(&self.chunk)
-                .into_iter()
-                .map(|(key, value)| json!({ "key": key, "value": shortened(&value.to_string()) }))
+                .iter()
+                .map(|(key, value)| entry("storage", key, value))
+                .chain(
+                    self.settings
+                        .iter()
+                        .map(|(key, value)| entry("settings", key, value)),
+                )
                 .collect();
             self.storage.push(Value::Array(state));
         }
@@ -597,8 +610,11 @@ fn start_recording(request: &Value) -> Value {
         chunk: chunk.to_owned(),
         steps: Vec::new(),
         runs: Vec::new(),
+        starts: Vec::new(),
+        last_entered: 0,
         storage: Vec::new(),
         changes: None,
+        settings: Vec::new(),
         texts: Interned::default(),
         frames: Interned::default(),
         locals: Interned::default(),
@@ -619,12 +635,19 @@ fn recording() -> Value {
             "locals": recorder.locals.order,
             "storage": recorder.storage,
             "runs": recorder.runs.iter().map(|(_, stage)| stage).collect::<Vec<_>>(),
+            "starts": recorder.starts,
         }),
         None => json!({ "recording": false }),
     }
 }
 
 fn stop_recording() -> Value {
+    let _held = crate::host::lock();
+
+    if let Some(recorder) = recorder().as_mut() {
+        recorder.note_storage();
+    }
+
     let recorded = recording();
     *recorder() = None;
     ACTIVE.store(false, Ordering::Relaxed);

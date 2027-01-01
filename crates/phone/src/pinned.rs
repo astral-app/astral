@@ -132,7 +132,7 @@ pub fn make(pinned: &Pinned) -> Result<Made, String> {
     }
 
     pins::keep(Some(pinned.target.clone()));
-    live_values::start(&pinned.plugin);
+    live_values::start(&pinned.plugin, &[]);
     let made = call(pinned);
     live_values::stop();
     pins::keep(None);

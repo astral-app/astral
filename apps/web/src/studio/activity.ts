@@ -13,10 +13,25 @@ export type Run = Recorded & {
 	error?: string;
 };
 
-export type ApiCall = Recorded & { kind: 'call'; path: string; arguments: JsonValue[] };
+export type ApiCall = Recorded & {
+	kind: 'call';
+	path: string;
+	arguments: JsonValue[];
+	line?: string | null;
+};
 export type LoggedLine = Recorded & { kind: 'log'; text: string };
 export type Dispatch = Recorded & { kind: 'gateway'; type: string; outcome: string };
-export type ActivityEntry = Run | ApiCall | LoggedLine | Dispatch;
+/** One time astral worked its parts of the screen out again. Discord's own redraws are not among them. */
+export type Redraw = Recorded & {
+	kind: 'redraw';
+	from: number;
+	parts: number;
+	whole: boolean;
+	nodes: number[];
+	asked: number;
+	by: { plugin: string; from: number }[];
+};
+export type ActivityEntry = Run | ApiCall | LoggedLine | Dispatch | Redraw;
 
 export type WaitingTimer = { id: number; plugin: string; interval: number; delay: number };
 export type Subscription = { plugin: string; event: string; types: string[]; handlers: number };
@@ -96,6 +111,8 @@ function entryText(entry: ActivityEntry): string {
 			return entry.text;
 		case 'gateway':
 			return `${entry.type} ${entry.outcome}`;
+		case 'redraw':
+			return `astral drew ${entry.parts} parts again, ${entry.nodes.length} changed`;
 	}
 }
 

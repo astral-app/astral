@@ -993,6 +993,13 @@ pub fn set_platform(call: Option<PlatformCall>) {
 }
 
 pub fn platform(call: platform_call::Call) -> Platform {
+    if matches!(
+        call,
+        platform_call::Call::RefreshDecorations | platform_call::Call::RefreshParts
+    ) {
+        activity::redraw_asked();
+    }
+
     let Some(host) = *PLATFORM
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -1179,6 +1186,20 @@ pub fn set_composer_in_pill(plugin: &str, key: &str, pill: bool) {
 
 pub fn setting_key(plugin: &Plugin, key: &str) -> String {
     format!("{}.setting.{key}", plugin.identifier())
+}
+
+/// The settings of a plugin that were set, with what they read as now.
+pub(crate) fn settings_of(identifier: &str) -> Vec<(String, Value)> {
+    let Some(plugin) = find(identifier).map(|plugin| unsafe { &*plugin }) else {
+        return Vec::new();
+    };
+    let switches = plugin.switches.iter().map(|entry| &entry.key);
+    let texts = plugin.text_settings.iter().map(|entry| &entry.key);
+
+    switches
+        .chain(texts)
+        .filter_map(|key| Some((key.clone(), setting_value(&setting_key(plugin, key))?)))
+        .collect()
 }
 
 pub fn stored(key: &str) -> Option<Value> {

@@ -22,6 +22,7 @@ import { ReadyPanel } from './ready/ready-panel';
 import type { Studio } from './studio';
 import { TestsPanel } from './testing/tests-panel';
 import { PinsPanel } from './debugging/pins-panel';
+import { TrafficPanel } from './debugging/traffic-panel';
 import { WireScreen } from './sim/wire-screen';
 import { createHint } from './commands';
 import { HistoryPanel } from './history-panel';
@@ -51,6 +52,7 @@ const TABS: Tab[] = [
 	{ tab: 'timers', label: 'Timers' },
 	{ tab: 'calls', label: 'Calls' },
 	{ tab: 'bridge', label: 'Bridge' },
+	{ tab: 'traffic', label: 'Traffic' },
 	{ tab: 'notebook', label: 'Notebook' },
 	{ tab: 'pair', label: 'Pair' },
 	{ tab: 'ask', label: 'Ask offline' },
@@ -239,6 +241,9 @@ export function Console(props: ConsoleProps) {
 					</Match>
 					<Match when={props.session.consoleTab === 'discord'}>
 						<WorldPanel control={props.session.control} />
+					</Match>
+					<Match when={props.session.consoleTab === 'traffic'}>
+						<TrafficPanel control={props.session.control} />
 					</Match>
 					<Match when={props.session.consoleTab === 'pins'}>
 						<PinsPanel session={props.session} reveal={props.reveal} />

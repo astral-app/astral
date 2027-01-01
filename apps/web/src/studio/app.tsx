@@ -900,6 +900,9 @@ export function StudioApp() {
 																),
 															)
 														}
+														unran={session.control.values.unranOf(
+															chunkOf(session.control.addonId, path),
+														)}
 														onEarlierValues={(line) =>
 															session.control.values.earlier(
 																chunkOf(

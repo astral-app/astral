@@ -1,4 +1,4 @@
-use astral_phone::Har;
+use astral_phone::{Har, KeptAnswer};
 use serde_json::{Value, json};
 
 const STARTED_MS: i64 = 1_766_059_200_000;
@@ -111,4 +111,37 @@ fn a_cancelled_request_leaves_no_entry() {
     har.completed(7, &json!({ "status": 200 }), ANSWERED_MS);
 
     assert_eq!(har.export("0.28.0")["log"]["entries"], json!([]));
+}
+
+#[test]
+fn an_answer_the_author_wrote_goes_before_recorded_ones_until_it_is_removed() {
+    let mut har = recorded();
+    let exported = har.export("0.28.0");
+    har.load(&exported);
+    let listed = har.list();
+    assert_eq!(listed[0].url, "https://example.com/png");
+    assert!(!listed[0].is_text);
+    assert_eq!((listed[1].status, listed[1].took), (201, 42));
+    assert_eq!(har.body(listed[1].id).as_deref(), Some("made"));
+
+    let options = json!({ "url": "https://example.com/a", "method": "POST" });
+    har.keep(&[KeptAnswer {
+        method: "post".to_owned(),
+        url: "https://example.com/a".to_owned(),
+        status: 404,
+        body: "{}".to_owned(),
+    }]);
+
+    for _ in 0..3 {
+        let answer = har.answer(&options).expect("the written answer");
+        assert_eq!(answer["status"], 404);
+        assert_eq!(answer["ok"], false);
+        assert_eq!(answer["body"], "{}");
+    }
+
+    har.keep(&[]);
+    assert_eq!(
+        har.answer(&options).expect("the recorded answer")["body"],
+        "made"
+    );
 }

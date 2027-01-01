@@ -1,12 +1,14 @@
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use astral_base::bytes::find;
 
 use super::decorate::wire_message_author;
+use super::format::{MAX_SPANS, Span, scan};
 use super::ids::astral_wire_current_channel;
 use super::patch::SOURCE_PREFIX;
+use super::tag::Op;
 
 const SHORTEST_ID: usize = 15;
 const LONGEST_ID: usize = 20;
@@ -59,6 +61,7 @@ enum Pending {
 static PENDING: Mutex<Pending> = Mutex::new(Pending::Nothing);
 static RECORDING: AtomicBool = AtomicBool::new(false);
 static ASKED: Mutex<Vec<Asked>> = Mutex::new(Vec::new());
+static PARTS: AtomicUsize = AtomicUsize::new(0);
 static CURRENT: Mutex<Option<Arc<Scope>>> = Mutex::new(None);
 
 fn locked<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
@@ -204,6 +207,8 @@ pub fn record(on: bool) {
 
 /// Tells that the running refresh asked a part again.
 pub fn asked(scope: Option<&Scope>, part: Part, changed: bool) {
+    PARTS.fetch_add(1, Ordering::Relaxed);
+
     if scope.is_some() || !RECORDING.load(Ordering::Relaxed) {
         return;
     }
@@ -218,6 +223,25 @@ pub fn asked(scope: Option<&Scope>, part: Part, changed: bool) {
             changed,
         });
     }
+}
+
+/// How many parts refreshes asked again since the last call.
+pub fn take_parts() -> usize {
+    PARTS.swap(0, Ordering::Relaxed)
+}
+
+/// The nodes a batch creates, changes or gives other children, counted from an offset in it.
+pub fn changed_nodes(batch: &[u8], from: usize) -> Vec<i32> {
+    let mut spans = vec![Span::default(); MAX_SPANS];
+    let found = scan(batch, &mut spans).unwrap_or_default();
+    let nodes: BTreeSet<i32> = spans[..found]
+        .iter()
+        .filter(|span| span.start >= from && span.id != 0)
+        .filter(|span| span.op == Op::Create || span.op == Op::Update || span.op == Op::SetChildren)
+        .map(|span| span.id)
+        .collect();
+
+    nodes.into_iter().collect()
 }
 
 /// What unlimited refreshes asked since the last call.

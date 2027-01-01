@@ -156,6 +156,18 @@
 	background: oklch(0.68 0.2 25);
 }
 
+.perf-redraws {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.perf-redraws p {
+	margin: 0;
+	overflow-wrap: anywhere;
+	color: oklch(0.8 0 0);
+}
+
 .perf-flash {
 	display: flex;
 	align-items: center;

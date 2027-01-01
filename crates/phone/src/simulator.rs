@@ -713,7 +713,7 @@ impl Simulator {
         let push = start.device.push;
 
         if let Some(plugin) = &setup.watch {
-            astral_core::lua::live_values::start(plugin);
+            astral_core::lua::live_values::start(plugin, &[]);
         }
 
         if setup.follow_text {

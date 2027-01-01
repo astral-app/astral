@@ -188,6 +188,15 @@ fn report(found: &Found) -> Value {
     })
 }
 
+fn expressions(request: &Value) -> Vec<String> {
+    request["expressions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|text| text.as_str().map(str::to_owned))
+        .collect()
+}
+
 pub fn handle(request: &Value) -> Value {
     match request["command"].as_str().unwrap_or_default() {
         "start" => {
@@ -204,7 +213,15 @@ pub fn handle(request: &Value) -> Value {
             )
         }
         "watch" => {
-            live_values::start(request["plugin"].as_str().unwrap_or_default());
+            live_values::start(
+                request["plugin"].as_str().unwrap_or_default(),
+                &expressions(request),
+            );
+
+            json!({})
+        }
+        "follow" => {
+            live_values::follow(&expressions(request));
 
             json!({})
         }
