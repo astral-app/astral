@@ -70,12 +70,7 @@ pub fn symbolicate(library: &[u8], report: &str) -> Result<String, String> {
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
-    let built = repo::path(&[
-        "target",
-        DEVICE_TRIPLE,
-        &repo::rust_profile(),
-        NATIVE_LIBRARY,
-    ]);
+    let built = repo::build_path(&[DEVICE_TRIPLE, &repo::rust_profile(), NATIVE_LIBRARY]);
     let flags = Flags::new("android symbolicate")
         .string("library", &repo::text(&built))
         .parse(arguments)?;

@@ -136,6 +136,14 @@ pub fn add_rustflags(variables: &mut Vec<(String, String)>, extra: &str) {
     }
 }
 
+/// A path in the folder cargo builds into, which `CARGO_TARGET_DIR` can move.
+pub fn build_path(parts: &[&str]) -> PathBuf {
+    let moved = std::env::var_os("CARGO_TARGET_DIR").filter(|folder| !folder.is_empty());
+    let mut path = moved.map_or_else(|| path(&["target"]), |folder| path(&[]).join(folder));
+    path.extend(parts);
+    path
+}
+
 pub fn rust_profile() -> String {
     Some(std::env::var("ASTRAL_RUST_PROFILE").unwrap_or_default())
         .filter(|profile| !profile.is_empty())

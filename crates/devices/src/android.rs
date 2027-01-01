@@ -161,7 +161,7 @@ pub fn build_natives(
     targets
         .iter()
         .map(|(abi, triple)| {
-            let built = repo::path(&["target", triple, profile, NATIVE_LIBRARY]);
+            let built = repo::build_path(&[triple, profile, NATIVE_LIBRARY]);
             let directory = output.join(abi);
             std::fs::create_dir_all(&directory).map_err(|error| format!("{abi}: {error}"))?;
             let library = directory.join(NATIVE_LIBRARY);
