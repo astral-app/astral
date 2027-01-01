@@ -483,6 +483,7 @@ fn add_replacement(
         Kind::Nil | Kind::Bool(false) => out.extend_from_slice(whole),
         _ => match value.as_bytes() {
             Some(bytes) => {
+                marks::add(Str::marks(&bytes));
                 crate::origins::add(&bytes);
                 out.extend_from_slice(&bytes);
             }
@@ -936,6 +937,7 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             b's' => {
                 let value = vm.tostring(&arguments[next])?;
                 let bytes = value.as_bytes().unwrap_or_else(|| Str::from(&b""[..]));
+                marks::add(Str::marks(&bytes));
                 let shown = &bytes[..spec.precision.unwrap_or(bytes.len()).min(bytes.len())];
                 vm.charge_bytes(shown.len())?;
                 vm.reserve(out.len() + shown.len())?;
