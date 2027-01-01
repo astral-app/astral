@@ -3,6 +3,7 @@ use std::path::Path;
 use astral_phone::judge::day::Way;
 use astral_phone::judge::drafts::{Draft, Interruption, is_safe};
 use astral_phone::judge::modes::Action;
+use astral_phone::judge::old_information::Old;
 use astral_phone::judge::trial::{Trial, Tried, Trying};
 use astral_phone::{Simulator, hunt};
 use serde_json::json;
@@ -381,4 +382,69 @@ fn a_stored_draft_survives() {
 
     assert!(is_safe(&kept), "{:?}", kept.outcomes);
     assert!(kept.outcomes.iter().all(|outcome| outcome.kept.is_some()));
+}
+
+const COUNTER: &str = r#"
+local count = 0
+
+astral.events.on(astral.Event.MessageCreate, fn()
+	count += 1
+end)
+
+astral.ui.insert({ id = "message.content:" }, fn()
+	return { type = "text", text = $"{count} new" }
+end)
+"#;
+
+const REFRESHED: &str = r#"
+local count = 0
+
+astral.events.on(astral.Event.MessageCreate, fn()
+	count += 1
+	astral.ui.refresh()
+end)
+
+astral.ui.insert({ id = "message.content:" }, fn()
+	return { type = "text", text = $"{count} new" }
+end)
+"#;
+
+const CHANGING: &str = r#"
+local drawn = 0
+
+astral.ui.insert({ id = "message.content:" }, fn()
+	drawn += 1
+	return { type = "text", text = ("x"):rep(drawn) }
+end)
+"#;
+
+fn old_in(name: &str, source: &str) -> Vec<Old> {
+    let Tried::OldInformation(tried) = tried(name, source, &Trial::OldInformation) else {
+        panic!("another trial");
+    };
+
+    assert!(tried.tried > 0);
+    tried.found
+}
+
+#[test]
+fn a_missing_refresh_is_named_with_its_step_and_remedy() {
+    let found = old_in("stale", COUNTER);
+    assert_eq!(found.len(), 1, "{}", json!(found));
+    assert!(!found[0].changes_each_time);
+    assert!(found[0].remedy.is_some());
+    assert!(found[0].offset.is_some());
+}
+
+#[test]
+fn an_addon_that_refreshes_shows_nothing_old() {
+    let found = old_in("fresh", REFRESHED);
+    assert!(found.is_empty(), "{}", json!(found));
+}
+
+#[test]
+fn a_callback_that_changes_something_is_told_apart() {
+    let found = old_in("changing", CHANGING);
+    assert_eq!(found.len(), 1, "{}", json!(found));
+    assert!(found[0].changes_each_time);
 }
