@@ -1,7 +1,9 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use astral_start::remembered::{Checkout, changed, paths_read, record, report};
+use astral_start::remembered::{
+    Checkout, changed, configuration, paths_read, programs, record, report,
+};
 
 fn checkout(name: &str) -> (PathBuf, Checkout) {
     let root =
@@ -110,4 +112,58 @@ fn a_test_that_gets_slow_is_named_on_its_first_run() {
         ]
     );
     assert!(found.times.contains("900 1000 1100 6000\tcore planted\n"));
+}
+
+#[test]
+fn known_tests_stay_out_and_slow_ones_start_first() {
+    let known = BTreeMap::from([
+        (
+            "astral-core::core".to_owned(),
+            paths(&["cache::reads", "cache::writes"]),
+        ),
+        ("astral-lua".to_owned(), BTreeSet::new()),
+    ]);
+    let written = configuration(
+        &known,
+        "90000 95000\tmain two_in_order::seed_1\n4000\tcore loads\n20\tcore quick\n",
+    );
+    let parsed: toml::Table = written.parse().expect("toml");
+    let profile = &parsed["profile"]["default"];
+
+    assert_eq!(
+        profile["default-filter"].as_str(),
+        Some(
+            "not ((binary_id(=astral-core::core) & (test(=cache::reads) | test(=cache::writes))))"
+        )
+    );
+
+    let order: Vec<(&str, i64)> = profile["overrides"]
+        .as_array()
+        .expect("overrides")
+        .iter()
+        .map(|entry| {
+            (
+                entry["filter"].as_str().expect("filter"),
+                entry["priority"].as_integer().expect("priority"),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        order,
+        [("test(=two_in_order::seed_1)", 100), ("test(=loads)", 25)]
+    );
+    assert_eq!(configuration(&BTreeMap::new(), ""), "");
+}
+
+#[test]
+fn programs_come_from_the_list_nextest_prints() {
+    let listed =
+        r#"{"rust-binaries":{"astral-start::remembered":{"binary-path":"/target/remembered-1"}}}"#;
+    let found = programs(listed).expect("programs");
+
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, "astral-start::remembered");
+    assert_eq!(found[0].path, PathBuf::from("/target/remembered-1"));
+    assert!(programs("no json").is_err());
 }

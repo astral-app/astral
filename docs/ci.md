@@ -58,6 +58,8 @@ The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` an
 
 astral's service keeps the line (`POST /v1/runners`, see [service.md](service.md#homelab-runners)): jobs on `main` go first and the rest follow in the order they asked. A run proves itself with GitHub's identity token, so nobody else can take a place, and nothing has to be cleaned up when a run is cancelled. When the service does not answer, the job runs on GitHub.
 
+The homelab is a laptop processor with two fast cores and 8 GB of memory, so its tests get help. Their temporary files live in memory (`TMPDIR=/test-files`): a test of the simulated phone calls `fsync` thousands of times, and on the disk that took half of its 8.7 seconds. Every test that passes leaves a record of the files it read in `/astral-cache/passed-tests`. The next run looks all records up at once, leaves those tests out through a nextest configuration of its own, and starts the tests that usually take longest first (`crates/start/src/remembered.rs`). `/astral-cache/target/rust-tests` keeps the last build. Over 40 GB, astral's own crates that no build touched for two days go, and over 60 GB the whole folder does.
+
 mbx cleans its cache up after builds on the homelab. `MBX_TARGET_KEEP` keeps it away from `/astral-cache/target`, where the Rust tests' last build lives.
 
 ## The astral CLI

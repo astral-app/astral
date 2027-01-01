@@ -1,6 +1,7 @@
 //! Remembers which tests passed and what each one read, so a test only runs again when its program or one of
 //! those files changed. Cargo starts every test through `astral-start remembered`, which looks the test up first.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::os::unix::fs::MetadataExt as _;
@@ -35,6 +36,12 @@ const KEPT_FOR: Duration = Duration::from_hours(24 * 14);
 const SLOW: Duration = Duration::from_secs(3);
 const MOST_TIMES: usize = 9;
 const TIMES: &str = "times";
+/// What the records of a test program are called, so they can be looked up before any test starts.
+const PROGRAMS: &str = "programs";
+const RECORDS: &str = "tests";
+const FIRST: &str = "first.toml";
+/// From how many seconds on a test starts before shorter ones, and how soon.
+const PRIORITIES: [(u64, i32); 4] = [(60, 100), (20, 75), (8, 50), (3, 25)];
 const ABSENT: &str = "absent";
 const FOLDER_THERE: &str = "folder";
 const BECAUSE: &str = "because";
@@ -73,6 +80,7 @@ pub struct Checkout {
     folder: PathBuf,
     blobs: HashMap<String, String>,
     commit: String,
+    seen: RefCell<HashMap<String, String>>,
 }
 
 impl Checkout {
@@ -88,6 +96,7 @@ impl Checkout {
                 .filter_map(|line| line.split_once(' '))
                 .map(|(blob, path)| (path.to_owned(), blob.to_owned()))
                 .collect(),
+            seen: RefCell::default(),
         }
     }
 
@@ -153,6 +162,20 @@ impl Checkout {
         }
 
         self.file(&path).unwrap_or_else(|| ABSENT.to_owned())
+    }
+
+    /// [`Self::state`], worked out once for all records that name the path.
+    fn state_once(&self, relative: &str) -> String {
+        if let Some(state) = self.seen.borrow().get(relative) {
+            return state.clone();
+        }
+
+        let state = self.state(relative);
+        self.seen
+            .borrow_mut()
+            .insert(relative.to_owned(), state.clone());
+
+        state
     }
 
     fn relative(&self, path: &Path) -> Option<String> {
@@ -316,25 +339,159 @@ pub fn record(checkout: &Checkout, paths: &BTreeSet<String>) -> String {
 
 /// The first path that no longer is what the record says.
 pub fn changed(checkout: &Checkout, record: &str) -> Option<String> {
+    first_changed(record, |path| checkout.state(path))
+}
+
+fn first_changed(record: &str, state_now: impl Fn(&str) -> String) -> Option<String> {
     record
         .lines()
         .filter_map(|line| line.split_once(' '))
-        .find(|(state, path)| checkout.state(path) != *state)
+        .find(|(state, path)| state_now(path) != *state)
         .map(|(_, path)| path.to_owned())
 }
 
 fn note(run: &Path, line: &str) {
+    append(&run.join("log"), line);
+}
+
+/// Adds a line to a file that other tests may add to at the same time.
+fn append(path: &Path, line: &str) {
     use std::io::Write as _;
+
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
 
     let written = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(run.join("log"))
-        .and_then(|mut log| log.write_all(format!("{line}\n").as_bytes()));
+        .open(path)
+        .and_then(|mut file| file.write_all(format!("{line}\n").as_bytes()));
 
     if let Err(error) = written {
         eprintln!("astral-start: Failed to note a test: {error}");
     }
+}
+
+/// Starts the time a record is kept for again.
+fn keep(path: &Path) {
+    if let Ok(file) = std::fs::File::open(path) {
+        let _ = file.set_modified(SystemTime::now());
+    }
+}
+
+/// What a test is called in the list of times.
+fn title(program: &Path, name: &str) -> String {
+    let crate_name = program
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.rsplit_once('-'))
+        .map_or("", |(name, _)| name);
+
+    format!("{crate_name} {name}")
+}
+
+/// A test program as `cargo nextest list` names it.
+pub struct Program {
+    pub id: String,
+    pub path: PathBuf,
+}
+
+/// Reads the programs out of what `cargo nextest list --list-type binaries-only` printed.
+pub fn programs(listed: &str) -> Result<Vec<Program>, String> {
+    let listed: serde_json::Value = serde_json::from_str(listed)
+        .map_err(|error| format!("Failed to read the list of test programs: {error}"))?;
+
+    Ok(listed["rust-binaries"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, program)| {
+            Some(Program {
+                id: id.clone(),
+                path: PathBuf::from(program["binary-path"].as_str()?),
+            })
+        })
+        .collect())
+}
+
+/// The tests of a program that passed before with the same files.
+fn known_tests(checkout: &Checkout, binary: &str) -> BTreeSet<String> {
+    let program = checkout.folder.join(PROGRAMS).join(binary);
+    let listed = std::fs::read_to_string(&program).unwrap_or_default();
+    keep(&program);
+
+    listed
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .filter(|(key, _)| {
+            let kept = checkout.folder.join(RECORDS).join(key);
+            let holds = std::fs::read_to_string(&kept).is_ok_and(|record| {
+                first_changed(&record, |path| checkout.state_once(path)).is_none()
+            });
+
+            if holds {
+                keep(&kept);
+            }
+
+            holds
+        })
+        .map(|(_, name)| name.to_owned())
+        .collect()
+}
+
+fn any_of<'a>(names: impl Iterator<Item = &'a str>) -> String {
+    names
+        .map(|name| format!("test(={name})"))
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+/// A nextest configuration that leaves the known tests out and starts the slowest of the others first.
+pub fn configuration(known: &BTreeMap<String, BTreeSet<String>>, times: &str) -> String {
+    let skipped: Vec<String> = known
+        .iter()
+        .filter(|(_, names)| !names.is_empty())
+        .map(|(id, names)| {
+            format!(
+                "(binary_id(={id}) & ({}))",
+                any_of(names.iter().map(String::as_str))
+            )
+        })
+        .collect();
+
+    let mut text = String::new();
+
+    if !skipped.is_empty() {
+        let _ = writeln!(
+            text,
+            "[profile.default]\ndefault-filter = {:?}",
+            format!("not ({})", skipped.join(" | "))
+        );
+    }
+
+    let times = read_times(times);
+    let mut below = u64::MAX;
+
+    for (seconds, priority) in PRIORITIES {
+        let from = seconds * 1000;
+        let slow: BTreeSet<&str> = times
+            .iter()
+            .filter(|(_, times)| usual(times).is_some_and(|usual| (from..below).contains(&usual)))
+            .filter_map(|(title, _)| title.split_once(' ').map(|(_, name)| name))
+            .collect();
+        below = from;
+
+        if !slow.is_empty() {
+            let _ = writeln!(
+                text,
+                "\n[[profile.default.overrides]]\nfilter = {:?}\npriority = {priority}",
+                any_of(slow.into_iter())
+            );
+        }
+    }
+
+    text
 }
 
 fn test_name(arguments: &[String]) -> Option<&str> {
@@ -370,13 +527,9 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
         return Err(plain());
     };
 
-    let crate_name = Path::new(program)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .and_then(|name| name.rsplit_once('-'))
-        .map_or("", |(name, _)| name);
-    let title = format!("{crate_name} {name}");
-    let kept = folder.join("tests").join(key(&binary, arguments));
+    let title = title(Path::new(program), name);
+    let key = key(&binary, arguments);
+    let kept = folder.join(RECORDS).join(&key);
     let reason = std::fs::read_to_string(&kept).map_or_else(
         |_| Some(NEW_PROGRAM.to_owned()),
         |record| changed(&checkout, &record),
@@ -384,10 +537,7 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
     let known = reason.is_none();
 
     if known && std::env::var(MODE).as_deref() != Ok("check") {
-        if let Ok(file) = std::fs::File::open(&kept) {
-            let _ = file.set_modified(SystemTime::now());
-        }
-
+        keep(&kept);
         note(&run, &format!("known 0 {title}"));
         return Ok(0);
     }
@@ -429,6 +579,10 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
     if passed && let Ok(bytes) = std::fs::read(&trace) {
         let paths = paths_read(&String::from_utf8_lossy(&bytes), &checkout, &started_in);
         replace(&kept, &record(&checkout, &paths));
+        append(
+            &folder.join(PROGRAMS).join(&binary),
+            &format!("{key} {name}"),
+        );
     }
 
     let _ = std::fs::remove_file(&trace);
@@ -480,7 +634,7 @@ fn forget_old(folder: &Path) {
             .is_some_and(|age| age > KEPT_FOR)
     };
 
-    for part in ["tests", "digests"] {
+    for part in [RECORDS, PROGRAMS, "digests"] {
         for entry in std::fs::read_dir(folder.join(part))
             .into_iter()
             .flatten()
@@ -628,6 +782,39 @@ impl Session {
             ),
             (RUN.to_owned(), repo::text(&self.run)),
         ])
+    }
+
+    /// Looks up all tests of these programs at once and writes the configuration `cargo nextest run` takes.
+    pub fn plan(&self, listed: &str) -> Result<PathBuf, String> {
+        let index = std::fs::read_to_string(self.run.join("index"))
+            .map_err(|error| format!("Failed to read the index: {error}"))?;
+        let checkout = Checkout::new(&repo::root()?, &self.folder, &index);
+        let checks_again = std::env::var(MODE).as_deref() == Ok("check");
+        let mut known = BTreeMap::new();
+
+        for program in programs(listed)?.iter().filter(|_| !checks_again) {
+            let Some(binary) = checkout.file(&program.path) else {
+                continue;
+            };
+
+            let names = known_tests(&checkout, &binary);
+
+            for name in &names {
+                note(
+                    &self.run,
+                    &format!("known 0 {}", title(&program.path, name)),
+                );
+            }
+
+            known.insert(program.id.clone(), names);
+        }
+
+        let times = std::fs::read_to_string(self.folder.join(TIMES)).unwrap_or_default();
+        let path = self.run.join(FIRST);
+        std::fs::write(&path, configuration(&known, &times))
+            .map_err(|error| format!("Failed to write {}: {error}", path.display()))?;
+
+        Ok(path)
     }
 
     /// Says how many tests were known, which ones got slower and which ones were skipped wrongly.
