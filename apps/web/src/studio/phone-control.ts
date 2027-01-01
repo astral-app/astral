@@ -14,6 +14,8 @@ import type {
 	ObjectCommand,
 	ReadObjects,
 	SilenceCommand,
+	TimelineCommand,
+	TimelineReply,
 } from './engine/rust/studio-phone.gen';
 import type { ObjectPlace } from './engine/rust/world-objects.gen';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
@@ -379,6 +381,15 @@ export class PhoneControl {
 		this.phone.recall(past?.frame ?? null);
 
 		return past;
+	}
+
+	/**
+	 * Reads, changes or plays a scenario as a timeline.
+	 * @param command What to do.
+	 * @returns The scenario's text and blocks, or how far playing has come.
+	 */
+	async timeline(command: TimelineCommand): Promise<TimelineReply> {
+		return this.phone.tool('phone_timeline', command);
 	}
 
 	/**

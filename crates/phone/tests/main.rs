@@ -32,6 +32,7 @@ mod score;
 mod silence;
 mod simulator;
 mod spoken;
+mod timeline;
 mod together;
 
 #[cfg(target_os = "macos")]

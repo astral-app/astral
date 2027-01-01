@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use astral_phone::web_answers::{self, WebReply};
 use astral_phone::{ANDROID_CAPTURE, SCREENS, Setup, Simulator};
 use serde_json::{Map, Value, json};
 
@@ -177,6 +178,19 @@ fn answer(simulator: &mut Simulator, request: &Request) -> (String, Value) {
             .map(|event| {
                 simulator.gateway(event);
                 simulator.facts()
+            }),
+        ("POST", "/studio/answers") => serde_json::from_str::<Vec<WebReply>>(&body)
+            .map_err(|error| error.to_string())
+            .map(|replies| {
+                web_answers::plan(replies);
+                simulator.facts()
+            }),
+        ("POST", "/studio/answer") => serde_json::from_str::<String>(&body)
+            .map_err(|error| error.to_string())
+            .and_then(|url| {
+                web_answers::arrive(&url)
+                    .then(|| simulator.facts())
+                    .ok_or_else(|| format!("no answer is planned for {url}"))
             }),
         ("GET", "/studio/facts") => Ok(simulator.facts()),
         _ => {

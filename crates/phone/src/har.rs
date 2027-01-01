@@ -3,6 +3,9 @@ use std::collections::{HashMap, VecDeque};
 use astral_core::lua::host::api::gateway_timestamp;
 use serde_json::{Map, Value, json};
 
+use crate::scenario::Heard;
+use crate::web_answers::WebReply;
+
 const KEPT_ENTRIES: usize = 500;
 const HAR_VERSION: &str = "1.2";
 const HTTP_VERSION: &str = "HTTP/2";
@@ -185,6 +188,7 @@ impl Har {
         let Some(started) = self.started.remove(&request) else {
             return;
         };
+
         let took = (at_ms - started.at_ms).max(0);
 
         if self.entries.len() == KEPT_ENTRIES {
@@ -193,6 +197,7 @@ impl Har {
 
         self.entries.push_back(json!({
             "startedDateTime": gateway_timestamp(started.at_ms),
+            "_began_ms": started.at_ms,
             "time": took,
             "request": har_request(&started.options),
             "response": har_response(response),
@@ -213,6 +218,34 @@ impl Har {
                 "entries": self.entries,
             }
         })
+    }
+
+    /// The answers that came with text, oldest first, and when each came.
+    pub fn heard(&self) -> Vec<Heard> {
+        let mut heard: Vec<Heard> = self
+            .entries
+            .iter()
+            .filter_map(|entry| {
+                let content = &entry["response"]["content"];
+                let began = entry["_began_ms"].as_f64()?;
+
+                Some(Heard {
+                    reply: WebReply {
+                        url: entry["request"]["url"].as_str()?.to_owned(),
+                        status: u16::try_from(entry["response"]["status"].as_i64()?).ok()?,
+                        body: content["encoding"]
+                            .is_null()
+                            .then(|| content["text"].as_str())??
+                            .to_owned(),
+                    },
+                    at_ms: began + entry["time"].as_f64().unwrap_or_default(),
+                })
+            })
+            .collect();
+
+        heard.sort_by(|one, other| one.at_ms.total_cmp(&other.at_ms));
+
+        heard
     }
 
     pub fn clear(&mut self) {

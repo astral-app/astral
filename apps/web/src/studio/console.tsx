@@ -16,6 +16,7 @@ import { NotebookPanel } from './notebook/notebook-panel';
 import { ProfilePanel } from './debugging/profile-panel';
 import { callText, costText, runLabel, timeline } from './activity';
 import { LessonPanel } from './lessons/lesson-panel';
+import { RecordingPanel } from './testing/recording-panel';
 import { TestsPanel } from './testing/tests-panel';
 import { PinsPanel } from './debugging/pins-panel';
 import { WireScreen } from './sim/wire-screen';
@@ -36,6 +37,7 @@ const TABS: Tab[] = [
 	{ tab: 'phone', label: 'Phone log' },
 	{ tab: 'timeline', label: 'Timeline' },
 	{ tab: 'history', label: 'History' },
+	{ tab: 'recording', label: 'Recording' },
 	{ tab: 'discord', label: 'Discord' },
 	{ tab: 'wire', label: 'Wire' },
 	{ tab: 'components', label: 'Components' },
@@ -214,6 +216,9 @@ export function Console(props: ConsoleProps) {
 							reveal={props.reveal}
 							showFlow={props.showFlow}
 						/>
+					</Match>
+					<Match when={props.session.consoleTab === 'recording'}>
+						<RecordingPanel session={props.session} title={props.title} />
 					</Match>
 					<Match when={props.session.consoleTab === 'discord'}>
 						<WorldPanel control={props.session.control} />

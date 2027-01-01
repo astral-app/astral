@@ -1,5 +1,6 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use astral_phone::web_answers::WebReply;
 use serde_json::{Value, json};
 
 use crate::dev::Dev;
@@ -10,6 +11,7 @@ use crate::studio_phone::{Look, RunningPhone};
 const NOT_STARTED: &str = "the simulated phone is off; call sim_start first";
 const SHOWN_DIFFERENCES: usize = 60;
 const PLATFORMS: [&str; 2] = ["ios", "android"];
+
 const SCENES: [&str; 7] = [
     "usual",
     "empty",
@@ -59,6 +61,15 @@ pub fn hand(action: &str, body: &str) -> Result<Value, String> {
 
 pub fn person(command: &str) -> Result<(), String> {
     ask("POST", "/studio/act", command).map(drop)
+}
+
+/// Tells the phone which web answers a scenario brings, so requests wait for them.
+pub fn plan_answers(replies: &[WebReply]) -> Result<(), String> {
+    ask("POST", "/studio/answers", &json!(replies).to_string()).map(drop)
+}
+
+pub fn answer(url: &str) -> Result<(), String> {
+    ask("POST", "/studio/answer", &json!(url).to_string()).map(drop)
 }
 
 pub fn receive(event: &str, data: &str) -> Result<(), String> {
@@ -128,12 +139,14 @@ fn start(arguments: &Value) -> Result<Value, String> {
         .filter_map(Value::as_str)
         .map(str::to_owned)
         .collect();
+
     let look = Look {
         scene: one_of(arguments, "scene", &SCENES)?,
         android: one_of(arguments, "platform", &PLATFORMS)? == "android",
         theme: word(arguments, "theme"),
         ..Look::default()
     };
+
     let mut current = session();
     drop(current.take());
     let (started, seen) = start_session(look, plugins)?;
@@ -187,6 +200,7 @@ fn read(arguments: &Value) -> Result<Value, String> {
             }
             None => hand("look", "")?,
         };
+
         let wanted = word(arguments, "containing").to_lowercase();
 
         if let Some(lines) = seen["screen"].as_array_mut().filter(|_| !wanted.is_empty()) {

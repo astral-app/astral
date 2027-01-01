@@ -708,6 +708,144 @@ button.console-row {
 	flex-wrap: wrap;
 }
 
+.recording-open input {
+	display: none;
+}
+
+.recording-later {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font: var(--pg-meta);
+}
+
+.recording-strip {
+	display: flex;
+	margin: 8px 0;
+	font: var(--pg-meta);
+}
+
+.recording-names {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	width: 64px;
+	color: var(--fg-3);
+}
+
+.recording-names span,
+.recording-track {
+	box-sizing: border-box;
+	height: 32px;
+	line-height: 32px;
+}
+
+.recording-names .recording-ruler,
+.recording-ruler {
+	height: 20px;
+}
+
+.recording-scroll {
+	flex: 1;
+	min-width: 0;
+	overflow-x: auto;
+}
+
+.recording-tracks {
+	position: relative;
+	min-width: 100%;
+}
+
+.recording-ruler {
+	position: relative;
+}
+
+.recording-ruler span {
+	position: absolute;
+	padding-left: 4px;
+	border-left: 1px solid var(--wash);
+	color: var(--fg-3);
+	font-size: 11px;
+}
+
+.recording-track {
+	position: relative;
+	border-top: 1px solid var(--wash);
+}
+
+.recording-block {
+	position: absolute;
+	top: 3px;
+	box-sizing: border-box;
+	max-width: 140px;
+	height: 25px;
+	padding: 0 8px;
+	overflow: hidden;
+	border: 0;
+	border-left: 3px solid var(--track, var(--accent));
+	border-radius: 4px;
+	background: color-mix(in oklab, var(--track, var(--accent)) 26%, var(--bg));
+	color: var(--fg);
+	font: var(--pg-meta);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: grab;
+	touch-action: none;
+}
+
+.recording-block.chosen {
+	z-index: 1;
+	outline: 2px solid var(--accent);
+}
+
+.recording-block.done {
+	opacity: 0.6;
+}
+
+.recording-block.failed {
+	--track: var(--danger);
+}
+
+.recording-people {
+	--track: #57c17e;
+}
+
+.recording-network {
+	--track: #e0a44a;
+}
+
+.recording-time {
+	--track: #8b8fa8;
+}
+
+.recording-handle {
+	position: absolute;
+	inset: 0 0 0 auto;
+	width: 8px;
+	background: var(--track);
+	cursor: ew-resize;
+}
+
+.recording-head {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 2px;
+	background: var(--danger);
+	pointer-events: none;
+}
+
+.recording-what {
+	overflow: hidden;
+	max-width: 260px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.recording-at {
+	width: 80px;
+}
+
 .history-scrubber {
 	display: flex;
 	align-items: center;

@@ -2411,7 +2411,14 @@ fn the_journal_becomes_a_scenario() {
 
     run.simulator.happen(Input::Back);
     settle(&mut run);
-    let written = write_scenario(run.simulator.journal(), "walk", "studio-probe", 0, u64::MAX);
+    let written = write_scenario(
+        run.simulator.journal(),
+        &[],
+        "walk",
+        "studio-probe",
+        0,
+        u64::MAX,
+    );
     assert_eq!(written.missed, Vec::<String>::new());
     let steps: Vec<_> = written
         .text
@@ -2463,7 +2470,14 @@ astral.settings.section("General"):number("delay", "Delay", { min = 0, max = 10,
     run.simulator
         .gateway(json!({ "op": 0, "t": "TYPING_START", "d": { "user_id": SOL } }));
     settle(&mut run);
-    let written = write_scenario(run.simulator.journal(), "walk", "studio-probe", 0, u64::MAX);
+    let written = write_scenario(
+        run.simulator.journal(),
+        &[],
+        "walk",
+        "studio-probe",
+        0,
+        u64::MAX,
+    );
     let text = &written.text;
 
     assert_eq!(written.missed, Vec::<String>::new(), "{text}");
