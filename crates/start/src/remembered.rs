@@ -29,13 +29,17 @@ const RUNNER: &str = "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER";
 const TRACER: [&str; 6] = ["-f", "-qq", "-y", "--seccomp-bpf", "-e", "trace=%file"];
 
 /// Changes whenever a record of an older astral-start must not count any more.
-const FORMAT: &str = "1";
+const FORMAT: &str = "2";
 
 const KEPT_FOR: Duration = Duration::from_hours(24 * 14);
 const SLOW: Duration = Duration::from_secs(3);
 const MOST_TIMES: usize = 9;
 const TIMES: &str = "times";
 const ABSENT: &str = "absent";
+const FOLDER_THERE: &str = "folder";
+const BECAUSE: &str = "because";
+const NEW_PROGRAM: &str = "a new or rebuilt test program";
+const MOST_REASONS: usize = 5;
 
 const WRITES: [&str; 12] = [
     "mkdir",
@@ -115,7 +119,8 @@ impl Checkout {
         Some(found)
     }
 
-    /// Tells two versions of a path apart: a file by what it holds, a folder by the names in it.
+    /// Tells two versions of a path apart: a file by what it holds, a folder by being there, and a path that
+    /// ends in `/` by the names in that folder.
     pub fn state(&self, relative: &str) -> String {
         if relative == ".git" || relative.starts_with(".git/") {
             return self.commit.clone();
@@ -125,11 +130,16 @@ impl Checkout {
             return blob.clone();
         }
 
-        let path = self.root.join(relative);
+        let listed = relative.strip_suffix('/');
+        let path = self.root.join(listed.unwrap_or(relative));
 
         let Ok(metadata) = path.metadata() else {
             return ABSENT.to_owned();
         };
+
+        if metadata.is_dir() && listed.is_none() {
+            return FOLDER_THERE.to_owned();
+        }
 
         if metadata.is_dir() {
             let names: BTreeSet<Vec<u8>> = std::fs::read_dir(&path)
@@ -224,7 +234,8 @@ fn quoted(call: &str) -> Vec<String> {
     found
 }
 
-/// The paths in the checkout that a traced test looked at and did not make itself.
+/// The paths in the checkout that a traced test looked at and did not make itself. A folder whose names it may
+/// have read ends in `/`.
 pub fn paths_read(trace: &str, checkout: &Checkout, started_in: &Path) -> BTreeSet<String> {
     let mut read = BTreeSet::new();
     let mut made: Vec<String> = Vec::new();
@@ -275,6 +286,8 @@ pub fn paths_read(trace: &str, checkout: &Checkout, started_in: &Path) -> BTreeS
 
             if makes && !read.contains(&path) {
                 made.push(path);
+            } else if arguments.contains("O_DIRECTORY") {
+                read.insert(format!("{path}/"));
             } else {
                 read.insert(path);
             }
@@ -364,9 +377,11 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
         .map_or("", |(name, _)| name);
     let title = format!("{crate_name} {name}");
     let kept = folder.join("tests").join(key(&binary, arguments));
-    let known = std::fs::read_to_string(&kept)
-        .ok()
-        .is_some_and(|record| changed(&checkout, &record).is_none());
+    let reason = std::fs::read_to_string(&kept).map_or_else(
+        |_| Some(NEW_PROGRAM.to_owned()),
+        |record| changed(&checkout, &record),
+    );
+    let known = reason.is_none();
 
     if known && std::env::var(MODE).as_deref() != Ok("check") {
         if let Ok(file) = std::fs::File::open(&kept) {
@@ -375,6 +390,10 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
 
         note(&run, &format!("known 0 {title}"));
         return Ok(0);
+    }
+
+    if let Some(reason) = reason {
+        note(&run, &format!("{BECAUSE} 0 {reason}"));
     }
 
     let trace = run.join(format!("{}.trace", std::process::id()));
@@ -502,6 +521,8 @@ pub struct Report {
     pub wrong: Vec<String>,
     /// Tests that took twice their usual time or more, and new ones that are slow from the start.
     pub slower: Vec<String>,
+    /// Why tests ran again, the most common reason first.
+    pub reasons: Vec<(String, usize)>,
     pub times: String,
 }
 
@@ -509,6 +530,7 @@ pub struct Report {
 pub fn report(log: &str, before: &str) -> Report {
     let mut times = read_times(before);
     let mut report = Report::default();
+    let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
 
     for line in log.lines() {
         let mut words = line.splitn(3, ' ');
@@ -523,6 +545,11 @@ pub fn report(log: &str, before: &str) -> Report {
 
         if outcome == "known" {
             report.known += 1;
+            continue;
+        }
+
+        if outcome == BECAUSE {
+            *reasons.entry(name.to_owned()).or_default() += 1;
             continue;
         }
 
@@ -549,6 +576,11 @@ pub fn report(log: &str, before: &str) -> Report {
             earlier.remove(0);
         }
     }
+
+    report.reasons = reasons.into_iter().collect();
+    report
+        .reasons
+        .sort_by_key(|(_, count)| std::cmp::Reverse(*count));
 
     for (name, times) in times {
         let times: Vec<String> = times.iter().map(u64::to_string).collect();
@@ -607,6 +639,10 @@ impl Session {
             "Tests that passed before with the same files: {}. Tests run: {}.\n",
             report.known, report.ran
         );
+
+        for (reason, count) in report.reasons.iter().take(MOST_REASONS) {
+            let _ = writeln!(text, "- {count} ran because of {reason}");
+        }
 
         for line in &report.slower {
             let _ = writeln!(text, "- Slower: {line}");
