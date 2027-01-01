@@ -33,6 +33,7 @@ const MOST_DOUBTS: usize = 3;
 const HIDDEN: &str = "hidden";
 const LONGEST_SHOWN: usize = 80;
 const NOTHING: &str = "nothing";
+pub(crate) const WITHOUT_TEXT: &str = " without a text";
 const IDENTIFIER: &str = "accessibilityId";
 const RADIUS: &str = "radius";
 const WORDS: [&str; 2] = ["text", "accessibilityLabel"];
@@ -72,7 +73,7 @@ pub struct OldInformation {
 
 /// A part of the screen as it was at one moment.
 #[derive(Clone, Debug, PartialEq)]
-struct Part {
+pub(crate) struct Part {
     kind: String,
     identifier: String,
     own_identifier: String,
@@ -83,37 +84,41 @@ struct Part {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Difference {
-    element: String,
+pub(crate) struct Difference {
+    pub element: String,
     /// The identifier of the element on this phone.
     identifier: String,
-    property: Option<String>,
-    shows: String,
-    drawn_again: String,
+    pub property: Option<String>,
+    pub shows: String,
+    pub drawn_again: String,
     /// Whether the addon is known to have made or changed it, and where in its code.
     maker: Option<Option<usize>>,
 }
 
 impl Difference {
-    fn offset(&self) -> Option<usize> {
+    pub(crate) fn offset(&self) -> Option<usize> {
         self.maker.flatten()
     }
 
     /// Whether a text or a whole part differs, which can move and resize what is around it.
-    fn is_in_words(&self) -> bool {
+    pub(crate) fn is_in_words(&self) -> bool {
         self.property
             .as_deref()
             .is_none_or(|property| WORDS.contains(&property))
     }
 
-    fn kind(&self) -> (String, Option<String>) {
+    pub(crate) fn kind(&self) -> (String, Option<String>) {
         (kind_of(&self.element), self.property.clone())
     }
 
     /// Whether it can be blamed on the addon: it has a name, and Discord's own elements only count for what they say.
     /// A sheet has none, and drawing the screen again takes it away.
     fn is_the_addons(&self) -> bool {
-        !self.element.is_empty() && (self.maker.is_some() || self.is_in_words())
+        !self.element.is_empty() && (self.is_made() || self.is_in_words())
+    }
+
+    pub(crate) fn is_made(&self) -> bool {
+        self.maker.is_some()
     }
 
     fn is_at(&self, other: &Self) -> bool {
@@ -128,7 +133,7 @@ fn is_reworded(node: &Value, plugin: &str) -> bool {
 }
 
 impl Part {
-    fn of(node: &Value, plugin: &str) -> Self {
+    pub(crate) fn of(node: &Value, plugin: &str) -> Self {
         let mut props = node["props"].as_object().cloned().unwrap_or_default();
         props.remove(IDENTIFIER);
 
@@ -151,18 +156,31 @@ impl Part {
         }
     }
 
-    fn words(&self) -> String {
+    /// What it says, without a text it only repeats for a screen reader.
+    pub(crate) fn words(&self) -> String {
         let own = WORDS
             .iter()
             .filter_map(|name| self.props.get(*name))
             .map(plain)
-            .find(|words| !words.is_empty());
-
-        own.into_iter()
-            .chain(self.children.iter().map(Self::words))
+            .find(|words| !words.is_empty())
+            .unwrap_or_default();
+        let inside = self
+            .children
+            .iter()
+            .map(Self::words)
             .filter(|words| !words.is_empty())
             .collect::<Vec<_>>()
-            .join(" ")
+            .join(" ");
+
+        if own == inside {
+            own
+        } else {
+            format!("{own} {inside}").trim().to_owned()
+        }
+    }
+
+    pub(crate) fn has_maker(&self) -> bool {
+        self.first_maker().is_some()
     }
 
     fn first_maker(&self) -> Option<Option<usize>> {
@@ -194,7 +212,7 @@ impl Part {
     }
 }
 
-fn plain(value: &Value) -> String {
+pub(crate) fn plain(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         Value::Array(parts) => parts.iter().map(|part| plain(&part["text"])).collect(),
@@ -213,7 +231,7 @@ fn is_same(left: Option<&Value>, right: Option<&Value>) -> bool {
             })
 }
 
-fn shortened(text: &str) -> String {
+pub(crate) fn shortened(text: &str) -> String {
     if text.is_empty() {
         return NOTHING.to_owned();
     }
@@ -228,7 +246,7 @@ fn told(parts: &[Part]) -> String {
         return shortened(words.join(" ").trim());
     }
 
-    format!("{} without a text", parts.len())
+    format!("{}{WITHOUT_TEXT}", parts.len())
 }
 
 /// How two drawings of a screen differ in what the addon made or changed.
@@ -298,14 +316,14 @@ fn compare<'a>(before: &'a Part, after: &'a Part, around: &'a Part, found: &mut 
     }
 }
 
-fn changed_from(before: &Part, after: &Part) -> Vec<Difference> {
+pub(crate) fn changed_from(before: &Part, after: &Part) -> Vec<Difference> {
     let mut found = Vec::new();
     compare(before, after, after, &mut found);
 
     found
 }
 
-fn look(simulator: &mut Simulator, plugin: &str) -> Part {
+pub(crate) fn look(simulator: &mut Simulator, plugin: &str) -> Part {
     Part::of(&simulator.phone().tree().unwrap_or_default(), plugin)
 }
 
@@ -837,7 +855,7 @@ impl Search {
     }
 }
 
-fn kind_of(element: &str) -> String {
+pub(crate) fn kind_of(element: &str) -> String {
     element
         .chars()
         .filter(|letter| !letter.is_ascii_digit())
