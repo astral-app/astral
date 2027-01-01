@@ -46,7 +46,7 @@ fn copy_folder(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 fn add_screen(simulator: &mut Simulator, name: &str) -> Result<(), String> {
-    let path = repo::path(&["apps", "web", "public", "screens", &format!("{name}.bin")]);
+    let path = repo::path(&["apps", "web", "screens", &format!("{name}.bin")]);
 
     let Ok(bytes) = std::fs::read(&path) else {
         return Ok(());

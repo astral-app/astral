@@ -18,7 +18,7 @@ const MEMBER: &str = "channel.details.member:";
 const CHANNEL: &str = "navigation.channel:";
 
 fn screens() -> Vec<(String, CapturedScreen)> {
-    let folder = support::repository().join("apps/web/public/screens");
+    let folder = support::repository().join("apps/web/screens");
     let mut files: Vec<PathBuf> = std::fs::read_dir(folder)
         .expect("screens")
         .filter_map(|entry| Some(entry.ok()?.path()))

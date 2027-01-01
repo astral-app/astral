@@ -2,6 +2,7 @@
 //! that shows the phone can follow it.
 
 mod enums;
+mod rules;
 mod values;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -19,6 +20,7 @@ use crate::routes::Touch;
 use crate::simulator::Simulator;
 use crate::web::WebAnswer;
 pub use enums::{enum_blocks, lua_table};
+pub use rules::{Rules, Standing};
 use values::{from_json, text_of, to_json};
 
 const LIBRARY: &str = include_str!("library.lua");
@@ -30,8 +32,8 @@ const LONGEST_ABOUT: usize = 80;
 const ANSWERED: u16 = 200;
 
 /// The calls that only look, which a list of a test's steps leaves out.
-const LOOKS: [&str; 8] = [
-    TICK, "clock", "time", "facts", "answer", "messages", "shows", "eval",
+const LOOKS: [&str; 9] = [
+    TICK, "clock", "time", "facts", "answer", "messages", "shows", "count", "eval",
 ];
 
 type Answer = Arc<Mutex<Option<Option<HttpResponse>>>>;
@@ -130,6 +132,13 @@ fn addon_problem(identifier: &str) -> Option<String> {
 }
 
 impl Bench {
+    fn of(identifier: &str) -> Self {
+        Self {
+            identifier: identifier.to_owned(),
+            answers: Vec::new(),
+        }
+    }
+
     fn request(&mut self, simulator: &mut Simulator, arguments: &[Value]) -> Value {
         let body = arguments.get(2).cloned().unwrap_or_default();
         let slot = Answer::default();
@@ -209,6 +218,21 @@ fn shows(simulator: &mut Simulator, wanted: &str) -> bool {
     path_to(&tree, wanted, &mut Vec::new())
 }
 
+/// How many views show `wanted`.
+fn count(node: &Value, wanted: &str) -> usize {
+    let shown = node["props"]
+        .as_object()
+        .is_some_and(|props| props.values().any(|value| value == wanted));
+    let below: usize = node["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|child| count(child, wanted))
+        .sum();
+
+    usize::from(shown) + below
+}
+
 fn messages(simulator: &Simulator, side: &str, channel: &str) -> Value {
     let world = if side == "server" {
         simulator.server()
@@ -234,7 +258,7 @@ fn answer_for(url: &str, answer: &Value) -> Result<WebAnswer, String> {
         .map_err(|_| "phone.web: an answer has a status and a body".to_owned())
 }
 
-const ACTS: [(&str, Act); 19] = [
+const ACTS: [(&str, Act); 20] = [
     ("clock", |_, simulator, _| {
         Ok(json!(simulator.now_ms() / SECOND_MS))
     }),
@@ -280,6 +304,11 @@ const ACTS: [(&str, Act); 19] = [
     ("shows", |_, simulator, arguments| {
         Ok(json!(shows(simulator, text(arguments, 0))))
     }),
+    ("count", |_, simulator, arguments| {
+        let tree = simulator.phone().tree().unwrap_or_default();
+
+        Ok(json!(count(&tree, text(arguments, 0))))
+    }),
     ("press", |_, simulator, arguments| {
         Ok(json!(press(simulator, text(arguments, 0))))
     }),
@@ -321,6 +350,20 @@ const ACTS: [(&str, Act); 19] = [
     }),
 ];
 
+fn act(
+    bench: &mut Bench,
+    simulator: &mut Simulator,
+    name: &str,
+    arguments: &[Value],
+) -> Result<Value, String> {
+    let (_, act) = ACTS
+        .iter()
+        .find(|(known, _)| *known == name)
+        .ok_or_else(|| format!("phone.{name} does not exist"))?;
+
+    act(bench, simulator, arguments)
+}
+
 fn message_of(error: &Error) -> String {
     text_of(&error.value())
 }
@@ -360,16 +403,22 @@ impl Drop for AddonTest {
     }
 }
 
-impl AddonTest {
-    /// Loads the test `source` of the addon `identifier`. `file` names it in messages.
-    pub fn load(identifier: &str, file: &str, source: &str) -> Result<AddonTest, String> {
+/// A test file with the functions it may use, before anything of it ran.
+struct Loaded {
+    vm: Vm,
+    test: LuaValue,
+    library: Vec<LuaValue>,
+}
+
+impl Loaded {
+    fn new(file: &str, source: &str) -> Result<Loaded, String> {
         let mut vm = Vm::new();
         let chunk = format!("@{file}");
         let library = vm
             .load(LIBRARY.as_bytes(), "=phone")
             .map_err(|error| message_of(&error))?;
         let debug = LuaValue::Table(vm.debug_library());
-        let run = vm
+        let library = vm
             .call(
                 library,
                 vec![LuaValue::str(&lua_table()), LuaValue::str(&chunk), debug],
@@ -383,16 +432,26 @@ impl AddonTest {
         let test = vm
             .load(&desugar(written.as_bytes()), &chunk)
             .map_err(|error| message_of(&error))?;
-        let body = vm.create_coroutine(run.into_iter().next().unwrap_or(LuaValue::Nil));
+
+        Ok(Loaded { vm, test, library })
+    }
+}
+
+impl AddonTest {
+    /// Loads the test `source` of the addon `identifier`. `file` names it in messages.
+    pub fn load(identifier: &str, file: &str, source: &str) -> Result<AddonTest, String> {
+        let Loaded {
+            mut vm,
+            test,
+            library,
+        } = Loaded::new(file, source)?;
+        let body = vm.create_coroutine(library.into_iter().next().unwrap_or(LuaValue::Nil));
 
         Ok(AddonTest {
             vm,
             body,
             file: file.to_owned(),
-            bench: Bench {
-                identifier: identifier.to_owned(),
-                answers: Vec::new(),
-            },
+            bench: Bench::of(identifier),
             steps: Vec::new(),
             line: 0,
             reply: vec![test],
@@ -482,12 +541,7 @@ impl AddonTest {
         arguments: &Value,
     ) -> Result<Value, String> {
         let arguments = arguments.as_array().map(Vec::as_slice).unwrap_or_default();
-        let act = ACTS
-            .iter()
-            .find(|(known, _)| *known == name)
-            .map(|(_, act)| act)
-            .ok_or_else(|| format!("phone.{name} does not exist"))?;
-        let answer = act(&mut self.bench, simulator, arguments)?;
+        let answer = act(&mut self.bench, simulator, name, arguments)?;
         let is_repeated = name == "press" && answer == false;
 
         if !LOOKS.contains(&name) && !is_repeated {

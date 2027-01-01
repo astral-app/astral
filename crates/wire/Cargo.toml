@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [package.metadata.repository.tests]
-captured_names = ["apps/web/public/screens"]
+captured_names = ["apps/web/screens"]
 
 [dependencies]
 

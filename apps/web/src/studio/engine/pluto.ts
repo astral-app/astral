@@ -10,6 +10,7 @@ import {
 
 import type { JsonValue } from '~/json';
 
+import { type Faces, faceName, pageFaces } from './discord-faces';
 import { monotonicMs, wallMs } from './phone-clock';
 import type { Tools } from './rust/tools.gen';
 
@@ -206,6 +207,8 @@ function fileSystem(root: Directory, printErr: (line: string) => void) {
  * @param printErr Receives each line the engine prints.
  * @param root A file system for the simulated phone, which reads plugins and settings from disk.
  * @param ask Answers what the simulated phone needs at once, such as a text's width.
+ * @param resume Memory and open files to continue from.
+ * @param faces The fonts it measures text with.
  * @returns The engine.
  */
 export async function createPluto(
@@ -214,7 +217,9 @@ export async function createPluto(
 	root?: Directory,
 	ask: Ask = () => null,
 	resume?: Resume,
+	faces: Promise<Faces> = pageFaces(),
 ): Promise<Pluto> {
+	const fonts = await faces;
 	const holder: { exports?: Exports; answer?: (question: number) => number } = {};
 	const shim = root ? fileSystem(root, printErr) : undefined;
 	const memory = () => (holder.exports as Exports).memory;
@@ -230,7 +235,24 @@ export async function createPluto(
 
 	const imports: WebAssembly.Imports = {
 		wasi_snapshot_preview1: system,
-		studio: { ask: (question: number) => holder.answer?.(question) ?? 0 },
+		studio: {
+			ask: (question: number) => holder.answer?.(question) ?? 0,
+			face(weight: number, italic: number, length: number) {
+				const font = fonts[faceName(weight, italic !== 0)];
+
+				if (!font) {
+					return 0;
+				}
+
+				const { studio_alloc: alloc } = holder.exports as Exports;
+				const pointer = alloc(font.length);
+
+				new Uint8Array(memory().buffer, pointer, font.length).set(font);
+				new DataView(memory().buffer).setUint32(length, font.length, true);
+
+				return pointer;
+			},
+		},
 	};
 	const instance = await WebAssembly.instantiate(module, imports);
 

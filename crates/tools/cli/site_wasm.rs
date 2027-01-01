@@ -70,7 +70,7 @@ const MODULES: [SiteWasm; 5] = [
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments {
-        [] => MODULES.iter().try_for_each(build),
+        [] => build_all(),
         [wanted] => MODULES
             .iter()
             .find(|module| module.name == wanted)
@@ -78,6 +78,22 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             .and_then(build),
         _ => Err(USAGE.into()),
     }
+}
+
+/// Builds every module side by side, as each has a target folder of its own.
+pub fn build_all() -> Result<(), String> {
+    std::thread::scope(|scope| {
+        let builds: Vec<_> = MODULES
+            .iter()
+            .map(|module| scope.spawn(move || build(module)))
+            .collect();
+
+        builds.into_iter().try_for_each(|build| {
+            build
+                .join()
+                .unwrap_or_else(|_| Err("a module's build panicked".to_owned()))
+        })
+    })
 }
 
 fn build(module: &SiteWasm) -> Result<(), String> {

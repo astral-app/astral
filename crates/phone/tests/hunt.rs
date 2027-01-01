@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use astral_core::discord::cache;
 use astral_core::lua::fn_keyword::desugar;
-use astral_phone::addon_test::{AddonTest, Progress};
+use astral_phone::addon_test::{AddonTest, Progress, Rules, Standing};
 use astral_phone::hunt::{Attempt, Deed, Hunt};
 use astral_phone::judge::trial::{Trial, Trying};
 use astral_phone::{Setup, Simulator, write_hunted_phone_test, write_hunted_test};
@@ -193,14 +193,18 @@ pub fn id_in(addon: &Path) -> String {
 
 pub fn add_screens(simulator: &mut Simulator) {
     for name in astral_phone::hunt::captures() {
-        let bytes = std::fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../apps/web/public/screens")
-                .join(format!("{name}.bin")),
-        )
-        .expect("a captured screen");
-        simulator.add_screen(name, &bytes).expect("a screen");
+        add_screen(simulator, name);
     }
+}
+
+fn add_screen(simulator: &mut Simulator, name: &str) {
+    let bytes = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../apps/web/screens")
+            .join(format!("{name}.bin")),
+    )
+    .expect("a captured screen");
+    simulator.add_screen(name, &bytes).expect("a screen");
 }
 
 #[test]
@@ -359,6 +363,103 @@ hunts! {
     page_for_data 7,
     secret_answer 6,
     shaped_text 5,
+}
+
+/// An addon that never errors, but breaks a rule its author wrote down.
+fn breaks_its_rule(name: &str, rule: &str) {
+    let source = |file: &str| {
+        let path = format!("{}/tests/ruled/{file}.lua", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(path).expect("a source")
+    };
+
+    let (mut simulator, root) = phone_with(name, |folder| {
+        std::fs::create_dir_all(folder).expect("a folder");
+        std::fs::write(
+            folder.join("manifest.toml"),
+            MANIFEST.replace("\"ui.patch\"", "\"ui.patch\", \"ui.insert\""),
+        )
+        .expect("a manifest");
+        std::fs::write(folder.join("main.lua"), source(name)).expect("a plugin");
+    });
+
+    if name == "two_banners" {
+        add_screen(&mut simulator, "flow");
+    }
+
+    let mut hunt = Hunt::begin(&mut simulator, PLUGIN, SEEDS[0]).expect("a hunt");
+    hunt.watch(
+        &mut simulator,
+        "tests/phone/rules.lua",
+        &source(&format!("{name}-rules")),
+    )
+    .expect("a rule");
+    let begun = Instant::now();
+
+    for _ in 0..MOST_TRIALS / TRIALS_AT_ONCE {
+        if hunt.crashes().next().is_some() {
+            break;
+        }
+
+        hunt.step(&mut simulator, TRIALS_AT_ONCE);
+    }
+
+    let report = json!(hunt.report());
+    let crash = hunt
+        .crashes()
+        .next()
+        .unwrap_or_else(|| panic!("{name}: {report:#}"));
+    assert_eq!(crash.failure.stage, "rule", "{report:#}");
+    assert!(crash.failure.message.ends_with(rule), "{report:#}");
+    assert!(crash.attempt.deeds.len() <= MOST_STEPS, "{report:#}");
+    println!("{name}: trial {} in {:?}", crash.trial, begun.elapsed());
+    hunt.end(&mut simulator);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn finds_a_count_below_zero() {
+    breaks_its_rule("below_zero", "never fewer than no unread messages");
+}
+
+#[test]
+fn nightly_finds_two_banners_at_once() {
+    breaks_its_rule("two_banners", "one banner");
+}
+
+#[test]
+fn finds_a_deleted_message_that_is_kept() {
+    breaks_its_rule("deleted_but_kept", "a deleted message is not kept");
+}
+
+#[test]
+fn finds_something_that_never_ends() {
+    breaks_its_rule("never_done", "it stops being busy");
+}
+
+#[test]
+fn finds_two_modes_that_exclude_each_other() {
+    breaks_its_rule("both_modes", "compact and wide are never both on");
+}
+
+#[test]
+fn a_rule_that_wants_to_press_something_is_refused() {
+    let (mut simulator, root) = hunted("clean");
+    let rules = Rules::read(
+        &mut simulator,
+        PLUGIN,
+        "rules.lua",
+        "phone.always('pressing', || -> phone.press('x') or true)",
+    )
+    .expect("a file")
+    .as_mut()
+    .map(|rules| rules.check(&mut simulator));
+    assert_eq!(
+        rules,
+        Some(Standing::Broken(
+            "A rule may only look at the phone".to_owned()
+        ))
+    );
+    let _ = std::fs::remove_dir_all(root);
 }
 
 fn event(kind: &str, data: &Value) -> Deed {

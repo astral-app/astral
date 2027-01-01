@@ -17,13 +17,14 @@ const REFERENCES: &str = "packages/e2e/references";
 const ANDROID_REFERENCES: &str = "packages/e2e/references/android";
 const ACCEPTED: &str = "packages/e2e/accepted.toml";
 const CONTROLS: &str = "packages/e2e/controls.toml";
-const CAPTURES: &str = "apps/web/public/screens";
+const CAPTURES: &str = "apps/web/screens";
 const PLUGINS: &str = "packages/addons/plugins";
 const SCORES: &str = "packages/e2e/scores.toml";
 const PENDING: &str = "packages/e2e/pending.toml";
 const DEAD_ON: &str = " does nothing when pressed on ";
 const RECORDED_TEXT: &str = "nice work";
 const WALKED: &str = "packages/e2e/plugins.toml";
+
 const UNSIMULATED: [&str; 5] = [
     "astral.ai.",
     "astral.intents.",
@@ -31,6 +32,7 @@ const UNSIMULATED: [&str; 5] = [
     "astral.ui.picture_in_picture",
     "astral.vision.",
 ];
+
 const PAGE: &str = "docs/developer/studio-parity.mdx";
 const FIRST_ASTRAL_NODE: i64 = 1_000_000_000;
 const LONG_NUMBER: usize = 5;
@@ -39,6 +41,7 @@ pub const SETTLE_POLL: Duration = Duration::from_millis(300);
 const REPORTED: usize = 25;
 const COUNTED: [&str; 3] = ["astral.overlay.", "astral.sheet.", "astral.slider."];
 const IDENTIFIER: &str = "accessibilityId";
+
 const PERSONAL: [&str; 5] = [
     "connection-",
     "expression.emoji:",
@@ -46,6 +49,7 @@ const PERSONAL: [&str; 5] = [
     "settings-build-overrides",
     "restore-subscription",
 ];
+
 const DISCORD_MEDIA: &str = "https://cdn.discordapp.com/";
 const DISCORDS_OWN: &str = ".discord";
 const OUR_PLUGINS: [&str; 2] = ["astral.e2e-probe", "astral.e2e-poster"];
@@ -277,12 +281,14 @@ fn astral_nodes(node: &Value, path: &str, found: &mut Vec<Node>) {
             name
         }
     };
+
     let path = match (path, own.as_str()) {
         ("", "") => "page".to_owned(),
         ("", own) => own.to_owned(),
         (path, "") => path.to_owned(),
         (path, own) => format!("{path}{own}"),
     };
+
     props.insert("kind".to_owned(), node["kind"].clone());
     found.push(Node {
         path: path.clone(),
@@ -328,6 +334,7 @@ pub fn shown(step: usize, tree: &Value) -> Shown {
         step,
         ..Shown::default()
     };
+
     collect(tree, &mut shown);
     shown.astral.sort_by(|one, other| one.path.cmp(&other.path));
     shown
@@ -364,6 +371,7 @@ fn compare_props(
     accepted: &Accepted,
 ) -> Score {
     let mut score = Score::default();
+
     let Some(studio) = studio else {
         if accepted.covers(control, "") {
             score.accepted = 1;
@@ -374,6 +382,7 @@ fn compare_props(
 
         return score;
     };
+
     let names: BTreeSet<&String> = phone.keys().chain(studio.keys()).collect();
 
     for name in names {
@@ -457,10 +466,12 @@ pub fn compare_astral(phone: &Shown, studio: &Shown, accepted: &Accepted) -> Sco
 
 fn settled(device: Device) -> Result<Value, String> {
     let deadline = Instant::now() + SETTLE_LIMIT;
+
     let read = || -> Result<Value, String> {
         serde_json::from_str(&e2e::astral(device, &["dev", "screen", "--json"])?)
             .map_err(|error| format!("Failed to read the screen: {error}"))
     };
+
     let mut last = read()?;
 
     while Instant::now() < deadline {
@@ -568,6 +579,7 @@ fn record_scenario(device: Device, file: &Path) -> Result<(), String> {
         discord: String::new(),
         screens: screens(device, &Look::default(), file)?,
     };
+
     let path = reference_path(Platform::of(device), file);
     let text = toml::to_string(&reference).map_err(|error| error.to_string())?;
     std::fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -827,6 +839,7 @@ fn answered_controls(asked: &Controls) -> Result<Score, String> {
     }
 
     let mut score = Score::default();
+
     for (name, (answers, route)) in controls {
         if !answers && asked.unanswered.contains_key(&name) {
             score.accepted += 1;
@@ -919,6 +932,7 @@ impl Part {
                 return command;
             }
         };
+
         Part::words(&words)
     }
 

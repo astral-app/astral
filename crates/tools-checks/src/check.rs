@@ -253,7 +253,7 @@ pub fn rules() -> Vec<Rule> {
             |path| {
                 path == "packages/sdk/library/phoenix.lua"
                     || path == "crates/core/src/app/phoenix_nodes.rs"
-                    || under(path, &["apps/web/public/screens/"])
+                    || under(path, &["apps/web/screens/"])
             },
             |_, _| crate::phoenix_props::run(true),
         ),

@@ -5,11 +5,7 @@ edition = "2024"
 publish = false
 
 [package.metadata.repository.tests]
-compose = [
-	"apps/web/public/screens/flow.bin",
-	"apps/web/public/screens/session.bin",
-	"apps/web/public/screens/tour.bin",
-]
+compose = ["apps/web/screens/flow.bin", "apps/web/screens/session.bin", "apps/web/screens/tour.bin"]
 
 [dependencies]
 serde_json = "1"

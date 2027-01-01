@@ -143,7 +143,7 @@ impl Side {
 
     fn add_screen(&mut self, name: &str) {
         let path = format!(
-            "{}/../../apps/web/public/screens/{name}.bin",
+            "{}/../../apps/web/screens/{name}.bin",
             env!("CARGO_MANIFEST_DIR")
         );
 

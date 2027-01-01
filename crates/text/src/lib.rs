@@ -7,6 +7,8 @@ mod shaper;
 mod spare;
 mod wrap;
 
+pub use faces::{FaceSource, faces_from};
+
 pub use bidi::{as_shown, has_right_to_left, isolated};
 
 pub use glyphs::{

@@ -8,7 +8,7 @@ use crate::screen_text::{PIECE_KEYS, Pieces, TextPolicy, finds_word};
 use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::repo;
 
-const SCREENS: [&str; 5] = ["apps", "web", "public", "screens", ""];
+const SCREENS: [&str; 4] = ["apps", "web", "screens", ""];
 const ENGLISH: [&str; 5] = ["apps", "web", "public", "discord-strings", "en-GB.bin"];
 const EMOJI: [&str; 6] = ["apps", "web", "src", "studio", "discord-data", "emoji.toml"];
 const REDACTIONS: &str = ".config/astral/screen-redactions.toml";
@@ -495,8 +495,10 @@ fn identifiers(screen: &CapturedScreen) -> BTreeSet<String> {
             {
                 found.insert(text.to_owned());
             }
+
             None
         };
+
         astral_core::wire::transcode::map_strings(batch, &screen.properties, &mut collect);
     }
 

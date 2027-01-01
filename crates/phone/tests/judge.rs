@@ -15,7 +15,7 @@ const STEP_MS: u64 = 50;
 const PERMISSIONS: &str = r#"["discord.api", "events.gateway", "events.messages", "net.discord", "network", "storage", "ui.dialogs", "ui.haptics", "ui.insert", "ui.message_actions", "ui.patch", "ui.toasts", "events.lifecycle"]
 network_hosts = ["example.com"]"#;
 
-const CHAT: &[u8] = include_bytes!("../../../apps/web/public/screens/flow.bin");
+const CHAT: &[u8] = include_bytes!("../../../apps/web/screens/flow.bin");
 
 pub fn phone_with(
     name: &str,

@@ -36,7 +36,7 @@ let loaded: Exports | undefined;
 
 function site(): Exports {
 	loaded ??= new WebAssembly.Instance(
-		new WebAssembly.Module(readFileSync(studioOutput('site.wasm', 'site-wasm'))),
+		new WebAssembly.Module(readFileSync(studioOutput('site.wasm', 'site-wasm', 'site'))),
 		{},
 	).exports as Exports;
 

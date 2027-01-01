@@ -6,6 +6,7 @@ use astral_wire::children::{
 };
 
 use astral_wire::ids::current_channel;
+
 use astral_wire::insert::{
     AstralInsertNode, INSERT_VIEW, astral_wire_set_insert_prefixes, astral_wire_set_node_inserter,
     resolved_from, wire_inserted_children,
@@ -62,7 +63,7 @@ fn closest_header(node: i32) -> Option<i32> {
 }
 
 fn captures() -> Vec<PathBuf> {
-    let screens = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/public/screens");
+    let screens = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/screens");
     let mut files: Vec<PathBuf> = std::fs::read_dir(screens)
         .expect("screens folder")
         .filter_map(Result::ok)

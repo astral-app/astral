@@ -10,7 +10,7 @@ const SCREENS: [&str; 6] = ["flow", "session", "pages", "tour", "voice", "emoji"
 
 fn captured(name: &str) -> CapturedScreen {
     let path = format!(
-        "{}/../../apps/web/public/screens/{name}.bin",
+        "{}/../../apps/web/screens/{name}.bin",
         env!("CARGO_MANIFEST_DIR")
     );
     decode(&std::fs::read(path).expect("a captured screen")).expect("a capture")
@@ -186,6 +186,7 @@ fn child_lists_change_with_the_operation_discord_chose() {
 #[test]
 fn edits_lead_from_any_list_to_any_other() {
     let mut seed = 7_u64;
+
     let mut below = |limit: usize| {
         seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         (seed >> 33) as usize % limit
@@ -202,6 +203,7 @@ fn edits_lead_from_any_list_to_any_other() {
         let Some(edits) = child_edits(&before, &after) else {
             continue;
         };
+
         let mut rest = before.iter().copied();
         let mut built = Vec::new();
 

@@ -16,7 +16,7 @@ const MEMBERS_CUT: usize = 43;
 fn captured() -> CapturedScreen {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../apps/web/public/screens/flow.bin"
+        "/../../apps/web/screens/flow.bin"
     );
     decode(&std::fs::read(path).expect("the captured flow")).expect("a capture")
 }
@@ -288,7 +288,7 @@ fn a_reply_is_announced_over_the_composer_and_quoted_once_sent() {
 fn the_member_sheet_lists_the_servers_people_by_role() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../apps/web/public/screens/session.bin"
+        "/../../apps/web/screens/session.bin"
     );
     let screen = decode(&std::fs::read(path).expect("the captured session")).expect("a capture");
     let mut held = snapshot();
@@ -370,7 +370,7 @@ fn only_my_own_messages_can_be_edited_and_deleted() {
 fn a_pressed_author_opens_their_own_profile() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../apps/web/public/screens/session.bin"
+        "/../../apps/web/screens/session.bin"
     );
     let screen = decode(&std::fs::read(path).expect("the captured session")).expect("a capture");
     let mut held = snapshot();
@@ -424,7 +424,7 @@ fn a_pressed_author_opens_their_own_profile() {
 fn the_search_field_names_the_channel_it_looks_in() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../apps/web/public/screens/tour.bin"
+        "/../../apps/web/screens/tour.bin"
     );
     let screen = decode(&std::fs::read(path).expect("the captured tour")).expect("a capture");
     let names = screen.properties;

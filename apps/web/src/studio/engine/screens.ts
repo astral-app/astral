@@ -1,4 +1,4 @@
-const files = import.meta.glob<string>('../../../public/screens/*.bin', {
+const files = import.meta.glob<string>('../../../screens/*.bin', {
 	query: '?url',
 	import: 'default',
 	eager: true,

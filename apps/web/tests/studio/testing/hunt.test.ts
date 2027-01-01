@@ -23,9 +23,11 @@ describe('hunt', () => {
 			},
 		};
 
-		await hunt(phone, 'studio.addon', 7, () => false, known);
+		await hunt(phone, 'studio.addon', 7, () => false, { known });
 
-		expect(asked).toEqual([{ command: 'begin', plugin: 'studio.addon', seed: 7, known }]);
+		expect(asked).toEqual([
+			{ command: 'begin', plugin: 'studio.addon', seed: 7, known, tests: [] },
+		]);
 	});
 
 	test('goes on until it is told to stop', async () => {
@@ -53,6 +55,7 @@ describe('hunt', () => {
 			plugin: 'studio.addon',
 			seed: 7,
 			known: [],
+			tests: [],
 		});
 		expect(asked[1]).toEqual({ command: 'step', trials: 1 });
 		expect(asked[2]).toEqual({ command: 'step', trials: 2 });

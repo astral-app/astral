@@ -9,8 +9,29 @@ use crate::{hex, repo};
 #[allow(dead_code)]
 mod closure;
 
-const USAGE: &str = "usage: astral website <simulator digest | simulator check | bundle <directory> | pictures served | pictures store>";
+const USAGE: &str = "usage: astral website <simulator digest | modules digest | simulator check | bundle <directory> | pictures served | pictures store>";
 const BUILT_CRATES: [&str; 2] = ["crates/studio", "crates/paint-web"];
+
+/// The small modules of the website and the studio, which change far less often than the simulator.
+const MODULE_CRATES: [&str; 5] = [
+    "crates/site",
+    "crates/catalog",
+    "crates/studio-projects",
+    "crates/signed-app",
+    "crates/shader",
+];
+
+const MODULE_SOURCES: [&str; 9] = [
+    ".cargo",
+    ".github/actions/cli-key/closure.rs",
+    "Cargo.lock",
+    "Cargo.toml",
+    "crates/tools-checks/src/wasm_artifact.rs",
+    "crates/tools/cli/site_wasm.rs",
+    "crates/tools/cli/website.rs",
+    "rust-toolchain.toml",
+    "vendor",
+];
 
 const SOURCES: [&str; 17] = [
     ".cargo",
@@ -42,13 +63,17 @@ fn digest_of(bytes: &[u8]) -> String {
 }
 
 fn simulator_sources(root: &Path) -> BTreeSet<String> {
-    let starts: Vec<String> = BUILT_CRATES.map(str::to_owned).to_vec();
+    sources(root, &BUILT_CRATES, &SOURCES)
+}
+
+fn sources(root: &Path, crates: &[&str], others: &[&str]) -> BTreeSet<String> {
+    let starts = repo::strings(crates);
     let root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
 
     closure::closure(&root, &starts)
         .iter()
         .filter_map(|folder| folder.strip_prefix(&root).ok()?.to_str().map(str::to_owned))
-        .chain(SOURCES.map(str::to_owned))
+        .chain(repo::strings(others))
         .collect()
 }
 
@@ -75,11 +100,11 @@ pub fn without_release(text: &str, release: &str) -> String {
         .join("\n\n")
 }
 
-fn simulator_digest() -> Result<(), String> {
+fn digest(crates: &[&str], others: &[&str]) -> Result<(), String> {
     let root = repo::root()?;
     let safe = format!("safe.directory={}", root.display());
     let mut arguments = vec!["-c", &safe, "ls-files", "--stage", "--"];
-    let sources = simulator_sources(&root);
+    let sources = sources(&root, crates, others);
     arguments.extend(sources.iter().map(String::as_str));
     let listed = repo::output(&root, "git", &repo::strings(&arguments))?;
     let release = repo::read(&root.join("version.txt"))?;
@@ -186,6 +211,30 @@ fn step(directory: &Path, command: &[&str]) -> Result<(), String> {
     repo::run(directory, name, &repo::strings(arguments))
 }
 
+/// Compiles the modules and the simulator at the same time, where no archive brought them. The website's own build
+/// would ask for one after the other.
+fn build_missing(target: &Path) -> Result<(), String> {
+    let has = |name: &str| target.join("studio").join(name).is_file();
+
+    std::thread::scope(|scope| {
+        let modules = (!has("site.wasm")).then(|| scope.spawn(crate::site_wasm::build_all));
+
+        let simulator = if has("preview.wasm") {
+            Ok(())
+        } else {
+            astral_tools_checks::studio::run(&repo::strings(&["build", "--preview"]))
+        };
+
+        let modules = modules.map_or(Ok(()), |modules| {
+            modules
+                .join()
+                .unwrap_or_else(|_| Err("the modules' build panicked".to_owned()))
+        });
+
+        simulator.and(modules)
+    })
+}
+
 fn bundle(output: &str) -> Result<(), String> {
     let root = repo::root()?;
     let website = root.join("apps/web");
@@ -193,15 +242,16 @@ fn bundle(output: &str) -> Result<(), String> {
     let scripts = output.join("scripts");
     remove_folder(&root.join("target/studio"))?;
 
-    if let Some(simulator) = std::env::var("SIMULATOR")
-        .ok()
-        .filter(|path| !path.is_empty())
-    {
-        let target = root.join("target");
-        std::fs::create_dir_all(&target)
-            .map_err(|error| format!("{}: {error}", target.display()))?;
-        step(&target, &["tar", "--zstd", "-xf", &simulator])?;
+    let target = root.join("target");
+    std::fs::create_dir_all(&target).map_err(|error| format!("{}: {error}", target.display()))?;
+
+    for archive in ["SIMULATOR", "SITE_MODULES"] {
+        if let Some(path) = std::env::var(archive).ok().filter(|path| !path.is_empty()) {
+            step(&target, &["tar", "--zstd", "-xf", &path])?;
+        }
     }
+
+    build_missing(&target)?;
 
     for command in [
         &["bun", "install", "--frozen-lockfile"][..],
@@ -261,7 +311,8 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
 
     match words[..] {
-        ["simulator", "digest"] => simulator_digest(),
+        ["simulator", "digest"] => digest(&BUILT_CRATES, &SOURCES),
+        ["modules", "digest"] => digest(&MODULE_CRATES, &MODULE_SOURCES),
         ["simulator", "check"] => simulator_check(),
         ["bundle", output] => bundle(output),
         ["pictures", "served"] => crate::pack_pictures::served(),

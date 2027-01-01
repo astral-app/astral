@@ -227,7 +227,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "website",
-        "website simulator digest | simulator check | bundle <directory> | pictures served | pictures store",
+        "website simulator digest | modules digest | simulator check | bundle <directory> | pictures served | pictures store",
         website::run,
     ),
     ("build-deb", "build-deb [--suffix <text>]", ios_package::run),

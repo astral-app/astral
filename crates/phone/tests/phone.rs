@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 const CHAT: usize = 10;
 const WAIT: Duration = Duration::from_secs(5);
+
 const MANIFEST: &str = r#"schema = 1
 id = "studio.probe"
 name = "Probe"
@@ -20,6 +21,7 @@ permissions = ["ui.toasts", "ui.insert", "ui.dialogs", "ui.clipboard", "storage"
 name = "adrian"
 id = "263689920210534400"
 "#;
+
 const PLUGIN: &str = r#"
 astral.ui.insert("composer-controls-frame", function()
     return { type = "text", text = "probe button", action = "go" }
@@ -34,7 +36,7 @@ end)
 
 fn captured(name: &str) -> CapturedScreen {
     let path = format!(
-        "{}/../../apps/web/public/screens/{name}.bin",
+        "{}/../../apps/web/screens/{name}.bin",
         env!("CARGO_MANIFEST_DIR")
     );
     decode(&std::fs::read(path).expect("a captured screen")).expect("a capture")
@@ -77,6 +79,7 @@ fn nodes<'a>(tree: &'a Value, found: &mut Vec<&'a Value>) {
 fn parent_of_text(tree: &Value, text: &str) -> Option<i32> {
     let mut found = Vec::new();
     nodes(tree, &mut found);
+
     let holds = |node: &Value| {
         let mut inside = Vec::new();
         nodes(node, &mut inside);

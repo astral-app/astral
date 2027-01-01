@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+
 use worker::{
     Date, DurableObject, Env, Method, Request, RequestInit, Response, Result, RouteContext, Router,
     State, durable_object,
@@ -247,6 +248,7 @@ async fn ask(mut request: Request, context: RouteContext<()>) -> Result<Response
         main: claims.on_main(),
         wish,
     };
+
     let mut init = RequestInit::new();
     init.with_method(Method::Post)
         .with_body(Some(serde_json::to_string(&asking)?.into()));

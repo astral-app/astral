@@ -3,8 +3,9 @@ use std::collections::BTreeSet;
 use astral_core::wire::kind_defaults::{kind_defaults, screen_tree};
 use astral_tools_build::repo;
 
-const SCREENS: [&str; 4] = ["apps", "web", "public", "screens"];
+const SCREENS: [&str; 3] = ["apps", "web", "screens"];
 const PROPERTY_KINDS: [&str; 4] = ["crates", "wire", "src", "property-kinds.toml"];
+
 const OUTPUT: [&str; 6] = [
     "apps",
     "web",
@@ -13,6 +14,7 @@ const OUTPUT: [&str; 6] = [
     "sim",
     "phoenix-defaults.toml",
 ];
+
 const USAGE: &str = "usage: studio defaults [--check]";
 
 fn tracked() -> Result<BTreeSet<String>, String> {
@@ -60,6 +62,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         [flag] if flag == "--check" => true,
         _ => return Err(USAGE.into()),
     };
+
     let path = repo::path(&OUTPUT);
     let text = generated()?;
 
