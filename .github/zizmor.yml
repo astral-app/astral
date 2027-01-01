@@ -39,4 +39,5 @@ rules:
       - ci.yml
       - cli.yml
       - deploy.yml
+      - nightly.yml
       - rust-tests-build.yml
