@@ -508,6 +508,7 @@ pub fn model() -> Page {
                 &mana_asset("CloudDownloadIcon"),
                 ROW_LINK,
             ),
+            super::sync_copies_page::open_row(),
         ]
     } else {
         Vec::new()
@@ -583,6 +584,10 @@ pub fn action(key: &str) -> Option<String> {
         super::sync_devices_page::ROUTE => {
             cloud::sessions::forget();
             return Some(super::sync_devices_page::ROUTE.to_owned());
+        }
+        super::sync_copies_page::ROUTE => {
+            cloud::copies::forget();
+            return Some(super::sync_copies_page::ROUTE.to_owned());
         }
         super::stored_data_page::ROUTE => {
             cloud::stored_data::forget();

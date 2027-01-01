@@ -675,6 +675,10 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 
     crate::readme::regenerate()?;
     crate::languages::record(&repo::path(&["packages", "catalog"]))?;
+    crate::theme_digests::record(
+        &repo::path(&["packages", "catalog"]),
+        &repo::path(&["packages", "addons", "themes"]),
+    )?;
     crate::transparency::record()?;
     let index = std::fs::read(repo::path(&[repo::CATALOG])).map_err(|error| error.to_string())?;
     let signature = STANDARD.encode(key.sign(&index).to_bytes());

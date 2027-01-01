@@ -94,6 +94,7 @@ fn sign(root: &Path, sign: SignMessage) -> Result<(), String> {
     }
 
     crate::languages::record(root)?;
+    crate::theme_digests::record(root, &root.join("themes"))?;
     let catalog = root.join(CATALOG);
     let index =
         std::fs::read(&catalog).map_err(|error| format!("{}: {error}", catalog.display()))?;

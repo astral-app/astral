@@ -102,6 +102,8 @@ title = "Share text"
 title = "Close sheets"
 [steps."astral.ui.refresh"]
 title = "Redraw decorations"
+[steps."astral.ui.refresh_when_loaded"]
+title = "Redraw once loaded"
 [steps."astral.ui.announce"]
 title = "Read aloud for VoiceOver"
 [steps."astral.Pill"]

@@ -110,6 +110,7 @@ mod held_replies;
 mod image_convert;
 mod tweaks;
 mod ui_audit;
+mod unloaded_message;
 mod usage_hours;
 
 #[cfg(feature = "graphics")]
@@ -175,6 +176,7 @@ mod safe_start;
 mod scheduled_notifications;
 mod screen_steps;
 mod search_rank;
+mod second_address;
 mod secret_mask;
 mod serde_layout;
 mod session_environment;

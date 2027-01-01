@@ -57,6 +57,7 @@ pub mod sdk_files;
 pub mod selector_strings;
 pub mod signing;
 pub mod sigstore_sign;
+pub mod theme_digests;
 pub mod third_party;
 pub mod toml_json;
 pub mod transparency;

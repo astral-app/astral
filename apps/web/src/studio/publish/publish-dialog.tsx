@@ -9,7 +9,7 @@ import { For, Show, createEffect, createMemo, createSignal, untrack } from 'soli
 import { bundleProblems, manifestProblems } from '~/studio/engine/tools';
 
 import type { Studio } from '~/studio/studio';
-import { addonId, CATALOG_FOLDERS } from '~/studio/workspace/addon-files';
+import { addonId, CATALOG_FOLDERS, folderName, textIn } from '~/studio/workspace/addon-files';
 import type { Workspace } from '~/studio/workspace/workspace';
 import type { PartKind } from '~/studio/builders/bundle-parts';
 import { flashProblem } from '~/studio/builders/flash-check';
@@ -53,17 +53,11 @@ function folderIn(repository: string, folder: string): string {
 	return folder.startsWith(CATALOG_ROOT) ? folder.slice(CATALOG_ROOT.length) : folder;
 }
 
-function textIn(value: unknown): string {
-	return typeof value === 'string' ? value : '';
-}
-
-function folderName(id: string, name: string): string {
-	return slug(id.replace(/^astral\./, ''), slug(name));
-}
-
 type PublishDialogProps = {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	/** Opens the list of everything to check before publishing. */
+	check: () => void;
 	studio: Studio;
 	workspace: Workspace;
 };
@@ -373,6 +367,9 @@ export function PublishDialog(props: PublishDialogProps) {
 						)}
 					</Show>
 					<div class='ws-dialog-actions'>
+						<Button variant='secondary' size='sm' onClick={() => props.check()}>
+							Check everything first
+						</Button>
 						<Button
 							variant='secondary'
 							size='sm'

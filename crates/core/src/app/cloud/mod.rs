@@ -1,5 +1,6 @@
 pub mod account;
 pub mod api;
+pub mod copies;
 pub mod device;
 pub mod local;
 pub mod lock;
@@ -738,6 +739,8 @@ pub enum Pending {
     SignOutOthers,
     Unlock,
     DeleteAccount,
+    /// Puts the earlier copy with this revision back.
+    GoBack(u64),
 }
 
 pub fn ask(pending: Pending, question: &Question) {
@@ -753,5 +756,6 @@ fn carry_out(pending: Pending) {
         Pending::Unlock => lock::turn_off(),
         Pending::SignOutOthers => sessions::sign_out_others(),
         Pending::DeleteAccount => stored_data::delete(),
+        Pending::GoBack(revision) => copies::go_back_to(revision),
     }
 }

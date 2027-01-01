@@ -1,5 +1,5 @@
 local build, press, opened
-local scheduled, redraws = {}, {}
+local awaited, redraws = {}, {}
 local messages = {
 	["10"] = { content = "look https://discord.com/channels/1/2/3 and https://discord.com/channels/@me/4/5" },
 }
@@ -57,9 +57,6 @@ astral = {
 			return options?.local_time and $"2026-11-{day} 16:32" or $"2026-11-{day} 15:32 UTC"
 		end,
 		now_ms = || -> now,
-		after = fn(_, func)
-			scheduled[#scheduled + 1] = func
-		end,
 	},
 	snowflake = {
 		timestamp = || -> 0,
@@ -136,6 +133,9 @@ astral = {
 		refresh = fn(target)
 			redraws[#redraws + 1] = target?.message or "everything"
 		end,
+		refresh_when_loaded = fn(channel, message)
+			awaited[#awaited + 1] = $"{channel}:{message}"
+		end,
 	},
 }
 dofile(arg[1])
@@ -194,20 +194,7 @@ assert(#both == 2 and both[2].children[2].children[2].text == "fetched text")
 press({}, cards[1].action)
 assert(opened == "2/3")
 assert(build({ message_id = "99", channel_id = "9" }) == nil)
-assert(#scheduled == 1)
-table.remove(scheduled, 1)()
-redraws = {}
-for _ = 1, 6 do
-	for index = 1, 100 do
-		assert(build({ message_id = $"missing-{index}", channel_id = "9" }) == nil)
-	end
-	assert(#scheduled == 1)
-	table.remove(scheduled, 1)()
-end
-assert(#scheduled == 0 and #redraws == 600)
-for _, target in ipairs(redraws) do
-	assert(target != "everything")
-end
+assert(awaited[#awaited] == "9:99")
 local before = #requests
 ahead({ channel_id = "9", older = true, messages = {
 	{ id = "20", content = "see https://discord.com/channels/1/7/8" },
