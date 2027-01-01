@@ -2,11 +2,15 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 
 import { editorSource } from '~/studio/editor-source';
 
-const parent = {} as Window;
+function part<T>(fields: Partial<T>): T {
+	return fields as T;
+}
+
+const parent = part<Window>({});
 const realWindow = globalThis.window;
 
 beforeAll(() => {
-	globalThis.window = {} as typeof globalThis.window;
+	globalThis.window = part<typeof globalThis.window>({});
 });
 
 afterAll(() => {
@@ -14,7 +18,7 @@ afterAll(() => {
 });
 
 function sent(data: unknown) {
-	return editorSource({ source: parent, data } as MessageEvent<unknown>, parent);
+	return editorSource(part<MessageEvent<unknown>>({ source: parent, data }), parent);
 }
 
 test('an editor sends the code, the other files and the pictures of an addon', () => {
