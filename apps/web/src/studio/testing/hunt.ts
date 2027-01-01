@@ -31,15 +31,17 @@ const VOICE_STATE = 4;
  * @param plugin The addon's id.
  * @param seed Chooses what is tried; the same seed tries the same things.
  * @param report Receives the state of the hunt after every batch and answers whether to go on.
+ * @param known What earlier hunts learned about the addon, tried first.
  */
 export async function hunt(
 	phone: Tools,
 	plugin: string,
 	seed: number,
-	report: (report: HuntReport) => boolean,
+	report: (report: HuntReport) => boolean | Promise<boolean>,
+	known: Attempt[] = [],
 ) {
-	let goOn = report(
-		(await phone.tool('phone_hunt', { command: 'begin', plugin, seed })) as HuntReport,
+	let goOn = await report(
+		(await phone.tool('phone_hunt', { command: 'begin', plugin, seed, known })) as HuntReport,
 	);
 
 	let trials = 1;
@@ -53,7 +55,7 @@ export async function hunt(
 		const each = (performance.now() - begun) / trials;
 
 		trials = Math.max(1, Math.min(MOST_AT_ONCE, trials * 2, Math.floor(BATCH_MS / each)));
-		goOn = report(found);
+		goOn = await report(found);
 	}
 }
 
