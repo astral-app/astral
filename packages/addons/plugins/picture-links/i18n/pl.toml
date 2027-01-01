@@ -1,0 +1,5 @@
+VIEW_BANNER = "Pokaż baner"
+SAVE = "Zapisz"
+SHARE = "Udostępnij"
+FAILED = "Nie udało się otworzyć obrazu. Spróbuj ponownie."
+SAVE_FAILED = "Nie udało się zapisać obrazu. Spróbuj ponownie."

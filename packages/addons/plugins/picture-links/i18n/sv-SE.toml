@@ -1,0 +1,5 @@
+VIEW_BANNER = "Visa banner"
+SAVE = "Spara"
+SHARE = "Dela"
+FAILED = "Bilden kunde inte öppnas. Försök igen."
+SAVE_FAILED = "Bilden kunde inte sparas. Försök igen."

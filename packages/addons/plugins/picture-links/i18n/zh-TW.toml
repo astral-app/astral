@@ -1,0 +1,5 @@
+VIEW_BANNER = "檢視橫幅"
+SAVE = "儲存"
+SHARE = "分享"
+FAILED = "無法開啟圖片，請再試一次。"
+SAVE_FAILED = "無法儲存圖片，請再試一次。"

@@ -1,0 +1,5 @@
+VIEW_BANNER = "Afişi görüntüle"
+SAVE = "Kaydet"
+SHARE = "Paylaş"
+FAILED = "Resim açılamadı. Tekrar dene."
+SAVE_FAILED = "Resim kaydedilemedi. Tekrar dene."
