@@ -428,3 +428,54 @@ fn notifications_carry_their_addon_in_every_name() {
     );
     stop_host();
 }
+
+#[test]
+fn a_damaged_database_is_set_aside_and_the_addon_gets_a_new_one() {
+    let _serial = serial();
+    let root = support::work("database-damaged");
+    plugin(&root, "astral.healthy", "'storage'", "");
+    plugin(&root, "astral.damaged", "'storage'", "");
+    start_host(&root, developer_settings(&root), None);
+    let make = "astral.db.exec('CREATE TABLE IF NOT EXISTS notes (body TEXT)')";
+    eval("astral.healthy", make);
+
+    let healthy = walk(&root)
+        .into_iter()
+        .find(|path| path.ends_with("astral.healthy.sqlite"))
+        .expect("the database");
+    let damaged = healthy.with_file_name("astral.damaged.sqlite");
+    std::fs::write(&damaged, [b'x'; 8192]).unwrap();
+
+    let read = "return tostring(select(2, pcall(astral.db.query, 'SELECT * FROM notes')))";
+    assert!(eval("astral.damaged", read).contains("set aside"));
+    assert!(eval("astral.damaged", read).contains("no such table"));
+    eval("astral.damaged", make);
+    assert_eq!(
+        eval(
+            "astral.damaged",
+            "return #astral.db.query('SELECT * FROM notes')"
+        ),
+        "0"
+    );
+    assert_eq!(
+        std::fs::read(healthy.with_file_name("astral.damaged.sqlite.damaged")).unwrap(),
+        [b'x'; 8192]
+    );
+    stop_host();
+}
+
+fn walk(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .flat_map(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path)
+            } else {
+                vec![path]
+            }
+        })
+        .collect()
+}

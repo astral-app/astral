@@ -3992,11 +3992,24 @@ pub fn reload(identifier: &str) {
     reload_all(&[identifier.to_owned()]);
 }
 
+/// What `astral.state` held when a version that did not start replaced a running one, for the next version that does.
+static UNCLAIMED_STATE: std::sync::Mutex<std::collections::BTreeMap<String, Value>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn state_to_restore(identifier: &str) -> Option<Value> {
+    let unclaimed = UNCLAIMED_STATE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(identifier);
+
+    unclaimed.or_else(|| kept_state(find(identifier)))
+}
+
 pub fn reload_all(identifiers: &[String]) {
     let _held = lock();
     let kept: Vec<Option<Value>> = identifiers
         .iter()
-        .map(|identifier| kept_state(find(identifier)))
+        .map(|identifier| state_to_restore(identifier))
         .collect();
 
     for identifier in identifiers {
@@ -4012,8 +4025,17 @@ pub fn reload_all(identifiers: &[String]) {
             switch(identifier, true);
         }
 
-        if let (Some(plugin), Some(kept)) = (find(identifier), kept) {
+        let (Some(plugin), Some(kept)) = (find(identifier), kept) else {
+            continue;
+        };
+
+        if unsafe { (*plugin).running() } {
             restore_state(plugin, &kept);
+        } else {
+            UNCLAIMED_STATE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(identifier.clone(), kept);
         }
     }
 

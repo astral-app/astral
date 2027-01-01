@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 
+import { ISOLATED_PAGE_HEADERS, REVALIDATE, isIsolatedPage } from './isolation';
+
 const INLINE_SCRIPT = /<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g;
 const EDITOR_WINDOWS = [
 	'vscode-webview:',
@@ -76,4 +78,18 @@ export function securityText(now: Date): string {
 	end.setUTCFullYear(end.getUTCFullYear() + 1);
 
 	return `${SECURITY_CONTACT}Expires: ${end.toISOString()}\n`;
+}
+
+/**
+ * What the website's own server sends with a page.
+ * @param pathname The page's path.
+ * @param page The page's HTML, whose own scripts may run.
+ * @returns The headers.
+ */
+export function pageHeaders(pathname: string, page: string): Record<string, string> {
+	const shared = { ...REVALIDATE, ...SECURITY_HEADERS };
+
+	return isIsolatedPage(pathname)
+		? { ...shared, ...ISOLATED_PAGE_HEADERS, 'content-security-policy': studioPolicy([page]) }
+		: shared;
 }

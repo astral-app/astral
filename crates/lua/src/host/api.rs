@@ -165,6 +165,11 @@ pub fn remove_storage(identifier: &str) {
     }
 }
 
+/// Where addons keep their files and their databases.
+pub fn saved_places() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    Some((files_root()?, databases_root()?))
+}
+
 fn databases_root() -> Option<std::path::PathBuf> {
     files_root().and_then(|files| files.parent().map(|parent| parent.join("plugin-databases")))
 }
@@ -741,13 +746,27 @@ fn bound(parameters: &[Parameter]) -> Vec<crate::support::sqlite_api::Bound<'_>>
         .collect()
 }
 
+/// Names a failed statement, and starts the addon again once its database had to be replaced.
+fn database_answer<T>(lua: &Lua, function: &str, answer: Result<T, String>) -> Result<T, String> {
+    answer.map_err(|error| {
+        if error == plugin_database::STARTED_ANEW {
+            let plugin = identifier(lua);
+            crate::support::executor::after(std::time::Duration::ZERO, move || {
+                crate::host::reload(&plugin);
+            });
+        }
+
+        format!("{function}: {error}")
+    })
+}
+
 pub fn db_query(lua: &mut Lua) -> Outcome {
     let file = database_file(lua, "astral.db.query")?;
     let sql = lua.check_text(1)?;
     let values = parameters(lua, "astral.db.query")?;
     let rows = plugin_database::query(&file, &sql, &bound(&values));
     stored_marks::follow_tables(lua, marks::current(), &plugin_database::take_touched());
-    let rows = rows.map_err(|error| format!("astral.db.query: {error}"))?;
+    let rows = database_answer(lua, "astral.db.query", rows)?;
     lua.create_table(rows.len() as c_int, 0);
 
     for (position, row) in rows.iter().enumerate() {
@@ -776,7 +795,7 @@ pub fn db_exec(lua: &mut Lua) -> Outcome {
     let values = parameters(lua, "astral.db.exec")?;
     let changed = plugin_database::execute(&file, &sql, &bound(&values));
     stored_marks::follow_tables(lua, marks::current(), &plugin_database::take_touched());
-    let changed = changed.map_err(|error| format!("astral.db.exec: {error}"))?;
+    let changed = database_answer(lua, "astral.db.exec", changed)?;
     lua.push_integer(changed);
 
     Ok(1)

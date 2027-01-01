@@ -877,7 +877,11 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_DEV_STRIP: debuginfo
       CARGO_PROFILE_TEST_STRIP: debuginfo
-    timeout-minutes: 60
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+      packages: read
     outputs:
       mutated: ${{ steps.mutate.outputs.mutated }}
       missed: ${{ steps.mutate.outputs.missed }}
@@ -917,7 +921,11 @@ jobs:
 
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
-          tool: cargo-mutants,cargo-nextest
+          tool: cargo-mutants
+
+      - uses: ./.github/actions/astral-cli
+        with:
+          token: ${{ github.token }}
 
       - name: Mutate only the lines this pull request changes
         id: mutate
@@ -929,22 +937,23 @@ jobs:
             echo "No core or Lua host lines changed" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          mutation_status=0
-          CARGO=$(command -v whizzler) cargo-mutants mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --in-place --in-diff changes.diff --timeout 300 --baseline skip -- --test core || mutation_status=$?
+          status=0
+          CARGO_FOR_MUTANTS=$(command -v whizzler) astral mutants --in-diff changes.diff --jobs "$(nproc)" --minutes 30 | tee result.txt || status=$?
+          sed 's/$/ (no test runs this)/' mutants.out/never-run.txt >> mutants.out/missed.txt 2>/dev/null || true
           {
-            echo "Mutation command exit status: $mutation_status"
-            echo "### Mutants that survived on changed lines"
+            echo "### Mistakes on the changed lines that no test notices"
+            tail -n 1 result.txt
             echo '```'
             cat mutants.out/missed.txt 2>/dev/null || echo "none"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          case "$mutation_status" in 0|2) echo "mutated=true" >> "$GITHUB_OUTPUT" ;; esac
+          [ "$status" -eq 0 ] || exit "$status"
+          echo "mutated=true" >> "$GITHUB_OUTPUT"
           {
             echo "missed<<END_OF_MUTANTS"
-            head -n 30 mutants.out/missed.txt 2>/dev/null || true
+            head -n 30 mutants.out/missed.txt
             echo "END_OF_MUTANTS"
           } >> "$GITHUB_OUTPUT"
-          case "$mutation_status" in 0|2|3) exit 0 ;; *) exit "$mutation_status" ;; esac
 
   mutants-comment:
     name: List the changed lines no test noticed
