@@ -50,7 +50,7 @@ import {
 import { createEffect, createSignal, onSettled, untrack } from 'solid-js';
 import { matchesKeyboardEvent } from '@tanstack/solid-hotkeys';
 
-import type { EarlierRun, LiveLine } from '~/studio/debugging/live-values';
+import type { EarlierRun, LiveLine, Unran } from '~/studio/debugging/live-values';
 import type { ApiEntry, Problem } from '~/studio/engine/tools';
 import { KEYS, type Hotkey } from '~/studio/keys';
 import { MAIN_FILE, type PluginFiles } from '~/studio/workspace/plugin-files';
@@ -61,7 +61,7 @@ import { patternHover } from './pattern-examples';
 import { mediaPaths } from './media-paths';
 import { applyFix, isLua, languageServerFeatures, openBeside } from './language-server';
 import { navigationPanel } from './navigation-panel';
-import { liveValues, setLiveValues } from './live-values';
+import { liveValues, setLiveValues, setUnran } from './live-values';
 import { DECREASE_INDENT, INCREASE_INDENT, pluto } from './language';
 import { astralTheme } from './theme';
 
@@ -99,6 +99,8 @@ export type CodeEditorProps = {
 	pausedLine?: number;
 	heat?: Map<number, number>;
 	values?: ReadonlyMap<number, LiveLine>;
+	/** The lines that have not run since the addon started. */
+	unran?: Unran;
 	onEarlierValues?: (line: number) => Promise<EarlierRun[]>;
 	onToggleBreakpoint?: (line: number) => void;
 	/** Posts a text on the simulated phone. */
@@ -600,6 +602,13 @@ export function CodeEditor(props: CodeEditorProps) {
 		() => [view(), props.values] as const,
 		([current, values]) => {
 			current?.dispatch({ effects: setLiveValues.of(values ?? new Map()) });
+		},
+	);
+
+	createEffect(
+		() => [view(), props.unran] as const,
+		([current, unran]) => {
+			current?.dispatch({ effects: setUnran.of(unran ?? { lines: [], functions: [] }) });
 		},
 	);
 

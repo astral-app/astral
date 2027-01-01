@@ -139,6 +139,8 @@ export function describeDeed(deed: Deed): string {
 			return `${deed.url} answers ${describeAnswer(deed)}`;
 		case 'restart':
 			return 'The addon restarts';
+		case 'unstored':
+			return 'Discord draws messages it has not stored';
 	}
 }
 

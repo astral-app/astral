@@ -34,9 +34,9 @@ use astral_phone::walk;
 use astral_phone::web_answers::{self, Known};
 
 use astral_phone::{
-    App, Chaos, Frame, Har, Input, Listed, Look, Object, ObjectChange, ObjectPlace, ObservedCall,
-    Pace, Setup, Simulator, Why, Written, write_hunted_phone_test, write_hunted_test,
-    write_plugin_test, write_scenario,
+    App, Chaos, Exchange, Frame, Har, Input, KeptAnswer, Listed, Look, Object, ObjectChange,
+    ObjectPlace, ObservedCall, Pace, Setup, Simulator, Why, Written, write_hunted_phone_test,
+    write_hunted_test, write_plugin_test, write_scenario,
 };
 
 use serde::{Deserialize, Serialize};
@@ -512,6 +512,9 @@ pub enum HarJob {
     Clear,
     Load { har: Value },
     StopReplay,
+    List,
+    Body { id: u64 },
+    Keep { answers: Vec<KeptAnswer> },
 }
 
 #[derive(Serialize)]
@@ -519,6 +522,8 @@ pub enum HarJob {
 pub enum HarReply {
     Exported(Value),
     Loaded { answers: usize },
+    Listed(Vec<Exchange>),
+    Body(Option<String>),
     Done(()),
 }
 
@@ -530,6 +535,9 @@ pub fn har(job: HarJob) -> HarReply {
             answers: har.load(&file),
         },
         HarJob::StopReplay => HarReply::Done(har.stop_replay()),
+        HarJob::List => HarReply::Listed(har.list()),
+        HarJob::Body { id } => HarReply::Body(har.body(id)),
+        HarJob::Keep { answers } => HarReply::Done(har.keep(&answers)),
     })
 }
 

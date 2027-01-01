@@ -133,7 +133,7 @@ pub(crate) fn values_of(chunk: &str, seen: u64) -> Vec<Values> {
 pub fn walk(simulator: &mut Simulator, way: &Way) -> Result<Walk, String> {
     let plugin = way.plugin.as_str();
     let mut seen = 0;
-    live_values::start(plugin);
+    live_values::start(plugin, &[]);
     let followed = follow(simulator, plugin, &way.replay, || {
         branches::trail();
         branches::stepped();

@@ -87,6 +87,11 @@ fn text(entry: &Value) -> String {
             format!("{}({})", word("path"), arguments.join(", "))
         }
         "gateway" => format!("{} {}", word("type"), word("outcome")),
+        "redraw" => format!(
+            "astral drew {} parts again, {} changed",
+            entry["parts"],
+            entry["nodes"].as_array().map_or(0, Vec::len),
+        ),
         _ => word("text").to_owned(),
     }
 }

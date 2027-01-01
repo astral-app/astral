@@ -64,6 +64,26 @@ impl Store {
         !replaced.is_empty()
     }
 
+    /// Deletes every message from the store, as when Discord draws one it has not written yet.
+    pub fn lose_messages(&mut self) {
+        let Some(database) = &self.database else {
+            return;
+        };
+        let mut rows = Vec::new();
+        let mut statement = database.prepare("SELECT k FROM messages", &[]);
+
+        while statement.step() == sqlite::ROW {
+            rows.push(Row {
+                table: "messages",
+                key: String::from_utf8_lossy(&statement.text(0)).into_owned(),
+                value: None,
+            });
+        }
+
+        drop(statement);
+        self.write(&rows);
+    }
+
     fn stored(&self, row: &Row) -> Row {
         let value = self.database.as_ref().and_then(|database| {
             let sql = format!("SELECT v FROM {} WHERE k = ?", row.table);

@@ -122,4 +122,10 @@ impl Simulator {
             self.keep_frame();
         }
     }
+    /// Draws the messages on screen again while Discord's store has none of them.
+    pub fn lose_stored_messages(&mut self) {
+        self.store.lose_messages();
+        cache::forget_read();
+        app::refresh_decorations();
+    }
 }

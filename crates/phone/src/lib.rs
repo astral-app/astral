@@ -59,13 +59,14 @@ pub use bridge::{Ask, PhoneBridge};
 pub use chaos::Chaos;
 pub use device::{App, Device};
 pub use dress::{ANDROID, Captured, IPHONE};
-pub use har::Har;
+pub use har::{Exchange, Har, KeptAnswer};
 pub use input::Input;
 pub use journal::{Cause, Difference, Journal, Listed, Look, NodeChange, PastFrame};
 pub use library::Library;
 
 pub use plugin_test::{
-    ObservedCall, write_hunted_phone_test, write_hunted_test, write_plugin_test,
+    ObservedCall, name_of as step_name, write_hunted_phone_test, write_hunted_test,
+    write_plugin_test,
 };
 
 pub use rest::uncover;

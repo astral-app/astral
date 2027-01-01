@@ -10,8 +10,11 @@ export type PerfSample = {
 
 const SLOW_FRAME_MS = 1000 / 30;
 
+/** What the overlay outlines for a moment: everything that changed, or only what astral drew again. */
+export type Flashing = 'everything' | 'astral' | null;
+
 const [hudShown, setHudShown] = createSignal(false);
-const [flashing, setFlashing] = createSignal(false);
+const [flashing, setFlashing] = createSignal<Flashing>(null);
 const [flashedNodes, setFlashedNodes] = createSignal<ReadonlySet<number>>(new Set<number>());
 
 export {
@@ -19,9 +22,9 @@ export {
 	hudShown,
 	/** Shows or hides the performance overlay. */
 	setHudShown,
-	/** Whether each frame outlines the nodes it changed. */
+	/** Which changed nodes are outlined, if any. */
 	flashing,
-	/** Turns update flashing on or off. */
+	/** Chooses which changed nodes to outline. */
 	setFlashing,
 	/** The nodes the last frame changed, outlined while flashing. */
 	flashedNodes,

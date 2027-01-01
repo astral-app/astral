@@ -1455,7 +1455,7 @@ fn an_addons_runs_calls_and_lines_are_recorded() {
     assert_eq!(recorded["runs"][index_of(&inside[1])], "timer");
     assert_eq!(
         recorded["storage"][index_of(&inside[2]) - 1],
-        json!([{ "key": "count", "value": "1" }])
+        json!([{ "from": "storage", "key": "count", "value": "1" }])
     );
     ask(&mut run, "POST", "/activity", &json!({ "record": false }));
 }
@@ -4710,6 +4710,68 @@ fn message_logger_puts_a_deleted_message_back_after_reopening_the_chat() {
 
     reopen(&mut run, &channel);
     run.wait("the kept message", |run| run.shows("I never said this"));
+}
+
+const REDRAWING: &str = r#"
+astral.events.on("gateway", fn(event)
+	astral.ui.refresh()
+	astral.ui.refresh()
+end, { astral.DispatchType.TypingStart })
+"#;
+
+#[test]
+fn a_redraw_names_the_call_that_asked_for_it() {
+    let mut run = start(None, "");
+    ask(&mut run, "POST", "/activity", &json!({ "record": true }));
+    ask(
+        &mut run,
+        "PUT",
+        "/plugin",
+        &json!({ "manifest": MANIFEST, "main": REDRAWING }),
+    );
+    run.tick();
+    run.tick();
+    ask(&mut run, "POST", "/activity", &json!({ "clear": true }));
+
+    for sequence in 5..8 {
+        run.simulator.gateway(json!({
+            "op": 0, "s": sequence, "t": "TYPING_START",
+            "d": { "user_id": SOL, "channel_id": "1300000000000000201" },
+        }));
+        run.tick();
+    }
+
+    let report = ask(&mut run, "POST", "/activity", &json!({}));
+    let entries = report["entries"].as_array().expect("entries");
+    let of = |kind: &str| {
+        entries
+            .iter()
+            .filter(|entry| entry["kind"] == kind)
+            .collect::<Vec<_>>()
+    };
+    let redraws: Vec<_> = of("redraw")
+        .into_iter()
+        .filter(|entry| entry["from"] != 0)
+        .collect();
+    assert_eq!(redraws.len(), 3, "{entries:#?}");
+
+    for redraw in redraws {
+        assert_eq!(redraw["whole"], true);
+        assert_eq!(redraw["asked"], 2, "both calls end in one redraw");
+        assert!(redraw["parts"].as_u64().is_some_and(|parts| parts > 0));
+        let calls = of("call");
+        let cause = calls
+            .iter()
+            .find(|call| call["id"] == redraw["from"])
+            .expect("the call");
+        assert_eq!(cause["path"], "ui.refresh");
+        assert_eq!(cause["plugin"], redraw["plugin"]);
+        assert!(
+            cause["line"]
+                .as_str()
+                .is_some_and(|line| line.ends_with(":3"))
+        );
+    }
 }
 
 const COUNTING: &str = r#"

@@ -190,6 +190,23 @@ pub fn functions(source: &str) -> Vec<Function> {
     found.into_iter().map(|found| found.function).collect()
 }
 
+/// The first and last line of every named function of a source file.
+pub fn function_lines(source: &str) -> Vec<(String, usize, usize)> {
+    let tree = parse(source);
+    let mut found = Vec::new();
+    collect(source, tree.root_node(), &mut found);
+
+    found
+        .into_iter()
+        .map(|found| {
+            let length = text(source, &found.node).matches('\n').count();
+            let line = found.function.line;
+
+            (found.function.name, line, line + length)
+        })
+        .collect()
+}
+
 /// Copies the arguments of the next call of the function written at `line`.
 pub fn wait_for(chunk: String, line: usize, parameters: Vec<String>) {
     *held(&WAIT) = Some(Waiting {
