@@ -51,7 +51,7 @@ impl Use {
             .filter(|(_, bytes)| **bytes > 0)
             .map(|(owner, bytes)| (owner.clone(), *bytes))
             .collect();
-        owners.sort_by(|left, right| right.1.cmp(&left.1));
+        owners.sort_by_key(|(_, bytes)| std::cmp::Reverse(*bytes));
 
         owners
     }
