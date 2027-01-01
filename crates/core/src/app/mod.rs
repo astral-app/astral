@@ -994,6 +994,8 @@ pub fn pending_updates() -> Vec<u8> {
 
     if refresh || busy {
         let _scope = wire::refresh_scope::Refreshing::begin(busy);
+        let before = merged.len();
+        wire::refresh_scope::take_parts();
         collect(&mut merged, |buffer| unsafe {
             wire::message_text::astral_wire_refresh_message_texts(buffer)
         });
@@ -1015,6 +1017,14 @@ pub fn pending_updates() -> Vec<u8> {
         collect(&mut merged, |buffer| unsafe {
             wire::insert::astral_wire_refresh_node_inserts(buffer)
         });
+
+        if lua_host::activity::recording() {
+            lua_host::activity::redrew(
+                wire::refresh_scope::take_parts(),
+                wire::refresh_scope::current().is_none(),
+                &wire::refresh_scope::changed_nodes(&merged, before),
+            );
+        }
 
         if wire::patch::astral_wire_take_refresh_busy() != 0 {
             wire::refresh_scope::widen();

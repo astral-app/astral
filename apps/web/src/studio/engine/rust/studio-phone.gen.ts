@@ -5,6 +5,7 @@ import type * as LuaPins from './lua-pins.gen';
 import type * as PhoneChain from './phone-chain.gen';
 import type * as PhoneDataPackage from './phone-data-package.gen';
 import type * as PhoneDevice from './phone-device.gen';
+import type * as PhoneHar from './phone-har.gen';
 import type * as PhoneHunt from './phone-hunt.gen';
 import type * as PhoneHuntEffect from './phone-hunt-effect.gen';
 import type * as PhoneHuntPlace from './phone-hunt-place.gen';
@@ -47,9 +48,9 @@ export type DataPackage = { files: PhoneDataPackage.Files; server?: string | nul
 
 export type Edited = { text: string; timeline: PhoneTimeline.Timeline };
 
-export type HarJob = { kind: 'export' } | { kind: 'clear' } | { kind: 'load'; har: JsonValue } | { kind: 'stop_replay' };
+export type HarJob = { kind: 'export' } | { kind: 'clear' } | { kind: 'load'; har: JsonValue } | { kind: 'stop_replay' } | { kind: 'list' } | { kind: 'body'; id: number } | { kind: 'keep'; answers: Array<PhoneHar.KeptAnswer> };
 
-export type HarReply = JsonValue | { answers: number } | null;
+export type HarReply = JsonValue | { answers: number } | Array<PhoneHar.Exchange> | string | null | null;
 
 export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number; known?: Array<PhoneHunt.Attempt>; tests?: Array<TestFile> } | { command: 'learned' } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'prepare'; plugin: string; attempt: PhoneHunt.Attempt; place: PhoneHuntPlace.Place } | { command: 'act'; plugin: string; deed: PhoneHunt.Deed } | { command: 'finish' } | { command: 'outline'; plugin: string; contrasts: Array<PhoneHuntEffect.Contrast> } | { command: 'test'; attempt: PhoneHunt.Attempt; problem: string } | { command: 'shorten'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'shorten_more'; tries: number };
 

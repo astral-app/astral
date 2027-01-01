@@ -88,6 +88,7 @@ export type ConsoleTab =
 	| 'pins'
 	| 'calls'
 	| 'bridge'
+	| 'traffic'
 	| 'notebook'
 	| 'pair'
 	| 'ask'

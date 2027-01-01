@@ -59,7 +59,7 @@ pub use bridge::{Ask, PhoneBridge};
 pub use chaos::Chaos;
 pub use device::{App, Device};
 pub use dress::{ANDROID, Captured, IPHONE};
-pub use har::Har;
+pub use har::{Exchange, Har, KeptAnswer};
 pub use input::Input;
 pub use journal::{Cause, Difference, Journal, Listed, Look, NodeChange, PastFrame};
 pub use library::Library;

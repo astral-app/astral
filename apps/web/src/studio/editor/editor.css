@@ -125,6 +125,16 @@
 	opacity: 0.6;
 }
 
+.code-editor .pg-unran-line {
+	opacity: 0.55;
+}
+
+.code-editor .pg-unran-count {
+	margin-left: 24px;
+	color: var(--fg-2);
+	font-size: 11px;
+}
+
 .code-editor .pg-live-earlier {
 	max-height: 200px;
 	overflow: auto;

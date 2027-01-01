@@ -147,7 +147,7 @@ export function HuntPanel(props: HuntPanelProps) {
 			</div>
 			<Switch
 				label='Look for bugs while I think'
-				description='After an edit, a second phone nobody sees tries the addon until you type again or leave this tab. It rests on battery.'
+				description='After an edit, a second phone nobody sees tries the addon until you type again or leave this tab. It rests on battery and while the computer is busy.'
 				checked={huntsQuietly()}
 				onCheckedChange={setHuntsQuietly}
 			/>
