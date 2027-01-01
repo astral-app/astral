@@ -17,6 +17,7 @@ use astral_phone::chain::{Chain, chain};
 use astral_phone::delivery::Delivery;
 use astral_phone::hunt::effect::{Contrast, outlined};
 use astral_phone::hunt::place::{Place, moved};
+use astral_phone::hunt::shorten::{Shortened, Shortening};
 use astral_phone::hunt::{Attempt, Deed, Hunt, Report};
 use astral_phone::judge;
 use astral_phone::judge::catch_up::CatchUp;
@@ -66,6 +67,7 @@ const TIMELINE_TICK_MS: f64 = 30.0;
 
 thread_local! {
     static HUNT: RefCell<Option<Hunt>> = const { RefCell::new(None) };
+    static SHORTENING: RefCell<Option<Shortening>> = const { RefCell::new(None) };
     static TRYING: RefCell<Option<Trying>> = const { RefCell::new(None) };
     static TEST: RefCell<Option<RunningTest>> = const { RefCell::new(None) };
 }
@@ -752,6 +754,15 @@ pub enum HuntCommand {
         attempt: Attempt,
         problem: String,
     },
+    /// Starts to leave code out of the addon as long as the attempt still makes it fail the same way.
+    Shorten {
+        plugin: String,
+        attempt: Attempt,
+    },
+    /// Tries to leave out some more.
+    ShortenMore {
+        tries: usize,
+    },
 }
 
 #[derive(Serialize)]
@@ -788,6 +799,7 @@ pub enum HuntReply {
     Report(Report),
     Learned(Vec<Attempt>),
     Test(HuntedTest),
+    Shortened(Shortened),
     Nodes(Vec<i64>),
     /// The attempt as this phone can do it.
     Ready(Attempt),
@@ -873,6 +885,24 @@ pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
         HuntCommand::Test { attempt, problem } => {
             Ok(HuntReply::Test(hunted_test(&attempt, &problem)))
         }
+        HuntCommand::Shorten { plugin, attempt } => {
+            let (begun, shortened) = with_phone(|simulator| {
+                let mut begun = Shortening::begin(simulator, &plugin, attempt)?;
+                let shortened = begun.step(simulator, 1);
+
+                Ok::<_, String>((begun, shortened))
+            })??;
+            SHORTENING.set(Some(begun));
+
+            Ok(HuntReply::Shortened(shortened))
+        }
+        HuntCommand::ShortenMore { tries } => with_phone(|simulator| {
+            SHORTENING.with_borrow_mut(|begun| {
+                let begun = begun.as_mut().ok_or("Nothing is being shortened")?;
+
+                Ok(HuntReply::Shortened(begun.step(simulator, tries)))
+            })
+        })?,
     }
 }
 

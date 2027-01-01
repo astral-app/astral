@@ -200,6 +200,10 @@ An addon from a share link gets its own storage, named after everything in the l
 
 What keeps it from being published comes first, notes after it, each with a way to the line, the tab or the steps on the phone. It says **Ready to publish** only when every check ran to its end and none found a problem. A check that could not run counts as a problem. Findings you accepted in the **Tests** tab count as notes. Changing the addon makes the answer outdated.
 
+### Only the lines that matter
+
+**Show only the lines that matter** under a find of the **Bug finder** leaves files, blocks and lines out of a copy of the addon on a phone you don't see, as long as it still fails in the same place with the same message. What is left is usually about ten lines, short enough to read at a glance or to send to someone.
+
 ## The real Discord app on the studio's server
 
 `whizzler astral studio serve` answers as the studio's Discord over real HTTP and live events, on this computer only. `whizzler astral vphone pretend` makes a second app called Pretend Discord on the vphone, with data and a keychain of its own, and builds astral for it. Everything that app asks for goes to the studio's server. Log in with any email and password.

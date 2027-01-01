@@ -13,6 +13,7 @@ import {
 	hunt,
 } from './hunt';
 import { huntsQuietly, quietCrashes, setHuntsQuietly } from './quiet-hunt';
+import { ShortenedAddon } from './shorten-panel';
 import { ruleFiles } from './test-files';
 import { PHONE_TEST_FILE, TEST_FILE } from './test-store';
 
@@ -125,6 +126,9 @@ export function HuntPanel(props: HuntPanelProps) {
 			<ol class='console-muted'>
 				<For each={describeAttempt(crash.attempt)}>{(step) => <li>{step}</li>}</For>
 			</ol>
+			<Show when={!doubtful && crash.failure.stage !== 'rule'}>
+				<ShortenedAddon session={props.session} crash={crash} />
+			</Show>
 		</div>
 	);
 

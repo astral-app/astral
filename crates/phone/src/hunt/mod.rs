@@ -8,6 +8,7 @@ pub mod place;
 mod samples;
 mod screens;
 mod seeds;
+pub mod shorten;
 mod shown;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -147,6 +148,15 @@ impl Failure {
 
     /// What two failures with the same cause have in common.
     fn key(&self) -> String {
+        if self.message.contains(OUT_OF_BUDGET) {
+            return self.cause();
+        }
+
+        format!("{}:{:?}", self.cause(), self.line)
+    }
+
+    /// What stays the same when the code around it changes.
+    fn cause(&self) -> String {
         let mut quoted = false;
         let said: String = self
             .message
@@ -167,7 +177,7 @@ impl Failure {
             return format!("{}:{OUT_OF_BUDGET}", self.chunk);
         }
 
-        format!("{}:{:?}:{said}", self.chunk, self.line)
+        format!("{}:{said}", self.chunk)
     }
 }
 
