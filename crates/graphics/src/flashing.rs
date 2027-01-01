@@ -9,6 +9,18 @@ pub const WIDE: usize = 16;
 pub const HIGH: usize = 35;
 pub const FRAMES_A_SECOND: usize = 30;
 
+/// How far a frame may be off its time, as part of the time between two frames.
+const UNEVEN: f64 = 0.36;
+const GOLDEN: f64 = 0.618_033_988_749_895;
+
+/// When a frame of a checked film is drawn, in seconds. No phone draws evenly, and in an even film a shader that
+/// flashes as often as frames are drawn would stand still.
+pub fn moment(frame: usize) -> f64 {
+    let off = (frame as f64 * GOLDEN).fract().mul_add(2.0, -1.0);
+
+    off.mul_add(UNEVEN, frame as f64).max(0.0) / FRAMES_A_SECOND as f64
+}
+
 const MOST_FLASHES: usize = 3;
 const CHANGES_A_FLASH: usize = 2;
 const LUMINANCE_STEP: f64 = 0.1;

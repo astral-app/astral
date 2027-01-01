@@ -15,6 +15,10 @@ const MOTION_PER_MINUTE_MS: f64 = 15_000.0;
 const TYPING_MS: f64 = 10_000.0;
 const HALF_LIFE_MS: f64 = 30_000.0;
 const LIVELY_MESSAGES: f64 = 5.0;
+
+/// A shader that lights up for each message would flash too often if it heard of every one in a rush.
+pub const SHORTEST_QUIET_MS: f64 = 400.0;
+
 const LONGEST_QUIET_SECONDS: f64 = 3600.0;
 const MOST_WAITING: usize = 128;
 
@@ -42,6 +46,7 @@ pub struct Pulse {
     channel: u64,
     level: f64,
     last_message: Option<f64>,
+    shown_message: Option<f64>,
     typing: Vec<(u64, f64)>,
     wave: Option<f64>,
     minute: f64,
@@ -60,6 +65,7 @@ impl Pulse {
             channel: 0,
             level: 0.0,
             last_message: None,
+            shown_message: None,
             typing: Vec::new(),
             wave: None,
             minute: f64::NEG_INFINITY,
@@ -75,6 +81,7 @@ impl Pulse {
         self.channel = channel;
         self.level = 0.0;
         self.last_message = None;
+        self.shown_message = None;
         self.typing.clear();
     }
 
@@ -93,6 +100,14 @@ impl Pulse {
                 self.typing.retain(|(user, _)| *user != author);
                 self.level = self.level(now) + 1.0;
                 self.last_message = Some(now);
+
+                if self
+                    .shown_message
+                    .is_none_or(|shown| now - shown >= SHORTEST_QUIET_MS)
+                {
+                    self.shown_message = Some(now);
+                }
+
                 self.start_wave(now);
             }
             Happening::Typing { user } => {
@@ -138,7 +153,7 @@ impl Pulse {
         }
 
         let liveliness = 1.0 - (-self.level(now) / LIVELY_MESSAGES).exp();
-        let quiet = self.last_message.map_or(LONGEST_QUIET_SECONDS, |last| {
+        let quiet = self.shown_message.map_or(LONGEST_QUIET_SECONDS, |last| {
             ((now - last) / 1000.0).clamp(0.0, LONGEST_QUIET_SECONDS)
         });
         let typing = self.typing.iter().filter(|(_, until)| *until > now).count();

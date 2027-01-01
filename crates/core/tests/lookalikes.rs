@@ -19,6 +19,9 @@ fn names_that_look_the_same_are_copies() {
         "Message 1ogger",
         "Меssаgе Lоggеr",
         "Méssage Lögger",
+        "Μessage Logger",
+        "ΜΕSSΑGΕ LΟGGΕR",
+        "Mεssage Loggεr",
         "Rnessage Logger",
         "Ｍｅｓｓａｇｅ Ｌｏｇｇｅｒ",
         "𝐌𝐞𝐬𝐬𝐚𝐠𝐞 𝐋𝐨𝐠𝐠𝐞𝐫",
@@ -31,6 +34,11 @@ fn names_that_look_the_same_are_copies() {
     ] {
         assert!(copies(name, "Message Logger"), "{name}: {}", plain(name));
     }
+}
+
+#[test]
+fn greek_capitals_look_like_latin_ones() {
+    assert_eq!(plain("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ"), plain("ABEZHIKMNOPTYX"));
 }
 
 #[test]
