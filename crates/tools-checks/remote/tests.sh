@@ -9,11 +9,32 @@ name=astral-remote
 
 say() { printf 'remote: %s\n' "$*"; }
 
-exec 9> "$home/lock"
-if ! flock --nonblock 9; then
-  say "another remote run is still going; waiting for it"
-  flock 9
+ci_runs() { pgrep -f Runner.Worker > /dev/null; }
+
+give_way() {
+  local paused=
+  while kill -0 $$ 2> /dev/null; do
+    if ci_runs; then
+      if [ -z "$paused" ] && docker pause "$name" > /dev/null 2>&1; then
+        paused=1
+        say "paused while a CI job runs"
+      fi
+    elif [ -n "$paused" ]; then
+      docker unpause "$name" > /dev/null 2>&1 || true
+      paused=
+      say "going on"
+    fi
+    sleep 2
+  done
+}
+
+if [ -f "$home/running" ] && grep -qs astral-remote-tests "/proc/$(cat "$home/running")/cmdline"; then
+  say "stopping the run before this one"
+  kill "$(cat "$home/running")" || true
 fi
+echo $$ > "$home/running"
+docker unpause "$name" > /dev/null 2>&1 || true
+docker restart --time 0 "$name" > /dev/null 2>&1 || true
 
 cd "$work"
 git checkout --quiet --force --detach "$commit"
@@ -35,12 +56,13 @@ if [ "$(docker inspect --format '{{.Config.Image}} {{.State.Running}}' "$name" 2
 fi
 
 if docker exec "$name" test ! -d /astral-cache/target/remote; then
-  while pgrep -f Runner.Worker > /dev/null; do
-    [ -n "${told:-}" ] || say "waiting for CI to finish before copying its build"
-    told=1
-    sleep 5
-  done
+  ! ci_runs || say "waiting for CI to finish before copying its build"
+  while ci_runs; do sleep 5; done
 fi
+
+give_way &
+watcher=$!
+trap 'kill "$watcher" 2> /dev/null; docker unpause "$name" > /dev/null 2>&1 || true' EXIT
 
 docker exec --interactive --env "ASTRAL_BASE=$base" --env "COMPILER=$compiler" "$name" bash -s <<'INSIDE'
 set -euo pipefail

@@ -7,6 +7,8 @@ use std::process::{Command, Stdio};
 use astral_tools_build::repo;
 
 const SCRIPT: &str = include_str!("../remote/tests.sh");
+/// What the script is called over there, which a later run finds it by.
+const NAME: &str = "astral-remote-tests";
 const HOST: &str = "ASTRAL_REMOTE";
 const SETTING: &str = "astral.remote";
 const CHECKOUT: &str = ".local/share/astral-remote/work";
@@ -57,7 +59,7 @@ fn unfinished_work(base: &str) -> Result<String, String> {
 
 fn on_host(host: &str, arguments: &[&str], script: &str) -> Result<(), String> {
     let mut shell = Command::new("ssh")
-        .args([host, "bash", "-s", "--"])
+        .args([host, "exec", "-a", NAME, "bash", "-s", "--"])
         .args(arguments)
         .stdin(Stdio::piped())
         .spawn()

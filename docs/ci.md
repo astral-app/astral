@@ -66,7 +66,7 @@ mbx cleans its cache up after builds on the homelab. `MBX_TARGET_KEEP` keeps it 
 
 `whizzler astral test --remote` runs the Rust tests a change can break on the homelab, without a commit or a push to GitHub. It sends the working folder over SSH as a commit no branch holds, compiles it in the CI image and shows the results here. Name the machine once with `git config astral.remote <user@host>`; it needs Docker and the runner's folder in `~/.local/share/astral-runner`.
 
-The container gets almost no processor time while a CI job wants it, and it is the first to be stopped when memory runs out. It starts from CI's last build in a target folder of its own and shares the remembered tests, so a test that passed here is skipped by CI when its program comes out the same.
+The run pauses while the runner works on a CI job, and it is the first to be stopped when memory runs out. A new run replaces the one before it. It starts from CI's last build in a target folder of its own and shares the remembered tests, so a test that passed here is skipped by CI when its program comes out the same.
 
 ## The astral CLI
 
