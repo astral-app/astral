@@ -997,20 +997,9 @@ impl State {
             return hit;
         }
 
-        let described = self.emoji_in_guilds(emoji_id).or_else(|| {
-            self.message_containing(emoji_id)
-                .and_then(|(channel, message)| self.raw_message(&channel, &message))
-                .and_then(|record| {
-                    emoji_in_content(
-                        record
-                            .get("content")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default(),
-                        emoji_id,
-                    )
-                    .or_else(|| emoji_in_reactions(&record, emoji_id))
-                })
-        });
+        let described = self
+            .emoji_in_guilds(emoji_id)
+            .or_else(|| crate::message_emoji::find(&self.store_path()?, emoji_id));
 
         self.remember(cache_key, described)
     }
@@ -1385,7 +1374,7 @@ pub(crate) fn guild_stickers(record: &Value) -> Value {
     Value::Array(stickers)
 }
 
-fn emoji_in_content(content: &str, emoji_id: &str) -> Option<Value> {
+pub(crate) fn emoji_in_content(content: &str, emoji_id: &str) -> Option<Value> {
     let end = content.find(&format!(":{emoji_id}>"))?;
     let open = content[..end].rfind('<')?;
     let inner = &content[open + 1..end];
@@ -1399,7 +1388,7 @@ fn emoji_in_content(content: &str, emoji_id: &str) -> Option<Value> {
     valid.then(|| json!({"id": emoji_id, "name": name, "animated": animated}))
 }
 
-fn emoji_in_reactions(record: &Value, emoji_id: &str) -> Option<Value> {
+pub(crate) fn emoji_in_reactions(record: &Value, emoji_id: &str) -> Option<Value> {
     let emoji = array(record, "reactions")
         .iter()
         .filter_map(|reaction| reaction.get("emoji").filter(|emoji| emoji.is_object()))

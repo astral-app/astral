@@ -140,12 +140,12 @@ fn build(store: &Path) -> Option<Arc<GuildIndex>> {
 }
 
 #[cfg(target_family = "wasm")]
-fn in_background(work: impl FnOnce() + Send + 'static) {
+pub(crate) fn in_background(work: impl FnOnce() + Send + 'static) {
     work();
 }
 
 #[cfg(not(target_family = "wasm"))]
-fn in_background(work: impl FnOnce() + Send + 'static) {
+pub(crate) fn in_background(work: impl FnOnce() + Send + 'static) {
     std::thread::spawn(move || {
         astral_base::thread_priority::lower_current(
             astral_base::thread_priority::Priority::Utility,
