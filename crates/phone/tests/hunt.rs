@@ -5,6 +5,7 @@ use std::time::Instant;
 use astral_core::discord::cache;
 use astral_core::lua::fn_keyword::desugar;
 use astral_phone::addon_test::{AddonTest, Progress, Rules, Standing};
+use astral_phone::hunt::shorten::Shortening;
 use astral_phone::hunt::{Attempt, Deed, Hunt};
 use astral_phone::judge::trial::{Trial, Trying};
 use astral_phone::{Setup, Simulator, step_name, write_hunted_phone_test, write_hunted_test};
@@ -105,9 +106,7 @@ fn released() {
         .ok()
         .and_then(|trials| trials.parse().ok())
         .unwrap_or(CLEAN_TRIALS);
-    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/addons/plugins")
-        .join(&name);
+    let source = released_folder(&name);
     let id = id_in(&source);
     let (mut simulator, root) = phone_with(&name, |folder| copy_all(&source, folder));
     add_screens(&mut simulator);
@@ -162,9 +161,7 @@ fn out_of_date() {
     let left_out = std::env::var("LEFT_OUT")
         .ok()
         .and_then(|line| line.parse::<usize>().ok());
-    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/addons/plugins")
-        .join(&name);
+    let source = released_folder(&name);
     let id = id_in(&source);
     let (mut simulator, root) = phone_with(&name, |folder| {
         copy_all(&source, folder);
@@ -240,6 +237,84 @@ fn many_screens_do_not_hold_up_a_good_guess() {
 #[test]
 fn many_screens_do_not_hold_up_a_plain_event() {
     finds_soon("being_mentioned");
+}
+
+/// What the addon says when it fails on a new phone, without line numbers.
+fn failure_of(name: &str, files: &BTreeMap<String, String>, attempt: &Attempt) -> String {
+    let source = released_folder("message-latency");
+    let id = id_in(&source);
+    let (mut simulator, root) = phone_with(name, |folder| {
+        copy_all(&source, folder);
+
+        for (path, text) in files {
+            std::fs::write(folder.join(path), text).expect("a file");
+        }
+    });
+    add_screens(&mut simulator);
+    let mut hunt = Hunt::begin(&mut simulator, &id, SEEDS[0]).expect("a hunt");
+    let failure = hunt
+        .try_out(&mut simulator, attempt)
+        .expect("a failure on a new phone");
+    hunt.end(&mut simulator);
+    let _ = std::fs::remove_dir_all(root);
+
+    failure
+        .message
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|character| !character.is_ascii_digit())
+        .collect()
+}
+
+#[test]
+fn a_failing_addon_is_cut_down_to_the_lines_that_matter() {
+    let source = released_folder("message-latency");
+    let id = id_in(&source);
+    let broken = std::fs::read_to_string(source.join("main.lua"))
+        .expect("the addon")
+        .replace("data?.nonce", "data.nonce");
+    let whole = BTreeMap::from([("main.lua".to_owned(), broken.clone())]);
+    let attempt = Attempt {
+        seed: 0,
+        deeds: vec![Deed::Unstored],
+    };
+    let (mut simulator, root) = phone_with("shortened", |folder| {
+        copy_all(&source, folder);
+        std::fs::write(folder.join("main.lua"), &broken).expect("the broken addon");
+    });
+    add_screens(&mut simulator);
+    let begun = Instant::now();
+    let mut shortening =
+        Shortening::begin(&mut simulator, &id, attempt.clone()).expect("a failing addon");
+    let mut shortened = shortening.step(&mut simulator, 1);
+
+    while !shortened.done {
+        shortened = shortening.step(&mut simulator, 50);
+    }
+
+    println!(
+        "{} of {} lines after {} tries in {:?}:\n{}",
+        shortened.lines,
+        shortened.lines_before,
+        shortened.tries,
+        begun.elapsed(),
+        shortened.files["main.lua"]
+    );
+    shortening.end(&mut simulator);
+    let _ = std::fs::remove_dir_all(root);
+    assert!(shortened.lines <= 12, "{:#?}", shortened.files);
+
+    let expected = failure_of("whole", &whole, &attempt);
+    assert!(expected.contains("index a nil value"), "{expected}");
+    assert_eq!(failure_of("short", &shortened.files, &attempt), expected);
+}
+
+fn released_folder(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages/addons/plugins")
+        .join(name)
 }
 
 #[test]

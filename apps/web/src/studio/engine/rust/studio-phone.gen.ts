@@ -9,6 +9,7 @@ import type * as PhoneHar from './phone-har.gen';
 import type * as PhoneHunt from './phone-hunt.gen';
 import type * as PhoneHuntEffect from './phone-hunt-effect.gen';
 import type * as PhoneHuntPlace from './phone-hunt-place.gen';
+import type * as PhoneHuntShorten from './phone-hunt-shorten.gen';
 import type * as PhoneJournal from './phone-journal.gen';
 import type * as PhoneJudge from './phone-judge.gen';
 import type * as PhoneJudgeCatchUp from './phone-judge-catch-up.gen';
@@ -51,9 +52,9 @@ export type HarJob = { kind: 'export' } | { kind: 'clear' } | { kind: 'load'; ha
 
 export type HarReply = JsonValue | { answers: number } | Array<PhoneHar.Exchange> | string | null | null;
 
-export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number; known?: Array<PhoneHunt.Attempt>; tests?: Array<TestFile> } | { command: 'learned' } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'prepare'; plugin: string; attempt: PhoneHunt.Attempt; place: PhoneHuntPlace.Place } | { command: 'act'; plugin: string; deed: PhoneHunt.Deed } | { command: 'finish' } | { command: 'outline'; plugin: string; contrasts: Array<PhoneHuntEffect.Contrast> } | { command: 'test'; attempt: PhoneHunt.Attempt; problem: string };
+export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number; known?: Array<PhoneHunt.Attempt>; tests?: Array<TestFile> } | { command: 'learned' } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'prepare'; plugin: string; attempt: PhoneHunt.Attempt; place: PhoneHuntPlace.Place } | { command: 'act'; plugin: string; deed: PhoneHunt.Deed } | { command: 'finish' } | { command: 'outline'; plugin: string; contrasts: Array<PhoneHuntEffect.Contrast> } | { command: 'test'; attempt: PhoneHunt.Attempt; problem: string } | { command: 'shorten'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'shorten_more'; tries: number };
 
-export type HuntReply = Array<string> | PhoneHunt.Report | Array<PhoneHunt.Attempt> | HuntedTest | Array<number> | PhoneHunt.Attempt | null;
+export type HuntReply = Array<string> | PhoneHunt.Report | Array<PhoneHunt.Attempt> | HuntedTest | PhoneHuntShorten.Shortened | Array<number> | PhoneHunt.Attempt | null;
 
 export type HuntedTest = { on_phone: boolean; text: string; missed: Array<string> };
 
