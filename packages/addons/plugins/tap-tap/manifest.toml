@@ -1,0 +1,12 @@
+id = "astral.tap-tap"
+name = "Tap Tap"
+description = "Double-tap a message to reply to it, or your own to edit it. Tap a name to mention that person."
+version = "0.0.1"
+min_api_version = "0.41.0"
+icon = "ChatDotsIcon"
+main = "main.lua"
+permissions = ["discord.messages", "ui.composer", "ui.navigate", "ui.patch", "ui.press"]
+
+[[authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
