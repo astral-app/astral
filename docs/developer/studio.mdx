@@ -182,6 +182,10 @@ An addon from a share link gets its own storage, named after everything in the l
 	To use what the phone can't simulate, push the plugin to a device.
 </Note>
 
+### Which edit broke it?
+
+Under a failing test in the **Tests** tab, **Find the edit that broke it** tries the versions you made since you opened the addon, in the background, with the test as it is now. It names the edit that made the test fail as it fails now, shows what that edit changed, and goes back to before it on a tap. Versions that fail in another way, such as half-typed code, only widen the answer. Tests on the phone run on a second phone you don't see.
+
 ### Is it ready?
 
 **Ready?** in the panel under the code, or **Check everything first** in the publish dialog, runs every check of the studio on the open addon, one after another:

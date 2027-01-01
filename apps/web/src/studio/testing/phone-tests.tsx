@@ -4,6 +4,7 @@ import type { PhoneTestNews } from '~/studio/phone-control';
 import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
 
+import { FindEdit } from './find-edit-panel';
 import { phoneTestFiles } from './test-files';
 
 type Step = PhoneTestNews['steps'][number];
@@ -145,7 +146,15 @@ export function PhoneTests(props: { session: Session }) {
 							</div>
 							<Show when={problemOf(shown())}>
 								{(problem) => (
-									<pre class='console-pre tests-error'>{problem()}</pre>
+									<>
+										<pre class='console-pre tests-error'>{problem()}</pre>
+										<FindEdit
+											session={props.session}
+											file={shown().file}
+											source={shown().source}
+											error={problem()}
+										/>
+									</>
 								)}
 							</Show>
 							<Script run={shown()} />

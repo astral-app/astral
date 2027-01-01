@@ -981,7 +981,8 @@ export class Session {
 		this.edits.change({ label }, () => (this.flowPositions = positions));
 	}
 
-	private editState(): EditState {
+	/** @returns The plugin as it is now. */
+	editState(): EditState {
 		return {
 			source: this.#source.get(),
 			files: this.#files.get(),
@@ -1589,9 +1590,13 @@ export class Session {
 		}
 	}
 
-	/** The plugin as the phone loads it, without the permissions the studio denies. */
-	private addon() {
-		const modules = shippedFiles(this.files);
+	/**
+	 * The plugin as the phone loads it, without the permissions the studio denies.
+	 * @param state The code to take, what is in the editor by default.
+	 * @returns The plugin's files.
+	 */
+	addon(state: Pick<EditState, 'source' | 'files' | 'media'> = this.editState()) {
+		const modules = shippedFiles(state.files);
 		const permissions = this.permissionsOf(this.code).filter(
 			(permission) => !this.denied.includes(permission),
 		);
@@ -1606,18 +1611,18 @@ export class Session {
 		return {
 			id: built.id,
 			manifest: built.text,
-			main: this.source,
+			main: state.source,
 			modules,
-			media: this.media,
+			media: state.media,
 			disk: this.#plugin,
 			files: [
 				{ name: `${built.id}/manifest.toml`, text: built.text },
-				{ name: `${built.id}/main.lua`, text: this.source },
+				{ name: `${built.id}/main.lua`, text: state.source },
 				...Object.entries(modules).map(([path, text]) => ({
 					name: `${built.id}/${path}`,
 					text,
 				})),
-				...this.media.map(({ name, bytes }) => ({ name: `${built.id}/${name}`, bytes })),
+				...state.media.map(({ name, bytes }) => ({ name: `${built.id}/${name}`, bytes })),
 			],
 		};
 	}
