@@ -243,7 +243,7 @@ fn many_screens_do_not_hold_up_a_plain_event() {
 }
 
 #[test]
-fn finds_a_message_that_is_not_stored() {
+fn nightly_finds_a_message_that_is_not_stored() {
     finds_soon("unstored_message");
 }
 

@@ -3,5 +3,5 @@ astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
 		return nil
 	end
 	local message = astral.discord.message(node.channel_id, node.message_id)
-	return { suffix = `{#message.content}` }
+	return { text = message.content }
 end)
