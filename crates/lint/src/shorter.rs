@@ -7,8 +7,10 @@ use crate::syntax::concrete::{Node, parse};
 const TYPES: [&str; 7] = [
     "number", "table", "string", "boolean", "nil", "userdata", "function",
 ];
+
 const MOST_ROUNDS: usize = 16;
 const NAMES: [&str; 2] = ["identifier", "dot_index_expression"];
+
 const TESTED: [&str; 5] = [
     "identifier",
     "dot_index_expression",
@@ -16,6 +18,7 @@ const TESTED: [&str; 5] = [
     "function_call",
     "parenthesized_expression",
 ];
+
 const NEVER_FALSE: [&str; 6] = [
     "string",
     "interpolated_string",
@@ -24,6 +27,7 @@ const NEVER_FALSE: [&str; 6] = [
     "true",
     "function_definition",
 ];
+
 const ARITHMETIC: [&str; 7] = ["+", "-", "*", "/", "//", "%", ".."];
 
 /// A piece of code that has a shorter form with the same meaning.
@@ -92,17 +96,21 @@ impl<'t> Reader<'t> {
     /// `type(value) == "table"`, unless `type` is a name of the file.
     fn type_test(&self, node: Node) -> Option<String> {
         let sign = self.operator(node)?;
+
         let is_negated = match sign {
             "==" => false,
             "!=" | "~=" => true,
             _ => return None,
         };
+
         let (call, name) = self.sides(node, sign)?;
         let callee = call.child_by_field_name("name")?;
         let arguments = call.child_by_field_name("arguments")?.named_children();
+
         let [value] = arguments.as_slice() else {
             return None;
         };
+
         let name = self.text(name).trim_matches(['"', '\'']);
 
         if call.kind() != "function_call"
@@ -169,7 +177,58 @@ impl<'t> Reader<'t> {
         })
     }
 
+    /// A setting read with a fallback, which `astral.settings.get` already returns when nothing is saved.
+    fn read_setting(&self, node: Node) -> Option<Shorter> {
+        let words = |node: Node| {
+            self.text(node)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+
+        let siblings = node.parent()?.named_children();
+        let at = siblings
+            .iter()
+            .position(|sibling| sibling.start_byte() == node.start_byte())?;
+
+        let [read, check, answer, ..] = siblings.get(at..)? else {
+            return None;
+        };
+
+        let read = words(*read);
+        let (name, call) = read.strip_prefix("local ")?.split_once(" = ")?;
+        let fallback = call
+            .strip_prefix("astral.settings.get(")?
+            .strip_suffix(')')?
+            .split_once(", ")?
+            .1;
+
+        let is_plain = |text: &str| {
+            !text.is_empty()
+                && text
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.'))
+        };
+
+        let falls_back = words(*check) == format!("if {name} == nil then return {fallback} end");
+
+        (is_plain(name)
+            && is_plain(fallback)
+            && falls_back
+            && words(*answer) == format!("return {name}"))
+        .then(|| Shorter {
+            start: node.start_byte(),
+            end: answer.end_byte(),
+            text: format!("return {call}"),
+        })
+    }
+
     fn walk(&mut self, node: Node) {
+        if let Some(read) = self.read_setting(node) {
+            self.found.push(read);
+            return;
+        }
+
         let shorter = match node.kind() {
             "bracket_index_expression" => self.appended(node),
             "binary_expression" => self.type_test(node).or_else(|| self.ternary(node)),
@@ -262,6 +321,17 @@ mod tests {
         stays("local fn type(x) return x.type end\nreturn type(x) == \"table\"");
         stays("return type(x) == wanted");
         stays("return type(x) == \"int\"");
+    }
+
+    #[test]
+    fn a_setting_falls_back_by_itself() {
+        becomes(
+            "local fn setting(key, fallback)\n\tlocal value = astral.settings.get(key, fallback)\n\tif value == nil then\n\t\treturn fallback\n\tend\n\treturn value\nend",
+            "local fn setting(key, fallback)\n\treturn astral.settings.get(key, fallback)\nend",
+        );
+        stays(
+            "local fn setting(key, fallback)\n\tlocal value = astral.settings.get(key, other)\n\tif value == nil then\n\t\treturn fallback\n\tend\n\treturn value\nend",
+        );
     }
 
     #[test]

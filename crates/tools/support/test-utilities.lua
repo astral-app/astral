@@ -136,6 +136,9 @@ end
 return function(text, load_prelude)
 	local host = load_prelude and prelude_host(load_prelude)
 	local utilities = {
+		each = host and function(list)
+			return host().each(list)
+		end,
 		cache = { lru = lru, lookup = host and from_prelude(host, "cache", "lookup") },
 		names = host and {
 			make = from_prelude(host, "names", "make"),
@@ -143,6 +146,7 @@ return function(text, load_prelude)
 			kind = from_prelude(host, "names", "kind"),
 		},
 		discord = host and {
+			image_url = from_prelude(host, "discord", "image_url"),
 			mentions_me = from_prelude(host, "discord", "mentions_me"),
 			readable = from_prelude(host, "discord", "readable"),
 		},
@@ -159,7 +163,7 @@ return function(text, load_prelude)
 			end
 			if present == nil then
 				rawset(value, name, members)
-			elseif type(present) == "table" then
+			elseif type(present) == "table" and type(members) == "table" then
 				for member, implementation in pairs(members) do
 					if rawget(present, member) == nil then
 						rawset(present, member, implementation)

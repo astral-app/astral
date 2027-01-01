@@ -42,6 +42,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
+        ASKED: ${{ inputs.version }}
         VERSION: ${{ inputs.version }}
       run: |
         case "$RUNNER_OS-$RUNNER_ARCH" in
@@ -53,8 +54,17 @@ runs:
           VERSION=$(gh release list --repo astral-app/astral --limit 1 --json tagName --jq '.[0].tagName')
         fi
         folder="$RUNNER_TEMP/astral-dev"
+        archive="$RUNNER_TEMP/astral-dev-$target.tgz"
         mkdir -p "$folder"
-        gh release download "$VERSION" --repo astral-app/astral --pattern "astral-dev-$target.tgz" --output - | tar -xz -C "$folder"
+        gh release download "$VERSION" --repo astral-app/astral --pattern "astral-dev-$target.tgz" --output "$archive" --clobber
+        if ! gh attestation verify "$archive" --repo astral-app/astral --signer-workflow astral-app/astral/.github/workflows/release.yml; then
+          echo "::error::astral-dev $VERSION was not built by astral's own release workflow, so nothing of it ran"
+          exit 1
+        fi
+        if [ "$ASKED" = latest ]; then
+          echo "::notice::Checked with astral $VERSION. To keep this version until you change it, add: version: $VERSION"
+        fi
+        tar -xzf "$archive" -C "$folder"
         echo "$folder" >> "$GITHUB_PATH"
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 

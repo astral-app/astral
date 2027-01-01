@@ -65,7 +65,7 @@ end
 
 local fn note_ack(data)
 	local oldest = first_unread[data.channel_id]
-	if oldest and type(data.message_id) == "string" and at_or_after(data.message_id, oldest) then
+	if oldest and at_or_after(data.message_id, oldest) then
 		first_unread[data.channel_id] = nil
 	end
 end
@@ -74,16 +74,13 @@ astral.events.on(astral.Event.MessageCreate, note_message)
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
-	if type(data) ~= "table" or type(data.channel_id) ~= "string" then
-		return nil
-	end
 	if event.type == astral.DispatchType.MessageAck then
 		note_ack(data)
 	elseif data.guild_id == nil and type(data.channel_type) == "number" then
 		channel_types[data.channel_id] = data.channel_type
 	end
 	return nil
-end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageAck })
+end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageAck, checked = true })
 
 astral.events.on(astral.Event.SoundPlay, fn(sound)
 	if sound.sound ~= MESSAGE_SOUND or latest == nil then

@@ -37,6 +37,7 @@ pub mod menu;
 
 pub mod motion;
 pub mod ranged;
+pub mod saved_files;
 pub mod sideload;
 pub mod stage;
 pub mod symbols;

@@ -78,10 +78,7 @@ local fn format_duration(milliseconds, show_milliseconds)
 end
 
 local fn measure(data)
-	if type(data) != "table" or data.nonce == nil or data.id == nil then
-		return nil
-	end
-	if type(data.author) == "table" and data.author.bot then
+	if data.nonce == nil or data.author.bot then
 		return nil
 	end
 	local sent, received = snowflake_time(data.nonce), snowflake_time(data.id)
@@ -89,7 +86,7 @@ local fn measure(data)
 		return nil
 	end
 	return {
-		author_id = type(data.author) == "table" and data.author.id or nil,
+		author_id = data.author.id,
 		delta = received - sent,
 	}
 end
@@ -182,7 +179,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		astral.ui.refresh({ message = data.id })
 	end
 	return nil
-end, { astral.DispatchType.Ready, astral.DispatchType.MessageCreate })
+end, { astral.DispatchType.Ready, astral.DispatchType.MessageCreate, checked = true })
 
 astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
 	local record = record_for(node)

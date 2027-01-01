@@ -164,13 +164,17 @@ fn a_file_saved_during_an_action_is_acted_on_in_the_next_pass() {
 
     std::fs::write(&source, "first").expect("saved");
     let mut handled = Vec::new();
-    let seen = pass(root, &Default::default(), &mut |touched| {
+    let seen = pass(root, &Default::default(), &|| {}, &mut |touched| {
         handled.push(touched.to_vec());
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(&source, "second").expect("saved");
     });
-    let seen = pass(root, &seen, &mut |touched| handled.push(touched.to_vec()));
-    pass(root, &seen, &mut |touched| handled.push(touched.to_vec()));
+    let seen = pass(root, &seen, &|| {}, &mut |touched| {
+        handled.push(touched.to_vec())
+    });
+    pass(root, &seen, &|| {}, &mut |touched| {
+        handled.push(touched.to_vec())
+    });
 
     assert_eq!(handled, [files(&["state.rs"]), files(&["state.rs"])]);
 }

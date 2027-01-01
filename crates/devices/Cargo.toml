@@ -30,6 +30,11 @@ path = "../app-group"
 [dependencies.astral-base]
 path = "../base"
 
+[dependencies.notify]
+version = "8"
+default-features = false
+features = ["macos_fsevent"]
+
 [dependencies.sysinfo]
 version = "0.40"
 default-features = false

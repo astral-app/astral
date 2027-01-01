@@ -2,7 +2,7 @@ local MAX_EMOJI = 48
 local MAX_CANDIDATES = 64
 
 local fn url(id, animated)
-	return "https://cdn.discordapp.com/emojis/" .. id .. (animated and ".gif" or ".png") .. "?size=96"
+	return astral.discord.image_url("emoji", { id = id }, { format = animated ? "gif" : "png" })
 end
 
 local fn named(name, guild_id)

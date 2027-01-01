@@ -41,8 +41,8 @@ fn needed(kind: &str) -> &'static [Field] {
         ],
         "TYPING_START" => &[Id("channel_id"), Id("user_id")],
         "PRESENCE_UPDATE" => &[Object("user")],
-        "USER_UPDATE" | "GUILD_CREATE" | "GUILD_UPDATE" | "GUILD_DELETE" | "CHANNEL_CREATE"
-        | "CHANNEL_UPDATE" | "CHANNEL_DELETE" => &[Id("id")],
+        "INITIAL_GUILD" | "USER_UPDATE" | "GUILD_CREATE" | "GUILD_UPDATE" | "GUILD_DELETE"
+        | "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "CHANNEL_DELETE" => &[Id("id")],
         _ => &[],
     }
 }
@@ -164,6 +164,39 @@ pub fn check(kind: &str, data: &Value) -> Option<Problem> {
     let data = data.as_object().unwrap_or(&empty);
 
     needed(kind).iter().find_map(|field| field.problem(data))
+}
+
+/// The user an event is about has an ID too, which Discord never leaves out.
+const PEOPLE: [&str; 2] = ["author", "user"];
+
+/// What an event lacks of what astral promises to a subscription made with `checked`.
+pub fn broken_promise(kind: &str, data: &Value) -> Option<Problem> {
+    let Some(fields) = data.as_object() else {
+        let lacks_fields = needed(kind).first().map(|field| field.name());
+
+        return (!data.is_array() || lacks_fields.is_some()).then_some(Problem {
+            reason: DispatchProblem::InvalidField,
+            field: Some(lacks_fields.unwrap_or("d")),
+            index: None,
+        });
+    };
+
+    let nameless = || {
+        PEOPLE
+            .into_iter()
+            .filter(|name| needed(kind).iter().any(|field| field.name() == *name))
+            .find(|name| !fields.get(*name).is_some_and(|user| is_id(&user["id"])))
+            .map(|name| Problem {
+                reason: DispatchProblem::InvalidField,
+                field: Some(name),
+                index: None,
+            })
+    };
+
+    needed(kind)
+        .iter()
+        .find_map(|field| field.problem(fields))
+        .or_else(nameless)
 }
 
 pub fn report(plugin: &str, kind: &str, problem: Problem) {

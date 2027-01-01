@@ -26,13 +26,7 @@ local in_background = false
 local do_not_disturb = false
 local release_timer
 
-local fn setting(key, fallback)
-	local value = astral.settings.get(key, fallback)
-	if value == nil then
-		return fallback
-	end
-	return value
-end
+local setting = astral.settings.get
 
 local fn active()
 	if setting("mode", "automatic") == "always" then

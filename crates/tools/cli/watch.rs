@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
+use astral_devices::saved_files::SavedFiles;
+
 use crate::flags::environment;
 use crate::repo::{self, strings};
 use crate::signing;
@@ -31,7 +33,17 @@ const IOS_CRATE: &str = "apps/ios";
 const ANDROID_CRATE: &str = "apps/android/native";
 const DEPENDENCY_TABLES: [&str; 2] = ["dependencies", "build-dependencies"];
 const POLL: Duration = Duration::from_millis(400);
-const SETTLE: Duration = Duration::from_millis(300);
+const BUILT: [&str; 3] = ["target", "node_modules", ".git"];
+
+const WATCHED: [&str; 7] = [
+    "apps/android",
+    "apps/ios",
+    "crates",
+    "docs/themes",
+    "keys",
+    "packages",
+    "vendor",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Device {
@@ -276,6 +288,7 @@ fn snapshot(root: &Path) -> BTreeMap<String, SystemTime> {
 pub fn pass(
     root: &Path,
     seen: &BTreeMap<String, SystemTime>,
+    settle: &dyn Fn(),
     act: &mut dyn FnMut(&[String]),
 ) -> BTreeMap<String, SystemTime> {
     let current = snapshot(root);
@@ -284,7 +297,7 @@ pub fn pass(
         return current;
     }
 
-    std::thread::sleep(SETTLE);
+    settle();
     let settled = snapshot(root);
     act(&touched_files(seen, &settled));
 
@@ -302,11 +315,13 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     eprintln!(
         "watch: {device:?}; addon edits push, code and built-in addon edits swap in an unoptimised library, theme edits deploy; deploy again before judging speed"
     );
+    let folders: Vec<_> = WATCHED.iter().map(|folder| root.join(folder)).collect();
+    let saved = SavedFiles::in_folders(&folders, &BUILT, POLL);
     let mut seen = snapshot(&root);
 
     loop {
-        std::thread::sleep(POLL);
-        seen = pass(&root, &seen, &mut |touched| {
+        saved.wait();
+        seen = pass(&root, &seen, &|| saved.settle(), &mut |touched| {
             perform_all(&actions(touched, device, &native));
         });
     }

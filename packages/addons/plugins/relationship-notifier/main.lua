@@ -43,13 +43,7 @@ notify_section:switch("system", t("SYSTEM_NOTIFICATIONS"), true, t("SYSTEM_NOTIF
 local in_background = false
 local self_actions = {}
 
-local fn setting(key, fallback)
-	local value = astral.settings.get(key, fallback)
-	if value == nil then
-		return fallback
-	end
-	return value
-end
+local setting = astral.settings.get
 
 local fn user_name(user)
 	if type(user) != "table" then
@@ -140,7 +134,6 @@ end
 
 -- Reporting ------------------------------------------------------------------
 
-local CDN = "https://cdn.discordapp.com"
 local USER_KINDS = { [KIND.Friend] = true, [KIND.Cancelled] = true, [KIND.Declined] = true }
 
 local fn user_picture(id)
@@ -149,11 +142,7 @@ local fn user_picture(id)
 end
 
 local fn guild_picture(id)
-	local guild = astral.discord.guild(id)
-	if guild and type(guild.icon) == "string" and guild.icon != "" then
-		return $"{CDN}/icons/{id}/{guild.icon}.png?size=64"
-	end
-	return nil
+	return astral.discord.image_url("server_icon", { id = id, icon = astral.discord.guild(id)?.icon }, { size = 64, format = "png" })
 end
 
 local fn picture(kind, id)
