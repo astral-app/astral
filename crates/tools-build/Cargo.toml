@@ -3,6 +3,7 @@ name = "astral-tools-build"
 version = "0.1.0"
 edition = "2024"
 publish = false
+autotests = false
 
 [package.metadata.repository]
 compiles = [
@@ -17,6 +18,10 @@ pluto_optimizer = ["packages/addons"]
 
 [package.metadata.cargo-machete]
 ignored = ["workspace-hack"]
+
+[[test]]
+name = "build"
+path = "tests/main.rs"
 
 [dependencies]
 base64 = "0.23"

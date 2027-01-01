@@ -3,9 +3,14 @@ name = "astral-devices"
 version = "0.1.0"
 edition = "2024"
 publish = false
+autotests = false
 
 [package.metadata.cargo-machete]
 ignored = ["workspace-hack"]
+
+[[test]]
+name = "devices"
+path = "tests/main.rs"
 
 [dependencies]
 libc = "0.2"
