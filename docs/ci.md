@@ -62,6 +62,12 @@ The homelab is a laptop processor with two fast cores and 8 GB of memory, so its
 
 mbx cleans its cache up after builds on the homelab. `MBX_TARGET_KEEP` keeps it away from `/astral-cache/target`, where the Rust tests' last build lives.
 
+## Testing unfinished work on the homelab
+
+`whizzler astral test --remote` runs the Rust tests a change can break on the homelab, without a commit or a push to GitHub. It sends the working folder over SSH as a commit no branch holds, compiles it in the CI image and shows the results here. Name the machine once with `git config astral.remote <user@host>`; it needs Docker and the runner's folder in `~/.local/share/astral-runner`.
+
+The container gets almost no processor time while a CI job wants it, and it is the first to be stopped when memory runs out. It starts from CI's last build in a target folder of its own and shares the remembered tests, so a test that passed here is skipped by CI when its program comes out the same.
+
 ## The astral CLI
 
 `cli.yml` builds the CLI for every push to `main` right away, outside the CI queue, so website deploys and betas find it while CI still waits for the push before. CI looks for a stored build first. When there is one, it starts no build job and every job takes the stored copy itself (`.github/actions/shared-cli`); otherwise it calls the same workflow and its jobs take the copy that workflow built. A job whose stored copy has been deleted in between compiles its own.

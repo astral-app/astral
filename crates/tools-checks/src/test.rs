@@ -260,10 +260,18 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("phoenix", &environment("ASTRAL_PHOENIX_BINARY"))
         .string("only", "")
         .boolean("skip-signatures")
+        .boolean("remote")
         .parse(arguments)?;
 
     if !flags.rest.is_empty() {
         return test_folders(&flags.rest);
+    }
+
+    if flags.flag("remote") {
+        return match flags.get("only").as_str() {
+            "" | "rust" => crate::remote::test(),
+            _ => Err("--remote runs the Rust tests only".to_owned()),
+        };
     }
 
     let parts = lint::wanted_parts(&flags.get("only"))?;
