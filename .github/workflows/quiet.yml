@@ -1,0 +1,29 @@
+name: Wait for quiet
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  wait:
+    name: Wait until no newer merge follows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Stop this run when main moved on
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 75
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$newest" = "$GITHUB_SHA" ]; then
+            exit 0
+          fi
+          echo "${newest:0:9} came after ${GITHUB_SHA:0:9} and its own run does this work" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+          sleep 60

@@ -276,6 +276,8 @@ pub(crate) fn identifier_of(manifest: &str) -> Option<String> {
     Some(table.get("id")?.as_str()?.to_owned())
 }
 
+const PLUGIN_SCRIPTS: &str = "packages/addons/plugins/*.lua";
+
 fn plugin_folders(files: &[String]) -> BTreeSet<String> {
     files
         .iter()
@@ -285,11 +287,15 @@ fn plugin_folders(files: &[String]) -> BTreeSet<String> {
         .collect()
 }
 
-fn plugin_sources(folder: &str) -> Result<Vec<String>, String> {
-    repo::tracked_files(&[&format!("{folder}/*.lua")])?
-        .into_iter()
+fn plugin_sources(folder: &str, scripts: &[String]) -> Result<Vec<String>, String> {
+    scripts
+        .iter()
+        .filter(|file| {
+            file.strip_prefix(folder)
+                .is_some_and(|rest| rest.starts_with('/'))
+        })
         .filter(|file| !file.contains("/tests/"))
-        .map(|file| repo::read(&repo::path(&[&file])))
+        .map(|file| repo::read(&repo::path(&[file])))
         .collect()
 }
 
@@ -302,6 +308,7 @@ struct Shortfall {
 
 fn shortfalls(files: &[String]) -> Result<Vec<Shortfall>, String> {
     let introduced = introduced_now()?;
+    let scripts = repo::tracked_files(&[PLUGIN_SCRIPTS])?;
     let mut found = Vec::new();
 
     for folder in plugin_folders(files) {
@@ -311,7 +318,7 @@ fn shortfalls(files: &[String]) -> Result<Vec<Shortfall>, String> {
             continue;
         };
 
-        let Some((needed, call)) = floor(&plugin_sources(&folder)?, &introduced) else {
+        let Some((needed, call)) = floor(&plugin_sources(&folder, &scripts)?, &introduced) else {
             continue;
         };
 
@@ -366,5 +373,5 @@ pub fn fix_files(files: &[String]) -> Result<(), String> {
 }
 
 pub fn check_plugins() -> Result<(), String> {
-    check(&repo::tracked_files(&["packages/addons/plugins/*.lua"])?)
+    check(&repo::tracked_files(&[PLUGIN_SCRIPTS])?)
 }

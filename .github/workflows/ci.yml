@@ -345,6 +345,8 @@ jobs:
       job-name: Build the Rust tests
       force-hosted: ${{ needs.changes.outputs.warm-rust-build == 'true' }}
       wait-seconds: 45
+      homelab-seconds: 240
+      saves-seconds: 15
       read-images: false
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
@@ -377,6 +379,7 @@ jobs:
     with:
       job-name: Build the Rust tests
       wait-seconds: 720
+      homelab-seconds: 240
       read-images: false
       unless-artifact: rust-tests
       granted-artifact: homelab-builds-rust

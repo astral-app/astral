@@ -3,6 +3,7 @@ pub mod changes;
 pub mod flags;
 pub mod objc_calls;
 pub mod problems;
+pub mod remembered;
 pub mod repo;
 pub mod repository_tests;
 pub mod rust;

@@ -52,6 +52,15 @@ pub fn changed_files() -> Option<Vec<String>> {
     Some(files.into_iter().collect())
 }
 
+/// Whether the change touches anything a check reads. Everything counts as touched where there is nothing to compare with.
+pub fn touches(starts: &[&str]) -> bool {
+    changed_files().is_none_or(|files| {
+        files
+            .iter()
+            .any(|file| starts.iter().any(|start| file.starts_with(start)))
+    })
+}
+
 pub fn dependencies_changed(files: Option<&[String]>) -> bool {
     files.is_none_or(|files| {
         files.iter().any(|file| {

@@ -19,7 +19,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  quiet:
+    name: Wait for quiet
+    uses: $/.github/workflows/quiet.yml
+    permissions:
+      actions: write
+      contents: read
+
   analyze:
+    needs: quiet
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
     timeout-minutes: 45

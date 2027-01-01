@@ -21,7 +21,16 @@ on:
 permissions: {}
 
 jobs:
+  quiet:
+    name: Wait for quiet
+    if: vars.DEPLOY_ENABLED == 'true'
+    uses: $/.github/workflows/quiet.yml
+    permissions:
+      actions: write
+      contents: read
+
   bundle:
+    needs: quiet
     name: Build the website bundle
     if: vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest

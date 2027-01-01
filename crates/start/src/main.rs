@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use astral_start::rust;
+use astral_start::{remembered, rust};
 
 const USAGE: &str = "usage: astral-start <command>
   lint --only rust
@@ -20,6 +20,18 @@ fn command(arguments: &[String]) -> Option<Run> {
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+
+    if let Some((command, test)) = arguments.split_first()
+        && command == remembered::COMMAND
+    {
+        return match remembered::run(test) {
+            Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+            Err(error) => {
+                eprintln!("astral-start {command}: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
 
     let Some(run) = command(&arguments) else {
         eprintln!("{USAGE}");
