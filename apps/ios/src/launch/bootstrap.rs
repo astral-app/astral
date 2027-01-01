@@ -639,7 +639,12 @@ extern "C" fn bootstrap() {
         crate::launch::app_extensions::astral_report_missing_app_extensions();
         observe_lifecycle();
 
-        app::opened_seen();
+        if application_state() == BACKGROUND_STATE {
+            app::opened_maybe_unseen();
+        } else {
+            app::opened_seen();
+        }
+
         after(UNSEEN_AFTER, note_background_launch);
 
         if application_state() == ACTIVE_STATE {

@@ -62,6 +62,7 @@ struct Marker {
     failures: i64,
     frozen: bool,
     shown: bool,
+    unsure: bool,
     aside: bool,
     build: Build,
 }
@@ -98,6 +99,7 @@ fn read_marker(contents: Option<Vec<u8>>) -> Marker {
             .unwrap_or(0),
         frozen: field("frozen").and_then(Value::as_bool).unwrap_or(false),
         shown: field("shown").and_then(Value::as_bool).unwrap_or(true),
+        unsure: field("unsure").and_then(Value::as_bool).unwrap_or(false),
         aside: field("aside").and_then(Value::as_bool).unwrap_or(false),
         build: Build {
             astral: version("astral"),
@@ -116,6 +118,10 @@ fn marker_json(marker: &Marker) -> Vec<u8> {
 
     if !marker.shown {
         object.insert("shown".into(), json!(false));
+    }
+
+    if marker.unsure {
+        object.insert("unsure".into(), json!(true));
     }
 
     if marker.aside {
@@ -150,6 +156,7 @@ fn plain(failures: i64, build: &Build) -> Marker {
         failures,
         frozen: false,
         shown: true,
+        unsure: false,
         aside: false,
         build: build.clone(),
     }
@@ -220,7 +227,9 @@ pub fn begin(directory: &Path, previous: c_int, build: &Build) -> AstralLaunchVe
     let build = build.completed_by(&marker.build);
     let mut recorded = marker.failures;
 
-    if recorded >= 0 && !marker.shown && !marker.frozen {
+    let unseen = !marker.shown || marker.unsure && previous != EXIT_CRASHED;
+
+    if recorded >= 0 && unseen && !marker.frozen {
         log(
             INFO,
             CATEGORY,
@@ -302,15 +311,25 @@ pub unsafe fn astral_launch_guard_mark_hidden(directory: *const c_char, length: 
 
 pub unsafe fn astral_launch_guard_mark_shown(directory: *const c_char, length: usize) -> c_int {
     c_int::from(update(path(directory, length), |marker| {
-        let hidden = !marker.shown;
+        let hidden = !marker.shown || marker.unsure;
         marker.shown = true;
+        marker.unsure = false;
         hidden
+    }))
+}
+
+pub unsafe fn astral_launch_guard_mark_unsure(directory: *const c_char, length: usize) -> c_int {
+    c_int::from(update(path(directory, length), |marker| {
+        marker.shown = true;
+        marker.unsure = true;
+        true
     }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::exit_record::EXIT_UNKNOWN;
 
     const KILLS: u64 = 40;
 
@@ -434,6 +453,27 @@ mod tests {
                 unsafe { astral_launch_guard_mark_hidden(text, length) };
                 assert_eq!(started(directory, &build), Some(4));
             }
+        });
+    }
+
+    #[test]
+    fn a_start_that_may_be_unseen_counts_only_when_it_crashes_or_shows() {
+        with_directory("unsure", |directory, (text, length)| {
+            let build = build("1", "300");
+            let unsure = || unsafe { astral_launch_guard_mark_unsure(text, length) };
+            begin(directory, EXIT_UNKNOWN, &build);
+
+            for _ in 0..4 {
+                unsure();
+                assert_eq!(begin(directory, EXIT_UNKNOWN, &build).failures, 0);
+            }
+
+            unsure();
+            assert_eq!(begin(directory, EXIT_CRASHED, &build).failures, 1);
+
+            unsure();
+            unsafe { astral_launch_guard_mark_shown(text, length) };
+            assert_eq!(begin(directory, EXIT_UNKNOWN, &build).failures, 2);
         });
     }
 

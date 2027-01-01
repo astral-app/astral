@@ -711,6 +711,11 @@ pub fn opened_unseen() {
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_hidden);
 }
 
+/// Nobody knows yet whether the phone will show Discord, so only a crash counts from here on.
+pub fn opened_maybe_unseen() {
+    guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_unsure);
+}
+
 /// The phone shows Discord, so what happens from here on counts again.
 pub fn opened_seen() {
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_shown);
