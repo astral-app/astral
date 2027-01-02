@@ -1,0 +1,29 @@
+id = "astral.server-drawer"
+name = "Server Drawer"
+description = "Replaces the server list with a dock above the You bar that opens into a searchable drawer of your servers and DMs."
+version = "0.0.1"
+min_api_version = "0.45.0"
+icon = "ServerIcon"
+main = "main.lua"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.messages",
+	"discord.relationships",
+	"discord.users",
+	"events.gateway",
+	"events.lifecycle",
+	"events.messages",
+	"messages.local",
+	"storage",
+	"ui.haptics",
+	"ui.insert",
+	"ui.navigate",
+	"ui.patch",
+	"ui.press",
+	"ui.toasts",
+]
+
+[[authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"

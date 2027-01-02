@@ -1,6 +1,6 @@
 # Plugins
 
-105 first-party plugins for astral, each in its own folder here.
+106 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -83,6 +83,7 @@
 - <img src="../../assets/readme-icons/image-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Save To Album](save-to-album/): Puts the images and videos you save from Discord into their own Photos album instead of loose in your library.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Selectable Bios](selectable-bios/): Lets you select and copy any part of someone's profile bio.
 - <img src="../../assets/readme-icons/hourglass-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Send Timestamps](send-timestamps/): Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time.
+- <img src="../../assets/readme-icons/server-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Server Drawer](server-drawer/): Replaces the server list with a dock above the You bar that opens into a searchable drawer of your servers and DMs.
 - <img src="../../assets/readme-icons/paint-palette-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Settings Theme](settings-theme/): Shows your Nitro or custom app theme behind User Settings and every page in it, which Discord leaves plain.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Shiki Codeblocks](shiki-codeblocks/): Highlights code blocks with VS Code-style syntax colors.
 - <img src="../../assets/readme-icons/link-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Show Image Links](show-image-links/): Shows the link of a message that is only a linked image or GIF, which Discord hides.

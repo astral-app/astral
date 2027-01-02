@@ -4,10 +4,9 @@ on:
   push:
     branches: [main]
     paths:
-      - "crates/**"
-      - "apps/ios/**"
-      - "apps/android/native/**"
-      - "Cargo.lock"
+      - "crates/launcher/**"
+      - "crates/lsp/**"
+      - "rust-toolchain.toml"
       - ".github/workflows/author-tools.yml"
   workflow_dispatch:
   workflow_call:
