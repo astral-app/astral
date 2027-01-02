@@ -1,6 +1,6 @@
 # Plugins
 
-104 first-party plugins for astral, each in its own folder here.
+105 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
