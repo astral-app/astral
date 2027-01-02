@@ -6,7 +6,7 @@ fn made(part: &str, wish: &str, answer: &Value) -> Option<LocalAddon> {
     understood(part, wish, &answer.to_string())
 }
 
-fn incoming(wish: &str, changes: Value) -> Option<LocalAddon> {
+fn incoming(wish: &str, changes: &Value) -> Option<LocalAddon> {
     let mut answer = json!({
         "person": "", "channel": "", "words": [], "place": "anywhere", "actions": ["vibrate"],
     });
@@ -22,7 +22,7 @@ fn incoming(wish: &str, changes: Value) -> Option<LocalAddon> {
 fn a_wish_about_messages_becomes_an_addon() {
     let addon = incoming(
         "hide messages from Kevin in #General about golf",
-        json!({ "person": "Kevin", "channel": "#general", "words": ["golf"], "actions": ["hide"] }),
+        &json!({ "person": "Kevin", "channel": "#general", "words": ["golf"], "actions": ["hide"] }),
     )
     .expect("an addon");
 
@@ -44,7 +44,7 @@ fn a_wish_about_messages_becomes_an_addon() {
 fn what_the_user_never_said_is_left_out() {
     let addon = incoming(
         "buzz when I get a dm",
-        json!({ "person": "Cem", "words": ["party"], "place": "direct_messages" }),
+        &json!({ "person": "Cem", "words": ["party"], "place": "direct_messages" }),
     )
     .expect("an addon");
 
@@ -54,10 +54,10 @@ fn what_the_user_never_said_is_left_out() {
 
 #[test]
 fn hiding_needs_a_choice_and_never_hides_everything() {
-    assert_eq!(incoming("hide all", json!({ "actions": ["hide"] })), None);
+    assert_eq!(incoming("hide all", &json!({ "actions": ["hide"] })), None);
     let both = incoming(
         "hide golf",
-        json!({ "words": ["golf"], "actions": ["hide", "chime"] }),
+        &json!({ "words": ["golf"], "actions": ["hide", "chime"] }),
     );
     assert_eq!(both.expect("an addon").actions, [Action::Chime]);
 }
@@ -65,7 +65,10 @@ fn hiding_needs_a_choice_and_never_hides_everything() {
 #[test]
 fn what_a_phone_must_not_do_by_itself_is_refused() {
     for action in ["reply", "delete", "translate", "other"] {
-        assert_eq!(incoming("answer Ana", json!({ "actions": [action] })), None);
+        assert_eq!(
+            incoming("answer Ana", &json!({ "actions": [action] })),
+            None
+        );
     }
 
     let daily = json!({ "time": "08:00", "actions": ["send_message"], "text": "Hi" });
@@ -121,7 +124,7 @@ fn buttons_need_something_of_the_message_and_days_need_a_time() {
 
 #[test]
 fn a_synced_addon_is_checked_like_a_new_one() {
-    let addon = incoming("buzz for Ana", json!({ "person": "Ana" })).expect("an addon");
+    let addon = incoming("buzz for Ana", &json!({ "person": "Ana" })).expect("an addon");
     let saved = Value::String(serde_json::to_string(&addon).expect("saved"));
     let again = read("1", &saved).expect("the same addon");
 
