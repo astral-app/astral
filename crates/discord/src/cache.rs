@@ -1781,15 +1781,18 @@ fn stored_value(blob: &[u8]) -> Option<Value> {
 const PRELOADED_SETTINGS: &str = "settings.preloaded";
 pub const LOCALE_PATH: [u32; 3] = [12, 1, 1];
 
-pub fn account_locale() -> Option<String> {
-    let proto = with(|state| {
+/// The account's settings as Discord last saved them, which is what it draws with until it is connected.
+pub fn account_settings() -> Option<Vec<u8>> {
+    with(|state| {
         state.column(
             "SELECT v FROM user_settings_proto WHERE k = ?1",
             &[PRELOADED_SETTINGS.as_bytes()],
         )
-    })?;
+    })
+}
 
-    crate::protobuf::string_at_path(&proto, &LOCALE_PATH).filter(|locale| !locale.is_empty())
+pub fn locale_of(settings: &[u8]) -> Option<String> {
+    crate::protobuf::string_at_path(settings, &LOCALE_PATH).filter(|locale| !locale.is_empty())
 }
 
 pub fn stored(table: &str, key: &str) -> Option<Value> {

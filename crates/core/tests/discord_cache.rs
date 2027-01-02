@@ -431,6 +431,7 @@ fn reads_the_account_language_from_the_stored_settings() {
     drop(database);
 
     discord::set_data_directory(&directory.to_string_lossy());
-    assert_eq!(discord::account_locale().as_deref(), Some("ja!"));
+    let settings = discord::account_settings().expect("saved settings");
+    assert_eq!(discord::locale_of(&settings).as_deref(), Some("ja!"));
     std::fs::remove_dir_all(&directory).unwrap();
 }
