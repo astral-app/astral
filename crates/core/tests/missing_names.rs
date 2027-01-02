@@ -31,7 +31,7 @@ fn store_users(directory: &Path) {
 
     for row in (0..ROWS).filter(|row| *row != MISSING) {
         let key = format!("{:0>20}", FIRST_AVATAR + row);
-        let user = json!({ "username": format!("someone{row}") }).to_string();
+        let user = json!({ "username": format!("someone{row}"), "bot": row == 0 }).to_string();
         let mut statement = database.prepare(
             "INSERT INTO users (k, v) VALUES (?, ?)",
             &[key.as_bytes(), user.as_bytes()],
@@ -131,6 +131,17 @@ fn a_missing_name_draws_only_its_own_rows_again() {
         a_retry_draws_only(&missing),
         "every retry drew other rows too"
     );
+
+    for (row, is_bot) in [(0, "true"), (1, "nil")] {
+        let id = FIRST_AVATAR + row;
+        assert_eq!(
+            eval(
+                ADDON,
+                &format!("return tostring(astral.discord.user('{id}').bot)")
+            ),
+            is_bot
+        );
+    }
 
     stop_host();
 }
