@@ -4340,11 +4340,7 @@ name = "Campfire"
 version = "0.0.2"
 description = "Warm amber colours, Avenir Next text and soft bell chimes, together in one tap."
 base = "bundles/campfire/"
-includes = [
-	"theme.campfire-theme",
-	"font-pack.avenir-next",
-	"sound-pack.chimes",
-]
+includes = ["theme.campfire-theme", "font-pack.avenir-next", "sound-pack.chimes"]
 added = 1798135873
 updated = 1798206743
 
