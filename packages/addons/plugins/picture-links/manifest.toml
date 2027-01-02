@@ -1,7 +1,7 @@
 id = "astral.picture-links"
 name = "Picture Links"
 description = "Tap a profile banner to open it, see avatars at full size, and save or share either."
-version = "0.0.1"
+version = "0.0.2"
 min_api_version = "0.27.0"
 icon = "ImageIcon"
 main = "main.lua"
