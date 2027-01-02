@@ -1,14 +1,14 @@
 id = "freedom-units-font"
 name = "Freedom Units Font"
 description = "Wanted-poster headings over sturdy newspaper slab: Rye by Sorkin Type and Zilla Slab by Mozilla, SIL Open Font License."
-version = "0.0.1"
+version = "0.0.2"
 
 [faces]
 normal = "ZillaSlab-Medium.ttf"
 medium = "ZillaSlab-Medium.ttf"
 semibold = "ZillaSlab-SemiBold.ttf"
-bold = "ZillaSlab-Bold.ttf"
-extrabold = "ZillaSlab-Bold.ttf"
+bold = "Rye-Regular.ttf"
+extrabold = "Rye-Regular.ttf"
 heading = "Rye-Regular.ttf"
 
 [[authors]]

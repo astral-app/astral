@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.104.0"
 published = "0.104.0"
-sequence = 276
+sequence = 277
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -4264,7 +4264,7 @@ id = "224617799434108928"
 [[font-packs]]
 id = "freedom-units-font"
 name = "Freedom Units Font"
-version = "0.0.1"
+version = "0.0.2"
 description = "Wanted-poster headings over sturdy newspaper slab: Rye by Sorkin Type and Zilla Slab by Mozilla, SIL Open Font License."
 base = "font-packs/freedom-units-font/"
 added = 1798867525
@@ -4441,7 +4441,7 @@ id = "224617799434108928"
 [[bundles]]
 id = "freedom-units"
 name = "Freedom Units"
-version = "0.0.1"
+version = "0.0.2"
 description = "God bless this mess: the flag behind every chat, gunfire for messages, bald eagles at the door, cowboy hats on everyone and a triple cheeseburger in the emoji. Measured in football fields."
 base = "bundles/freedom-units/"
 includes = [
