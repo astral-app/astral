@@ -462,6 +462,10 @@ fn set_setting(store: &str, key: &str, value: Option<&Value>) -> bool {
         exceptions::situation_changed();
     }
 
+    if store == CORE_BUCKET && crate::app::local_addons::is_key(key) {
+        crate::app::local_addons::restart();
+    }
+
     if store == CORE_BUCKET && key == crate::app::tweaks::SETTING {
         crate::app::state::app().map(crate::app::tweaks::apply);
     }

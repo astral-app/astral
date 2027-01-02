@@ -31,7 +31,7 @@ const BUILT_IN_ROW: &str = "built-in:";
 const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 
-const TARGETED_ROUTES: [&str; 13] = [
+const TARGETED_ROUTES: [&str; 14] = [
     PLUGIN_ROUTE,
     PLUGIN_SETTINGS_ROUTE,
     PLUGIN_COLOR_ROUTE,
@@ -44,6 +44,7 @@ const TARGETED_ROUTES: [&str; 13] = [
     super::reviews_page::ROUTE,
     super::review_page::ROUTE,
     super::tweaks_page::PART_ROUTE,
+    super::local_addons_page::ONE_ROUTE,
     super::listing_page::ROUTE,
 ];
 
@@ -4387,6 +4388,10 @@ fn page_for(route: &str) -> Page {
         return super::review_page::model(target);
     }
 
+    if let Some(id) = route.strip_prefix(super::local_addons_page::ONE_ROUTE) {
+        return super::local_addons_page::one(id);
+    }
+
     if let Some(part) = route.strip_prefix(super::tweaks_page::PART_ROUTE) {
         return super::tweaks_page::part(part);
     }
@@ -4411,6 +4416,7 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         super::reported_reviews_page::ROUTE => super::reported_reviews_page::model,
         super::theme_editor_page::ROUTE => super::theme_editor_page::model,
         super::theme_editor_page::YOURS_ROUTE => super::theme_editor_page::yours,
+        super::local_addons_page::ROUTE => super::local_addons_page::model,
         super::tweaks_page::ROUTE => super::tweaks_page::model,
         super::tweaks_page::PARTS_ROUTE => super::tweaks_page::parts,
         super::tweaks_page::EDIT_ROUTE => super::tweaks_page::edit,
@@ -4546,6 +4552,10 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
         return super::theme_editor_page::action(key, &changed);
     }
 
+    if route.starts_with(super::local_addons_page::ROUTE) {
+        return super::local_addons_page::action(route, key, &changed);
+    }
+
     if route.starts_with(super::tweaks_page::ROUTE) {
         return super::tweaks_page::action(key, &changed);
     }
@@ -4569,6 +4579,10 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if key == "browse" {
         return Some("marketplace".into());
+    }
+
+    if key == super::local_addons_page::ROUTE {
+        return Some(super::local_addons_page::ROUTE.into());
     }
 
     if key == NOTIFICATION_LOG_ROUTE {

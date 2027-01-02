@@ -23,6 +23,10 @@ impl crate::lua::runtime::Runtime for AppRuntime {
         crate::plugins::signers::unsigned_reason(identifier)
     }
 
+    fn local_addons(&self) -> Value {
+        super::local_addons::running()
+    }
+
     fn diagnostics_archive(&self) -> Option<Vec<u8>> {
         super::debug::archive(&super::debug::environment())
     }

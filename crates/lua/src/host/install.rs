@@ -331,8 +331,10 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("graphemes", graphemes::graphemes),
             ("isolate", graphemes::isolate),
             ("length", graphemes::length),
+            ("lower", graphemes::lower),
             ("markdown", markdown::markdown),
             ("truncate", graphemes::truncate),
+            ("upper", graphemes::upper),
         ],
     );
     group(
@@ -641,6 +643,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("add_home_icon", client::add_home_icon),
             ("add_theme_picture", client::add_theme_picture),
             ("app_icons", client::app_icons),
+            ("channel_name", client::channel_name),
+            ("local_addons", client::local_addons),
             ("set_app_icon", client::set_app_icon),
             ("set_cutout", client::set_cutout),
             ("network_recording", client::network_recording),

@@ -1421,6 +1421,14 @@ function astral.text.graphemes(text) end
 ---@param text string up to 1 MiB
 ---@return integer
 function astral.text.length(text) end
+---The text in lowercase, accented and non-Latin letters included, which `string.lower` leaves as they are. API 0.45.0.
+---@param text string
+---@return string
+function astral.text.lower(text) end
+---The text in uppercase, accented and non-Latin letters included, which `string.upper` leaves as they are. API 0.45.0.
+---@param text string
+---@return string
+function astral.text.upper(text) end
 ---@class astral.MarkdownRun
 ---@field start integer 1-based byte offset into the text
 ---@field length integer bytes
@@ -2515,6 +2523,13 @@ astral.client = {}
 ---Discord's alternate icons that astral installed and the one in use (`current` is empty for Discord's own). Internal plugins only (`internal`).
 ---@return { supported: boolean, current: string, icons: string[] }
 function astral.client.app_icons() end
+---The name of a channel Discord has loaded. Internal plugins only (`internal`), API 0.45.0.
+---@param channel_id astral.ChannelId
+---@return string?
+function astral.client.channel_name(channel_id) end
+---What the user described in their own words and turned on. Internal plugins only (`internal`), API 0.45.0.
+---@return { id: string, wish: string, kind: string, actions: string[], place?: string, person?: string, channel?: string, words?: string[], time?: string, find?: string, text?: string, label?: string }[]
+function astral.client.local_addons() end
 ---Switches the home screen icon; an empty name restores Discord's. Internal plugins only (`internal`).
 ---@param name string
 ---@return boolean

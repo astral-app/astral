@@ -10,6 +10,7 @@ pub trait Runtime: Sync {
     fn background_wakes(&self);
     fn reinstall_plugin(&self, identifier: &str);
     fn unsigned_reason(&self, identifier: &str) -> Option<String>;
+    fn local_addons(&self) -> Value;
     fn diagnostics_archive(&self) -> Option<Vec<u8>>;
 }
 
