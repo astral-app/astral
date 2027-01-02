@@ -121,3 +121,32 @@ Each addon builds its own table for a hooked view's names. Sharing one table isn
 ## One recording format everywhere
 
 The phone's journal and its activity list became one list on 2027-01-01, as a trial for the other three recordings. The panel that reads them went from 484 to 503 lines, so nothing got simpler. The other recordings keep their formats.
+
+## Picking Rust tests by the functions that changed
+
+The homelab remembers a pass per test program, so a change in core reruns every test in it. Recording the functions each test runs could skip most of them. On 2027-01-01 the choice was replayed against Rust test jobs that had really failed. It would have skipped tests that caught a mistake.
+
+| Test that failed | What had changed |
+| --- | --- |
+| `hook_points_page_matches_the_source` | Rust source that the test reads as text |
+| `ci_tests_every_crate_the_workspace_leaves` | The workflows |
+| `addons_find_their_elements_in_the_recorded_screens` | An addon's Lua and the catalog |
+
+Watching the files each test opens as well still missed the first and the last, because those files are compiled into the test program. Two builds of `core` also shared only 62% of their functions by name and content, so a small change looks large.
+
+## Light optimisation for the heavy tests
+
+Compiling core, lua, wire and phone with optimisation level 1 makes a single heavy test a third faster on a MacBook. On the homelab it costs more than it saves ([#2446](https://github.com/astral-app/astral/pull/2446), 2027-01-01).
+
+| Run | Compiling | Tests run | Testing |
+| --- | ---: | ---: | ---: |
+| Light optimisation | 3 min 3 s | 3,111 | 279 s |
+| Usual | 1 min 50 s | 3,116 | 330 s |
+| Usual | 1 min 50 s | 3,006 | 330 s |
+| Usual | 1 min 21 s | 2,763 | 306 s |
+
+One test also crashed in the optimised build.
+
+## Sharing remembered tests with GitHub's machines
+
+GitHub's own machines could skip what the homelab already passed. A remembered pass belongs to one exact test program, and the same commit compiled on both gives different programs, so no record would ever match. Comparing anything less than the program would skip tests whose code changed.
