@@ -307,7 +307,9 @@ function FontSpecimen(props: FontSpecimenProps) {
 	return (
 		<div class='pack-preview'>
 			<style>{`@font-face { font-family: '${SPECIMEN}'; src: ${source()}; font-display: swap; }`}</style>
-			<p class='font-sample' style={{ 'font-family': `'${SPECIMEN}', var(--font-body)` }}>The quick brown fox jumps over the lazy dog</p>
+			<p class='font-sample' style={{ 'font-family': `'${SPECIMEN}', var(--font-body)` }}>
+				The quick brown fox jumps over the lazy dog
+			</p>
 			<table class='font-faces'>
 				<tbody>
 					<For each={props.pack.faces}>
