@@ -34,6 +34,7 @@ pub mod plugin_walk;
 pub mod pretend_discord;
 pub mod preview_card;
 pub mod preview_pages;
+pub mod preview_sounds;
 pub mod previews;
 pub mod proto_fixture;
 pub mod release_recipes;

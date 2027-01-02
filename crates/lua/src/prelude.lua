@@ -17,6 +17,7 @@ local native = {
 	show = astral.ui.show,
 	insert = astral.ui.insert,
 	region_mount = astral.ui.region_mount,
+	region_node = astral.ui.region_node,
 	region_update = astral.ui.region_update,
 	region_remove = astral.ui.region_remove,
 	keep_origin = astral.ui.keep_origin,
@@ -194,7 +195,7 @@ if native.register_answer then
 end
 astral.enums = nil
 astral.ui.register_composer_button = nil
-astral.ui.region_mount, astral.ui.region_update, astral.ui.region_remove = nil, nil, nil
+astral.ui.region_mount, astral.ui.region_node, astral.ui.region_update, astral.ui.region_remove = nil, nil, nil, nil
 astral.ui.composer_in_pill = nil
 
 if astral.media then
@@ -3216,8 +3217,8 @@ local fn insert_spec(spec)
 	if type(spec) != "table" then
 		return spec
 	end
-	if spec.touch and not (spec.action and spec.label) then
-		error("a node with touch needs an action, and a label for people who use a screen reader", 0)
+	if (spec.touch or spec.watch) and not (spec.action and spec.label) then
+		error("a node with touch or watch needs an action, and a label for people who use a screen reader", 0)
 	end
 	local converted = {}
 	for field, value in spec do
@@ -3306,6 +3307,7 @@ fn astral.ui.region(anchor, tree, options)
 		update = fn(_, next_tree)
 			native.region_update(id, insert_spec(next_tree))
 		end,
+		node = |_, key| -> native.region_node(id, key),
 		remove = fn()
 			native.region_remove(id)
 		end,

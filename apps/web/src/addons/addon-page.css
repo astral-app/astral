@@ -608,21 +608,53 @@
 	object-fit: contain;
 	padding: 6px;
 }
-.sound-list {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-}
-.sound-chip {
+.sound-all {
+	align-self: flex-start;
 	gap: 6px;
 }
-.sound-chip svg {
+.sound-all svg {
 	width: 14px;
 	height: 14px;
 }
-.sound-chip.playing {
-	color: var(--accent);
+.sound-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: 8px;
+}
+.sound-tile {
+	position: relative;
+	display: grid;
+	gap: 8px;
+	padding: 10px 14px 12px;
+	border: 1px solid var(--rim);
+	border-radius: 12px;
+	background: var(--bg-2);
+	color: var(--fg-2);
+	font: inherit;
+	font-size: var(--fs-small);
+	text-align: start;
+	cursor: pointer;
+}
+.sound-tile:hover,
+.sound-tile.playing {
 	border-color: var(--accent);
+	color: var(--fg);
+}
+.sound-wave {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 32px;
+}
+.sound-wave i {
+	flex: 1;
+	min-height: 3px;
+	border-radius: 2px;
+	background: var(--accent);
+	opacity: 0.55;
+}
+.sound-tile.playing .sound-wave i {
+	opacity: 1;
 }
 .pack-note {
 	margin: 0;

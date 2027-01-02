@@ -3,6 +3,7 @@ use crate::support::question::{Detail, Question};
 use core::ffi::c_char;
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde_json::{Value, json};
@@ -65,6 +66,7 @@ mod messages;
 mod options;
 mod permissions;
 mod plugin_states;
+mod reading;
 pub mod rebuild;
 pub mod repository_removal;
 pub mod self_update;
@@ -270,8 +272,10 @@ fn call_host(method: &str, arguments: &Value, callback: AstralCallback) -> Value
 
 #[optimize(size)]
 pub(crate) fn host(method: &str, arguments: &Value) -> Value {
-    changes::around(method, arguments, || {
-        call_host(method, arguments, AstralCallback::none())
+    reading::list(method, || {
+        changes::around(method, arguments, || {
+            call_host(method, arguments, AstralCallback::none())
+        })
     })
 }
 
@@ -1002,6 +1006,10 @@ pub fn search(key: &str, text: &str) -> bool {
     match queries.iter_mut().find(|(current, _)| current == key) {
         Some((_, query)) if query == text => false,
         Some((_, query)) => {
+            if query.is_empty() || text.is_empty() {
+                everywhere::forget();
+            }
+
             text.clone_into(query);
             true
         }
@@ -2655,7 +2663,7 @@ pub(crate) fn select_pack(kind: &str, id: &str) -> bool {
 }
 
 #[optimize(size)]
-pub(super) fn installed_version(identifier: &str, kind: &str) -> Option<String> {
+fn installed_versions(kind: &str) -> Rc<reading::Versions> {
     let listed = match kind {
         "theme" => "themes",
         "icon-pack" => "iconPacks",
@@ -2664,17 +2672,21 @@ pub(super) fn installed_version(identifier: &str, kind: &str) -> Option<String> 
         "sound-pack" => "soundPacks",
         "shader" => "shaders",
         "bundle" => "bundles",
-        _ => "",
+        _ => "plugins",
     };
 
-    if !listed.is_empty() {
-        return host_list(listed)
+    reading::versions(listed, || {
+        host_list(listed)
             .iter()
-            .find(|entry| !is_part(entry) && string(entry, "id") == identifier)
-            .map(|entry| string(entry, "version"));
-    }
+            .filter(|entry| !is_part(entry))
+            .map(|entry| (string(entry, "id"), string(entry, "version")))
+            .collect()
+    })
+}
 
-    plugin_with_id(identifier).map(|plugin| string(&plugin, "version"))
+#[optimize(size)]
+pub(super) fn installed_version(identifier: &str, kind: &str) -> Option<String> {
+    installed_versions(kind).get(identifier).cloned()
 }
 
 /// Whether a catalog plugin comes from someone other than whoever signed the installed one.
@@ -3248,7 +3260,12 @@ pub fn reinstall_plugin(identifier: &str) -> bool {
 }
 
 #[optimize(size)]
-fn pending_updates() -> Vec<(Value, &'static str)> {
+fn pending_updates() -> Rc<reading::Pending> {
+    reading::pending(find_updates)
+}
+
+#[optimize(size)]
+fn find_updates() -> reading::Pending {
     let packages = catalog();
     let mut pending = Vec::new();
 
@@ -3431,17 +3448,20 @@ fn install_pending_updates(changed: &Changed) -> Vec<HeldUpdate> {
 
     let mut held = Vec::new();
 
-    for (package, kind) in pending_updates() {
-        if was_undone(&package, kind) {
+    for (package, kind) in pending_updates().iter() {
+        if was_undone(package, kind) {
             continue;
         }
 
-        let added = added_permissions(&package, kind);
+        let added = added_permissions(package, kind);
 
         if added.is_empty() {
             host_with("installPackage", &json!([package, kind]), changed.clone());
         } else {
-            held.push(HeldUpdate { package, added });
+            held.push(HeldUpdate {
+                package: package.clone(),
+                added,
+            });
         }
     }
 
@@ -4312,10 +4332,15 @@ fn digits_value(digits: &[u8]) -> u64 {
 
 #[optimize(size)]
 pub fn model(route: &str) -> Page {
+    reading::once(|| page_for(route))
+}
+
+#[optimize(size)]
+fn page_for(route: &str) -> Page {
     let context = context();
 
     if route == GENERAL {
-        return everywhere::searchable(declared_page(GENERAL, context));
+        return everywhere::searchable(|| declared_page(GENERAL, context));
     }
 
     if route == "plugins" || route.is_empty() {

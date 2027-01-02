@@ -4,9 +4,13 @@ use std::process::Command;
 
 use astral_addon_rules::bundle;
 use astral_core::render::shader;
+use astral_core::settings::listing_page;
+use astral_core::support::translations::tr;
 use astral_tools_build::repo;
 use regex::Regex;
 use serde_json::{Map, Value, json};
+
+use crate::sound_levels;
 
 const GITHUB: &str = "https://github.com/astral-app/astral";
 const PUBLISHED_CATALOG: &str = "https://astral.llc/catalog/";
@@ -468,16 +472,30 @@ fn icon_previews(folder: &Path) -> Value {
     json!({ "count": icons.len(), "icons": previews })
 }
 
+fn sound_preview(name: &str, file: &Path) -> Value {
+    let moment = listing_page::sound_moment(name).map(|(_, moment)| tr(moment));
+    let mut preview = json!({ "name": name, "src": asset(file), "moment": moment });
+
+    if let Some(heard) = sound_levels::heard(file) {
+        preview["lengthMs"] = json!(heard.length_ms);
+        preview["levels"] = json!(heard.levels);
+    }
+
+    preview
+}
+
 fn sound_previews(folder: &Path) -> Value {
-    let sounds: Vec<Value> = sorted_names(&folder.join("sounds"))
+    let mut sounds: Vec<Value> = sorted_names(&folder.join("sounds"))
         .into_iter()
         .filter_map(|name| {
             let (stem, extension) = name.rsplit_once('.')?;
             crate::site_addons::SOUND_EXTENSIONS
                 .contains(&extension)
-                .then(|| json!({ "name": stem, "src": asset(&folder.join("sounds").join(&name)) }))
+                .then(|| sound_preview(stem, &folder.join("sounds").join(&name)))
         })
         .collect();
+
+    sounds.sort_by_key(|sound| text(sound, "name").map_or(usize::MAX, listing_page::moment_place));
 
     json!({ "sounds": sounds })
 }
@@ -862,10 +880,16 @@ fn samples(found: &Value, folder: &Path, base: &str) -> Vec<Value> {
         .flatten()
         .filter_map(|sample| {
             let source = sample.as_str().or_else(|| text(sample, "src"))?;
-            Some(json!({
+            let mut shown = json!({
                 "name": text(sample, "name").unwrap_or_default(),
                 "source": published(source, folder, base)?,
-            }))
+            });
+
+            if let Some(length) = sample["lengthMs"].as_u64() {
+                shown["length_ms"] = json!(length);
+            }
+
+            Some(shown)
         })
         .collect()
 }
@@ -971,16 +995,40 @@ fn published_pictures(folder: &Path, address: &str) -> Vec<String> {
         .collect()
 }
 
+fn part_pictures(bundle: &Value, target: &Path) -> Vec<Value> {
+    bundle["includes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|part| {
+            let (kind, id) = part.as_str()?.split_once('.')?;
+            let address = format!("{PUBLISHED_CATALOG}pages/{kind}/{id}");
+            let picture = published_pictures(&target.join(kind).join(id), &address)
+                .into_iter()
+                .next()?;
+
+            Some(json!({ "addon": part, "picture": picture }))
+        })
+        .collect()
+}
+
 fn write_listings(target: &Path) -> Result<(), String> {
     let catalog = catalog();
     let permission_strings = json!({});
+    let committed = packages().join("catalog").join("pages");
+
+    for (section, kind) in SECTIONS {
+        for id in entries(&catalog, section).filter_map(|entry| text(entry, "id")) {
+            let place = Path::new(kind).join(id);
+            copy_pictures(&committed.join(&place), &target.join(&place))?;
+        }
+    }
 
     for (section, kind) in SECTIONS {
         for entry in entries(&catalog, section) {
             let id = text(entry, "id").unwrap_or_default();
-            let own = packages().join("catalog").join("pages").join(kind).join(id);
+            let own = committed.join(kind).join(id);
             let shown = target.join(kind).join(id);
-            copy_pictures(&own, &shown)?;
             let pictures =
                 published_pictures(&shown, &format!("{PUBLISHED_CATALOG}pages/{kind}/{id}"));
             let about = std::fs::read_to_string(own.join("about.txt")).unwrap_or_default();
@@ -992,7 +1040,12 @@ fn write_listings(target: &Path) -> Result<(), String> {
                 &about,
                 &pictures,
             );
-            let page = with_shader(page, kind, &folder);
+            let mut page = with_shader(page, kind, &folder);
+
+            if kind == "bundle" {
+                page["parts"] = json!(part_pictures(entry, target));
+            }
+
             let file = target.join(kind).join(format!("{id}.json"));
             let folder = target.join(kind);
             std::fs::create_dir_all(&folder)

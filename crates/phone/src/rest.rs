@@ -148,6 +148,10 @@ fn is_page_sheet(node: &Value) -> bool {
     node["props"]["presentation"] == "pageSheet"
 }
 
+pub fn keep_pushed_in_sheets(tree: &mut Value) {
+    visit(tree, &keep_pushed_in_sheet);
+}
+
 fn keep_pushed_in_sheet(node: &mut Value) {
     if node["kind"] != "navigator" {
         return;

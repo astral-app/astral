@@ -600,14 +600,6 @@ fn read_motion(lua: &mut Lua, node: &mut AstralInsertNode) {
     lua.pop(1);
 }
 
-fn valid_native_kind(kind: &str) -> bool {
-    (1..32).contains(&kind.len())
-        && kind.starts_with(|first: char| first.is_ascii_alphabetic())
-        && kind
-            .bytes()
-            .all(|byte| byte.is_ascii_alphabetic() || byte == b'_')
-}
-
 static NATIVE_PROBLEMS: Mutex<BTreeSet<(String, String)>> = Mutex::new(BTreeSet::new());
 
 fn note_native_problem(plugin: &Plugin, kind: &str, problem: &str) {
@@ -639,7 +631,9 @@ pub fn read_props(plugin: &Plugin, lua: &mut Lua, call: &str) -> Option<serde_js
 }
 
 fn read_native(plugin: &Plugin, lua: &mut Lua, node: &mut AstralInsertNode) -> bool {
-    let Some(kind) = field_text(lua, "kind").filter(|kind| valid_native_kind(kind)) else {
+    let Some(kind) =
+        field_text(lua, "kind").filter(|kind| crate::wire::insert::is_native_kind(kind))
+    else {
         return false;
     };
 
@@ -890,8 +884,10 @@ fn read_insert_node(
             super::INSERTED_SLIDER_PREFIX
         } else if node.kind == INSERT_INPUT {
             super::INSERTED_INPUT_PREFIX
-        } else if asks_for_touches(lua, node) {
+        } else if asks_for_touches(lua, node, "touch") {
             super::INSERTED_TOUCH_PREFIX
+        } else if asks_for_touches(lua, node, "watch") {
+            super::INSERTED_WATCH_PREFIX
         } else if absolute {
             OVERFLOW_INSERT_PREFIX
         } else {
@@ -934,8 +930,8 @@ fn read_insert_node(
     lua.pop(1);
 }
 
-fn asks_for_touches(lua: &mut Lua, node: &AstralInsertNode) -> bool {
-    let asks = node.kind == INSERT_VIEW && field_flag(lua, "touch");
+fn asks_for_touches(lua: &mut Lua, node: &AstralInsertNode, field: &str) -> bool {
+    let asks = node.kind == INSERT_VIEW && field_flag(lua, field);
 
     if asks {
         TOUCH_AREAS.store(true, Ordering::Relaxed);
@@ -1132,16 +1128,42 @@ pub(crate) fn tap_actions(tree: &mut Value, identifier: u64, key: &str) {
             .iter_mut()
             .for_each(|node| tap_actions(node, identifier, key)),
         Value::Object(node) => {
-            if let Some(action) = node
-                .remove("action")
-                .and_then(|action| action.as_str().map(str::to_owned))
-                && !action.is_empty()
-                && action.len() < 32
-                && !action.contains(':')
-            {
+            let kind = node.get("type").and_then(Value::as_str).unwrap_or_default();
+            let prefix = match kind {
+                "input" => super::INSERTED_INPUT_PREFIX,
+                _ if node.get("touch") == Some(&Value::Bool(true)) => {
+                    TOUCH_AREAS.store(true, Ordering::Relaxed);
+                    super::INSERTED_TOUCH_PREFIX
+                }
+                _ if node.get("watch") == Some(&Value::Bool(true)) => {
+                    TOUCH_AREAS.store(true, Ordering::Relaxed);
+                    super::INSERTED_WATCH_PREFIX
+                }
+                _ => "astral.tap.",
+            };
+            let second = if kind == "input" {
+                "change_action"
+            } else {
+                "long_action"
+            };
+            let actions = ["action", second, "drag_action"]
+                .map(|field| tree_action(node.remove(field).as_ref()));
+
+            if let Some(last) = actions.iter().rposition(|action| !action.is_empty()) {
+                let actions = actions[..=last].join(&LONG_ACTION_SEPARATOR.to_string());
                 node.insert(
                     "tap".into(),
-                    json!(format!("astral.tap.{identifier}:{action}:{key}")),
+                    json!(format!("{prefix}{identifier}:{actions}:{key}")),
+                );
+            }
+
+            let scrolled = tree_action(node.remove("scroll_action").as_ref());
+
+            if !scrolled.is_empty() {
+                let prefix = super::INSERTED_SCROLL_PREFIX;
+                node.insert(
+                    "scrolled".into(),
+                    json!(format!("{prefix}{identifier}:{scrolled}:{key}")),
                 );
             }
 
@@ -1151,6 +1173,17 @@ pub(crate) fn tap_actions(tree: &mut Value, identifier: u64, key: &str) {
         }
         _ => {}
     }
+}
+
+fn tree_action(action: Option<&Value>) -> String {
+    action
+        .and_then(Value::as_str)
+        .filter(|action| {
+            action.len() < LONGEST_ACTION
+                && !action.contains([LONG_ACTION_SEPARATOR, COLON_IN_ACTION])
+        })
+        .unwrap_or_default()
+        .replace(':', &COLON_IN_ACTION.to_string())
 }
 
 fn push_code_target(
@@ -2103,9 +2136,20 @@ pub fn long_press_inserted_node(identifier: &str) -> bool {
     press_inserted_node_with(identifier, None, Gesture::Hold)
 }
 
-/// Tells the addon how far a held node was dragged, and whether the finger has let go of it.
-pub fn drag_inserted_node(identifier: &str, offset: f64, done: bool) -> bool {
-    let drag = json!({ "offset": offset, "done": done });
+/// Tells the addon how far a held node was dragged, where on the screen the finger is once it moved, and
+/// whether it has let go.
+pub fn drag_inserted_node(
+    identifier: &str,
+    at: Option<[f64; 2]>,
+    [across, offset]: [f64; 2],
+    done: bool,
+) -> bool {
+    let mut drag = json!({ "offset": offset, "across": across, "done": done });
+
+    if let Some([x, y]) = at {
+        drag["x"] = json!(x);
+        drag["y"] = json!(y);
+    }
 
     press_inserted_node_with(identifier, Some(PressValue::Table(&drag)), Gesture::Drag)
 }
@@ -2119,6 +2163,11 @@ pub fn touch_inserted_node(identifier: &str, touches: &Value) -> bool {
     press_inserted_node_with(identifier, Some(PressValue::Table(touches)), Gesture::Tap)
 }
 
+/// Tells an addon how far its own list is scrolled.
+pub fn scroll_inserted_node(identifier: &str, place: &Value) -> bool {
+    press_inserted_node_with(identifier, Some(PressValue::Table(place)), Gesture::Tap)
+}
+
 pub fn type_in_inserted_node(identifier: &str, text: &str) -> bool {
     if !identifier.starts_with(super::INSERTED_INPUT_PREFIX) {
         return false;
@@ -2128,6 +2177,18 @@ pub fn type_in_inserted_node(identifier: &str, text: &str) -> bool {
     host::host()
         .typed_inputs
         .insert(identifier.to_owned(), text.to_owned());
+
+    let changes = identifier
+        .split(':')
+        .nth(1)
+        .is_some_and(|actions| !chosen_action(actions, Gesture::Hold).is_empty());
+
+    if changes {
+        let (identifier, text) = (identifier.to_owned(), text.to_owned());
+        crate::support::executor::spawn_in_order("typed".to_owned(), move || {
+            press_inserted_node_with(&identifier, Some(PressValue::Text(&text)), Gesture::Hold);
+        });
+    }
 
     true
 }
@@ -2224,6 +2285,8 @@ fn press_inserted_node_with(
         .or_else(|| identifier.strip_prefix(super::INSERTED_SLIDER_PREFIX))
         .or_else(|| identifier.strip_prefix(super::INSERTED_INPUT_PREFIX))
         .or_else(|| identifier.strip_prefix(super::INSERTED_TOUCH_PREFIX))
+        .or_else(|| identifier.strip_prefix(super::INSERTED_WATCH_PREFIX))
+        .or_else(|| identifier.strip_prefix(super::INSERTED_SCROLL_PREFIX))
     else {
         return false;
     };

@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{files, hex, preview_card, previews, repo, side_by_side};
 
-const DRAWN_AS: &str = "1";
+const DRAWN_AS: &str = "2";
 const SCENE: &str = include_str!("preview_scene.toml");
 const POINTER: &[u8] = b"version https://git-lfs.github.com/spec/v1";
 const POINTED_TO: &str = "oid sha256:";
@@ -123,7 +123,7 @@ pub fn all(arguments: &[String]) -> Result<(), String> {
             repo::strings(&["previews", "one", addon.kind, &source, &output])
         })
         .collect();
-    let drawn = side_by_side::run(&commands);
+    let drawn = side_by_side::run_mostly_waiting(&commands);
 
     if let Err(problems) = &drawn {
         eprintln!("{problems}");

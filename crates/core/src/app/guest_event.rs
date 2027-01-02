@@ -19,6 +19,7 @@ const BATCH_HEADER: usize = 16;
 const BATCH_EXTRA_OFFSET: usize = 12;
 const LENGTH_PREFIX: usize = 4;
 const MAX_QUEUED: usize = 64;
+const OWN_TIMER: i32 = i32::MAX - 1;
 const LONGEST_QUEUED: Duration = Duration::from_secs(5);
 
 pub const PASS: i32 = 0;
@@ -39,6 +40,7 @@ pub struct EventIds {
     pub submit: Option<u16>,
     pub range: Option<u16>,
     pub scroll_settle: Option<u16>,
+    pub scroll_offset: Option<u16>,
 }
 
 static IDS: OnceLock<EventIds> = OnceLock::new();
@@ -65,6 +67,7 @@ pub fn ids_from(names: &[String]) -> EventIds {
         submit: position(names, "submit"),
         range: position(names, "range"),
         scroll_settle: position(names, "scrollSettle"),
+        scroll_offset: position(names, "scrollOffset"),
     }
 }
 
@@ -270,9 +273,38 @@ fn replaced(event: &[u8]) -> Option<i32> {
     crate::wire::send_event::deliver(&replacement).then_some(HANDLED)
 }
 
+/// Tells an addon that one of its own lists moved.
+fn addons_scroll(event: &[u8]) -> Option<i32> {
+    let ids = IDS.get()?;
+
+    if event.first_chunk() != Some(&[EVENT_FRAME, EVENT_FRAME]) {
+        return None;
+    }
+
+    let kind = Some(u16_at(event, EVENT_OFFSET)?);
+    let has_settled = kind == ids.scroll_settle;
+
+    if !has_settled && kind != ids.scroll_offset {
+        return None;
+    }
+
+    let node = i32_at(event, NODE_OFFSET)?;
+    let identifier = crate::wire::identifiers::identifier(node)?;
+    let identifier = core::str::from_utf8(&identifier)
+        .ok()
+        .filter(|identifier| identifier.starts_with(crate::lua::host::INSERTED_SCROLL_PREFIX))?;
+    let payload =
+        crate::wire::view_events::payload(event.get(PAYLOAD_OFFSET..)?, NAMES.get()?).arguments;
+
+    super::scrolled::moved(identifier, &payload, has_settled);
+
+    Some(HANDLED)
+}
+
 pub fn handle(event: &[u8]) -> i32 {
     note_scrolling(event);
-    plugins_event(event)
+    addons_scroll(event)
+        .or_else(|| plugins_event(event))
         .or_else(|| replaced(event))
         .unwrap_or_else(|| handle_builtin(event))
 }
@@ -335,7 +367,10 @@ fn handle_builtin(event: &[u8]) -> i32 {
 pub fn handle_beside_native(event: &[u8]) -> i32 {
     note_scrolling(event);
 
-    if let Some(outcome) = plugins_event(event).or_else(|| replaced(event)) {
+    if let Some(outcome) = addons_scroll(event)
+        .or_else(|| plugins_event(event))
+        .or_else(|| replaced(event))
+    {
         return outcome;
     }
 
@@ -510,15 +545,35 @@ fn keep(waiting: Waiting) -> bool {
 
 /// Keeps an event until Discord's own thread is ready for it, since nothing else may hand it one.
 pub fn queue(event: &[u8]) -> bool {
-    keep(Waiting::Event(event.to_vec()))
+    let kept = keep(Waiting::Event(event.to_vec()));
+    ask_for_dispatch();
+
+    kept
+}
+
+/// Has Phoenix call Discord soon, so that what waits need not wait for a touch: a timer that is not Discord's ends at
+/// once. Discord passes over ids it does not know, as a timer may end while it is being cleared.
+fn ask_for_dispatch() {
+    use crate::wire::host_send::{HostValue, call};
+
+    let _ = call(
+        "Timing.set",
+        vec![
+            ("id".to_owned(), HostValue::Int(OWN_TIMER)),
+            ("delay".to_owned(), HostValue::Int(0)),
+        ],
+    );
 }
 
 /// Keeps an action for a message, whose row may move before Discord's thread is ready.
 pub fn queue_act(message: u64, action: &str) -> bool {
-    keep(Waiting::Act {
+    let kept = keep(Waiting::Act {
         message,
         action: action.to_owned(),
-    })
+    });
+    ask_for_dispatch();
+
+    kept
 }
 
 /// Hands what waits to Discord after the dispatch it is getting now, until `send` answers something. The rest

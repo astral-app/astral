@@ -1,4 +1,4 @@
-use astral_lua::host::theme::{hex_color, resolve, scheme_of};
+use astral_lua::host::theme::{drawn_scheme, hex_color, resolve, scheme_of};
 
 fn colors(file: &str) -> toml::Table {
     let path = format!(
@@ -68,4 +68,14 @@ fn nested_varints_read_by_path() {
         astral_discord::protobuf::varint_at_path(&proto, &[12, 1]),
         None
     );
+}
+
+#[test]
+fn an_element_drawn_dark_over_a_light_setting_gets_dark_colors() {
+    let (dark, light) = (Some(0xFF11_1214), Some(0xFFFB_FBFB));
+    assert_eq!(drawn_scheme("light", dark), "dark");
+    assert_eq!(drawn_scheme("light", light), "light");
+    assert_eq!(drawn_scheme("onyx", dark), "onyx");
+    assert_eq!(drawn_scheme("ash", light), "light");
+    assert_eq!(drawn_scheme("light", None), "light");
 }

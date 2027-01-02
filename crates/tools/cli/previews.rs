@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use astral_core::settings::navigator::open_routes;
+use astral_core::support::translations::tr;
 use astral_graphics::picture_file;
 use astral_graphics::typeface::Typeface;
 use astral_phone::Simulator;
@@ -14,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::studio_phone::{Look, copy_plugin, start_phone};
-use crate::{preview_card, preview_pages, repo, studio_screenshot};
+use crate::{preview_card, preview_pages, preview_sounds, repo, studio_screenshot};
 
 pub const USAGE: &str = "usage: astral previews <one <kind> <folder> <output folder> | all <pages folder> <folder of earlier pictures>>";
 const PUBLISHER: &str = "astral.";
@@ -30,6 +31,10 @@ const LIGHT: &str = "light";
 const STATUS_ICONS: &str = "preview://status";
 const SYSTEM_FONTS: [&str; 2] = ["/System/Library/Fonts", "/Library/Fonts"];
 const MORNING_MS: f64 = 1_798_796_460_000.0;
+const SOUND_PACK: &str = "sound-pack";
+const COMPARED: [(&str, bool); 2] = [("1-off.webp", false), ("2-on.webp", true)];
+const LEAST_CHANGED: usize = 400;
+const SETTINGS: &str = "settings";
 const WIDTH: u32 = 590;
 const LIST_WIDTH: u32 = 786;
 const LIST_RATIO: f64 = 0.41;
@@ -262,6 +267,20 @@ fn give_shaders(node: &mut Value, source: &str) {
     }
 }
 
+fn without_signing_note(node: &mut Value) {
+    let note = tr("ASTRAL_VERSION_UNSIGNED").replace("{version}", "");
+
+    if let Some(text) = node["props"]["text"].as_str()
+        && let Some(version) = text.strip_suffix(note.trim_start_matches('v'))
+    {
+        node["props"]["text"] = json!(version);
+    }
+
+    for child in node["children"].as_array_mut().into_iter().flatten() {
+        without_signing_note(child);
+    }
+}
+
 fn source_of(path: &Path, state: &Path) -> Result<String, String> {
     let sources = state.join("source");
     copy_plugin(path, &sources)?;
@@ -354,6 +373,9 @@ impl Studio {
             give_shaders(&mut tree, source);
         }
 
+        astral_phone::keep_pushed_in_sheets(&mut tree);
+        without_signing_note(&mut tree);
+
         let shot = studio_screenshot::paint(&with_status_bar(&tree, self.light), false)?;
 
         for uri in &shot.missing {
@@ -371,12 +393,13 @@ impl Studio {
     fn compare(&mut self, plugin: &str, output: &Path) -> Result<bool, String> {
         let mut search = Search::begin(&mut self.simulator, plugin, SEED)?;
 
-        let began = Instant::now();
+        let deadline = Instant::now() + LONGEST_SEARCH;
+        search.finish_by(deadline);
 
         for _ in 0..MOST_TRIES {
             search.step(&mut self.simulator);
 
-            if search.is_done() || began.elapsed() > LONGEST_SEARCH {
+            if search.is_done() || Instant::now() > deadline {
                 break;
             }
         }
@@ -384,15 +407,30 @@ impl Studio {
         let found = search.report().found.filter(Effect::is_noticed);
 
         if let Some(found) = &found {
-            for (name, with_addon) in [("1-off", false), ("2-on", true)] {
+            for (name, with_addon) in COMPARED {
                 search.show(&mut self.simulator, &found.attempt, with_addon);
-                self.photograph(&output.join(format!("{name}.webp")))?;
+                self.photograph(&output.join(name))?;
             }
         }
 
         search.end(&mut self.simulator);
 
-        Ok(found.is_some())
+        let changed = match self.taken.as_slice() {
+            [before, after] => picture_file::changed_pixels(before, after).unwrap_or_default(),
+            _ => 0,
+        };
+
+        if changed >= LEAST_CHANGED {
+            return Ok(true);
+        }
+
+        for (name, _) in COMPARED.iter().take(self.taken.len()) {
+            std::fs::remove_file(output.join(name)).map_err(|error| error.to_string())?;
+        }
+
+        self.taken.clear();
+
+        Ok(false)
     }
 }
 
@@ -410,12 +448,25 @@ fn plugin_pictures(
         return Ok(());
     }
 
+    studio.simulator.go_to(SETTINGS)?;
+    studio.settle();
+
     if !open_routes(&[format!("{PLUGIN}:{plugin}")]) {
         return Err(format!("{name} has no page"));
     }
 
     studio.settle();
     studio.photograph(&output.join("1-settings.webp"))
+}
+
+fn sound_pictures(folder: &Path, output: &Path) -> Result<(), String> {
+    let screen = preview_sounds::draw(folder, &preview_sounds::SCREEN)?;
+    let screen = picture_file::webp(&screen, WIDTH).ok_or("Failed to write the sounds")?;
+    let card = preview_sounds::draw(folder, &preview_sounds::CARD)?;
+
+    std::fs::write(output.join("1-sounds.webp"), screen)
+        .and_then(|()| std::fs::write(output.join(CARD), card))
+        .map_err(|error| format!("{}: {error}", output.display()))
 }
 
 fn one(arguments: &[String]) -> Result<(), String> {
@@ -426,6 +477,11 @@ fn one(arguments: &[String]) -> Result<(), String> {
     let path = repo::path(&[folder]);
     let output = Path::new(output);
     std::fs::create_dir_all(output).map_err(|error| error.to_string())?;
+
+    if kind == SOUND_PACK {
+        return sound_pictures(&path, output);
+    }
+
     let state = repo::scratch()?;
     let mut studio = Studio::open(kind, &path, &state.0)?;
     studio.converse(&scene, kind)?;

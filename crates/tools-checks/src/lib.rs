@@ -42,6 +42,7 @@ pub mod shader_flashes;
 pub mod site_addons;
 pub mod site_release;
 pub mod site_studio;
+pub mod sound_levels;
 pub mod studio_screens;
 pub mod studio_types;
 pub use astral_tools_build::releases;

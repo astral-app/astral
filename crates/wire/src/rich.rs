@@ -1,6 +1,10 @@
 use serde_json::Value;
 
 use super::decorate::wire_allocate_node;
+use super::insert::{
+    INPUT_EVENTS, INPUT_PLACEHOLDER_COLOR, encodable, holds_long_action,
+    input_placeholder_properties, is_native_kind, property_key, put_native_value,
+};
 use super::out::Out;
 use super::properties::{self, AstralWireProperties};
 use super::tag::Tag;
@@ -12,6 +16,10 @@ const MAX_RUNS: usize = 512;
 const EDGES: usize = 4;
 const MONOSPACE: &str = "monospace";
 const BOLD_WEIGHT: i32 = 600;
+const INPUT: &[u8] = b"input";
+const TOUCH_EVENTS: &[&[u8]] = &[b"press"];
+const SCROLL_EVENTS: &[&[u8]] = &[b"scrollOffset", b"scrollSettle"];
+const HOLD_EVENTS: &[&[u8]] = &[b"press", b"longPress"];
 const BOLD: u64 = TextStyle::Bold.value() as u64;
 const ITALIC: u64 = TextStyle::Italic.value() as u64;
 const UNDERLINE: u64 = TextStyle::Underline.value() as u64;
@@ -28,8 +36,26 @@ enum Prop {
     Long(u16, i64),
     Int(u16, i32),
     Quad(u16, [f32; 4]),
-    Events(u16),
+    Events(u16, &'static [&'static [u8]]),
+    Flag(u16, bool),
+    Native(u16, Value),
     Runs(u16, Vec<Run>),
+}
+
+impl Prop {
+    fn id(&self) -> u16 {
+        match self {
+            Prop::Text(id, _)
+            | Prop::Number(id, _)
+            | Prop::Long(id, _)
+            | Prop::Int(id, _)
+            | Prop::Quad(id, _)
+            | Prop::Events(id, _)
+            | Prop::Flag(id, _)
+            | Prop::Native(id, _)
+            | Prop::Runs(id, _) => *id,
+        }
+    }
 }
 
 fn put_prop(out: &mut Out, prop: &Prop) {
@@ -41,7 +67,21 @@ fn put_prop(out: &mut Out, prop: &Prop) {
         Prop::Long(id, value) => out.prop_long(*id, *value),
         Prop::Int(id, value) => out.prop_int(*id, *value),
         Prop::Quad(id, value) => out.prop_quad(*id, *value),
-        Prop::Events(id) => out.prop_events(*id, b"press"),
+        Prop::Events(id, events) => {
+            out.put16(*id);
+            out.put_tag(Tag::Array);
+            out.put32(events.len() as u32);
+
+            for event in *events {
+                out.put_tag(Tag::String);
+                out.put_string(event);
+            }
+        }
+        Prop::Flag(id, value) => out.prop_bool(*id, *value),
+        Prop::Native(id, value) => {
+            out.put16(*id);
+            put_native_value(out, value);
+        }
         Prop::Runs(id, runs) => {
             out.put16(*id);
             out.put_tag(Tag::Array);
@@ -193,6 +233,10 @@ fn layout(props: &mut Vec<Prop>, spec: &Value, properties: &AstralWireProperties
         props.push(Prop::Number(properties.shrink, 0.0));
     }
 
+    if flag(spec, "absolute") {
+        props.push(Prop::Flag(properties.absolute, true));
+    }
+
     if flag(spec, "row") {
         props.push(Prop::Text(properties.direction, b"row".to_vec()));
     }
@@ -212,7 +256,87 @@ fn layout(props: &mut Vec<Prop>, spec: &Value, properties: &AstralWireProperties
             properties.accessibility_id,
             tap.as_bytes().to_vec(),
         ));
-        props.push(Prop::Events(properties.on));
+        props.push(Prop::Events(properties.on, events_of(spec, tap)));
+    }
+
+    if let Some(scrolled) = text(spec, "scrolled") {
+        props.push(Prop::Text(
+            properties.accessibility_id,
+            scrolled.as_bytes().to_vec(),
+        ));
+        props.push(Prop::Events(properties.on, SCROLL_EVENTS));
+        props.extend(
+            ["scrollOffset", "scrollSettle"]
+                .into_iter()
+                .filter_map(property_key)
+                .map(|id| Prop::Flag(id, true)),
+        );
+    }
+
+    if let Some(label) = text(spec, "label") {
+        props.push(Prop::Text(
+            properties.accessibility_label,
+            label.as_bytes().to_vec(),
+        ));
+    }
+
+    // A label would hide the nodes inside a touch area from screen readers.
+    if (flag(spec, "touch") || flag(spec, "watch"))
+        && let Some(keeps) = property_key("accessibilityKeepsChildren")
+    {
+        props.push(Prop::Flag(keeps, true));
+    }
+}
+
+fn events_of(spec: &Value, tap: &str) -> &'static [&'static [u8]] {
+    if text(spec, "type") == Some("input") {
+        &INPUT_EVENTS
+    } else if holds_long_action(tap.as_bytes()) {
+        HOLD_EVENTS
+    } else {
+        TOUCH_EVENTS
+    }
+}
+
+fn input_props(props: &mut Vec<Prop>, spec: &Value, properties: &AstralWireProperties) {
+    props.push(Prop::Text(
+        properties.value,
+        text(spec, "value").unwrap_or_default().as_bytes().to_vec(),
+    ));
+
+    if let Some(color) = color(spec, "color") {
+        props.push(Prop::Long(properties.color, color));
+    }
+
+    if let Some(size) = number(spec, "size") {
+        props.push(Prop::Number(properties.font_size, size));
+    }
+
+    if let Some(placeholder) = text(spec, "placeholder").filter(|text| !text.is_empty())
+        && let Some((text, color)) = input_placeholder_properties()
+    {
+        props.push(Prop::Text(text, placeholder.as_bytes().to_vec()));
+        props.push(Prop::Long(color, i64::from(INPUT_PLACEHOLDER_COLOR)));
+    }
+}
+
+/// Phoenix's own properties of a `native` node, where astral's style has not set the same one.
+fn native_props(props: &mut Vec<Prop>, spec: &Value, properties: &AstralWireProperties) {
+    let reserved = [properties.accessibility_id, properties.on];
+
+    for (name, value) in spec
+        .get("props")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let Some(id) = property_key(name).filter(|id| !reserved.contains(id)) else {
+            continue;
+        };
+
+        if encodable(value, 0) && !props.iter().any(|prop| prop.id() == id) {
+            props.push(Prop::Native(id, value.clone()));
+        }
     }
 }
 
@@ -276,61 +400,249 @@ fn image_props(props: &mut Vec<Prop>, spec: &Value, properties: &AstralWirePrope
 
     let scale: &[u8] = if flag(spec, "cover") { b"fill" } else { b"fit" };
     props.push(Prop::Text(properties.scale, scale.to_vec()));
+
+    if flag(spec, "animated") {
+        props.push(Prop::Flag(properties.animated, true));
+    }
 }
 
-fn put_node(out: &mut Out, created: &mut Vec<i32>, spec: &Value, depth: usize) -> Option<i32> {
-    if depth > MAX_DEPTH || created.len() >= MAX_NODES || !spec.is_object() {
+/// A node of a tree as an addon describes it, ready to be sent.
+struct Planned {
+    kind: Vec<u8>,
+    key: Option<String>,
+    props: Vec<(u16, Vec<u8>)>,
+    children: Vec<Planned>,
+}
+
+/// A node that is on screen, with what was sent for it.
+#[derive(Debug)]
+pub struct Drawn {
+    id: i32,
+    kind: Vec<u8>,
+    key: Option<String>,
+    props: Vec<(u16, Vec<u8>)>,
+    children: Vec<Drawn>,
+}
+
+impl Drawn {
+    pub fn id(&self) -> i32 {
+        self.id
+    }
+
+    /// Every node of the tree, its root first.
+    pub fn nodes(&self) -> Vec<i32> {
+        let mut nodes = vec![self.id];
+
+        for child in &self.children {
+            nodes.extend(child.nodes());
+        }
+
+        nodes
+    }
+
+    pub fn keyed(&self, key: &str) -> Option<i32> {
+        if self.key.as_deref() == Some(key) {
+            return Some(self.id);
+        }
+
+        self.children.iter().find_map(|child| child.keyed(key))
+    }
+
+    pub fn holds(&self, node: i32) -> bool {
+        self.id == node || self.children.iter().any(|child| child.holds(node))
+    }
+
+    fn is(&self, planned: &Planned) -> bool {
+        self.key == planned.key && self.kind == planned.kind
+    }
+}
+
+fn kind_of(spec: &Value) -> Vec<u8> {
+    match text(spec, "type").unwrap_or("view") {
+        "text" => b"text".to_vec(),
+        "image" => b"image".to_vec(),
+        "hscroll" => b"hscroll".to_vec(),
+        "input" => INPUT.to_vec(),
+        "native" => text(spec, "kind")
+            .filter(|kind| is_native_kind(kind))
+            .map_or_else(|| b"view".to_vec(), |kind| kind.as_bytes().to_vec()),
+        _ => b"view".to_vec(),
+    }
+}
+
+fn encoded(prop: &Prop) -> (u16, Vec<u8>) {
+    let mut out = Out::default();
+    put_prop(&mut out, prop);
+    let bytes = out.written().to_vec();
+    out.discard();
+
+    (prop.id(), bytes)
+}
+
+fn planned(spec: &Value, depth: usize, count: &mut usize) -> Option<Planned> {
+    if depth > MAX_DEPTH || *count >= MAX_NODES || !spec.is_object() {
         return None;
     }
 
+    *count += 1;
     let properties = properties::current();
-
-    let kind: &[u8] = match text(spec, "type").unwrap_or("view") {
-        "text" => b"text",
-        "image" => b"image",
-        "hscroll" => b"hscroll",
-        _ => b"view",
-    };
-
+    let kind = kind_of(spec);
     let mut props = Vec::new();
 
-    match kind {
+    match kind.as_slice() {
         b"text" => text_props(&mut props, spec, &properties),
         b"image" => image_props(&mut props, spec, &properties),
+        INPUT => input_props(&mut props, spec, &properties),
         _ => {}
     }
 
     layout(&mut props, spec, &properties);
-    let node = wire_allocate_node();
-    created.push(node);
-    out.create(node, kind, props.len() as u16);
 
-    for prop in &props {
-        put_prop(out, prop);
+    if text(spec, "type") == Some("native") {
+        native_props(&mut props, spec, &properties);
     }
 
-    let children: Vec<i32> = spec
+    let children = spec
         .get("children")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|child| put_node(out, created, child, depth + 1))
+        .filter_map(|child| planned(child, depth + 1, count))
+        .collect();
+
+    Some(Planned {
+        kind,
+        key: text(spec, "key").map(str::to_owned),
+        props: props.iter().map(encoded).collect(),
+        children,
+    })
+}
+
+fn create(out: &mut Out, planned: Planned) -> Drawn {
+    let id = wire_allocate_node();
+    out.create(id, &planned.kind, planned.props.len() as u16);
+
+    for (_, prop) in &planned.props {
+        out.put(prop);
+    }
+
+    let children: Vec<Drawn> = planned
+        .children
+        .into_iter()
+        .map(|child| create(out, child))
         .collect();
 
     if !children.is_empty() {
-        out.put_children(node, &children);
+        out.put_children(id, &children.iter().map(Drawn::id).collect::<Vec<_>>());
     }
 
-    Some(node)
+    Drawn {
+        id,
+        kind: planned.kind,
+        key: planned.key,
+        props: planned.props,
+        children,
+    }
+}
+
+fn update_props(out: &mut Out, drawn: &Drawn, next: &[(u16, Vec<u8>)]) {
+    let changed: Vec<&Vec<u8>> = next
+        .iter()
+        .filter(|prop| !drawn.props.contains(prop))
+        .map(|(_, bytes)| bytes)
+        .collect();
+    let gone: Vec<u16> = drawn
+        .props
+        .iter()
+        .map(|(id, _)| *id)
+        .filter(|id| !next.iter().any(|(known, _)| known == id))
+        .collect();
+
+    if changed.is_empty() && gone.is_empty() {
+        return;
+    }
+
+    out.update(drawn.id, (changed.len() + gone.len()) as u16);
+
+    for prop in changed {
+        out.put(prop);
+    }
+
+    for id in gone {
+        out.prop_unset(id);
+    }
+}
+
+/// Takes the drawn node that stands for `planned`: the one with its key, or without one the next that has none.
+fn take_match(drawn: &mut Vec<Drawn>, planned: &Planned) -> Option<Drawn> {
+    let place = drawn.iter().position(|known| known.is(planned))?;
+
+    Some(drawn.remove(place))
+}
+
+/// Draws `planned` over `drawn` with the fewest changes, and lists in `removed` the nodes that are gone.
+fn redraw(out: &mut Out, mut drawn: Drawn, planned: Planned, removed: &mut Vec<i32>) -> Drawn {
+    update_props(out, &drawn, &planned.props);
+    let before: Vec<i32> = drawn.children.iter().map(Drawn::id).collect();
+    let mut known = core::mem::take(&mut drawn.children);
+
+    drawn.children = planned
+        .children
+        .into_iter()
+        .map(|child| match take_match(&mut known, &child) {
+            Some(same) => redraw(out, same, child, removed),
+            None => create(out, child),
+        })
+        .collect();
+    drawn.props = planned.props;
+    let after: Vec<i32> = drawn.children.iter().map(Drawn::id).collect();
+
+    if before != after {
+        out.put_children(drawn.id, &after);
+    }
+
+    removed.extend(known.iter().flat_map(Drawn::nodes));
+
+    drawn
+}
+
+fn planned_tree(spec: &Value) -> Option<Planned> {
+    let mut count = 0;
+
+    match spec {
+        Value::Array(nodes) if nodes.len() == 1 => planned(&nodes[0], 0, &mut count),
+        Value::Array(nodes) => {
+            let wrapper = serde_json::json!({ "type": "view", "fill": true, "children": nodes });
+            planned(&wrapper, 0, &mut count)
+        }
+        _ => planned(spec, 0, &mut count),
+    }
+}
+
+/// Draws a tree, over the one that is on screen when there is one, so that what stays the same keeps its
+/// place, its scrolling and the text being typed in it. `removed` gets the nodes that are gone.
+pub fn draw(
+    out: &mut Out,
+    drawn: Option<Drawn>,
+    spec: &Value,
+    removed: &mut Vec<i32>,
+) -> Option<Drawn> {
+    let planned = planned_tree(spec);
+
+    match (drawn, planned) {
+        (Some(drawn), Some(planned)) if drawn.is(&planned) => {
+            Some(redraw(out, drawn, planned, removed))
+        }
+        (drawn, planned) => {
+            removed.extend(drawn.iter().flat_map(Drawn::nodes));
+            planned.map(|planned| create(out, planned))
+        }
+    }
 }
 
 pub fn put_tree(out: &mut Out, created: &mut Vec<i32>, spec: &Value) -> Option<i32> {
-    match spec {
-        Value::Array(nodes) if nodes.len() == 1 => put_node(out, created, &nodes[0], 0),
-        Value::Array(nodes) => {
-            let wrapper = serde_json::json!({ "type": "view", "fill": true, "children": nodes });
-            put_node(out, created, &wrapper, 0)
-        }
-        _ => put_node(out, created, spec, 0),
-    }
+    let drawn = draw(out, None, spec, &mut Vec::new())?;
+    created.extend(drawn.nodes());
+
+    Some(drawn.id)
 }

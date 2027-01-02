@@ -70,6 +70,7 @@ pub(crate) mod reports;
 pub mod runtime;
 pub mod scheduled_notifications;
 pub mod screen_steps;
+pub mod scrolled;
 pub mod session_environment;
 pub mod shares;
 pub mod shown_screen;
@@ -506,8 +507,12 @@ pub fn prepare(launch: Launch) -> &'static App {
         &launch.commit,
     );
 
-    if let Some(locale) = crate::discord::cache::account_locale() {
-        crate::support::discord_locale::remember(&locale);
+    if let Some(settings) = crate::discord::cache::account_settings() {
+        if let Some(locale) = crate::discord::cache::locale_of(&settings) {
+            crate::support::discord_locale::remember(&locale);
+        }
+
+        crate::discord::settings_override::start_from(&settings);
     }
 
     let languages =
@@ -1084,6 +1089,17 @@ pub fn tween_frame(now_ms: f64) -> Vec<u8> {
     collect(&mut bytes, |buffer| unsafe {
         crate::wire::tween::astral_wire_tween_frame(buffer, now_ms)
     });
+    let drawn = bytes.len();
+    collect(&mut bytes, |buffer| unsafe {
+        crate::wire::regions::astral_wire_refresh_regions(buffer)
+    });
+
+    if bytes.len() > drawn {
+        unsafe {
+            crate::wire::identifiers::astral_wire_note_identifiers(bytes.as_ptr(), bytes.len())
+        };
+    }
+
     collect(&mut bytes, |buffer| unsafe {
         crate::wire::springs::astral_wire_take_springs(buffer)
     });

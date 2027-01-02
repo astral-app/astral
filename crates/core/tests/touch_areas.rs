@@ -1,10 +1,14 @@
 use std::path::Path;
 use std::time::Duration;
 
+use serde_json::json;
+
+use astral_core::app::scrolled;
 use astral_core::app::touch_area::{self, Area, Finger, Phase};
-use astral_core::lua::host::nodes;
+use astral_core::lua::host::{INSERTED_SCROLL_PREFIX, nodes};
 use astral_core::wire::abi::AstralPatchTarget;
 use astral_core::wire::insert::{AstralInsertNode, INSERT_CAPACITY};
+use astral_core::wire::regions;
 
 use super::support::{self, developer_settings, eval, start_host, stop_host, write};
 
@@ -145,6 +149,21 @@ fn an_inserted_view_follows_the_fingers_that_land_on_it() {
     seen("2 up 40,40");
     assert!(!touch(&[finger(8, Phase::Up, 50.0, 60.0)]));
 
+    let watched = identifier.replace(touch_area::PREFIX, touch_area::WATCH_PREFIX);
+    assert!(touch_area::is_area(&watched));
+    assert!(
+        !touch_area::touched(1, &[finger(7, Phase::Down, 1.0, 2.0)], |_| Some(Area {
+            identifier: watched,
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 50.0,
+        })),
+        "the views inside get the finger as well"
+    );
+    assert!(!touch(&[finger(7, Phase::Up, 1.0, 2.0)]));
+    seen("1 down 1,2; 1 up 1,2");
+
     assert!(astral_core::app::pressable::press(&identifier));
     seen("pad activated");
     stop_host();
@@ -183,5 +202,36 @@ fn touches_that_come_while_the_addon_is_busy_arrive_in_one_call() {
     seen("1 down 1,5; 1 move 2,5; 1 move 3,5; 1 up 3,5");
     let calls: usize = eval(PLUGIN, "return calls").parse().expect("a number");
     assert!(calls <= 2, "{calls} calls");
+    stop_host();
+}
+
+#[test]
+fn a_list_tells_its_addon_only_where_it_is_now() {
+    let work = support::work("scrolled");
+    start(&work);
+    let made = eval(
+        PLUGIN,
+        "astral.ui.region('home-shell', { type = 'native', kind = 'scroll', scroll_action = 'moved' }, { on_press = fn(action, place)\n\tcalls += 1\n\tseen[#seen + 1] = $'{action} {place.offset // 1 | 0}/{place.content // 1 | 0} {place.done}'\nend })",
+    );
+    let region = regions::registered().pop().expect(&made);
+    let identifier = region.tree["scrolled"]
+        .as_str()
+        .expect("an identifier")
+        .to_owned();
+    assert!(
+        identifier.starts_with(INSERTED_SCROLL_PREFIX),
+        "{identifier}"
+    );
+
+    let place = |offset: f64| json!({ "offset": offset, "viewport": 500.0, "content": 900.0 });
+    let held = astral_core::lua::host::lock();
+    scrolled::moved(&identifier, &place(10.0), false);
+    scrolled::moved(&identifier, &place(40.0), false);
+    std::thread::sleep(Duration::from_millis(50));
+    drop(held);
+    seen("moved 40/900 false");
+
+    scrolled::moved(&identifier, &place(42.0), true);
+    seen("moved 42/900 true");
     stop_host();
 }

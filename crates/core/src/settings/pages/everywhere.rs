@@ -1,3 +1,5 @@
+use std::sync::{Arc, Mutex, PoisonError};
+
 use serde_json::Value;
 
 use astral_search_rank::{Entry, contains_query, rank_scored, word_score};
@@ -58,12 +60,14 @@ impl Group {
     }
 }
 
+static CANDIDATES: Mutex<Option<Arc<Vec<Candidate>>>> = Mutex::new(None);
+
 struct Candidate {
     group: Group,
     name: String,
     id: String,
     description: String,
-    build: Box<dyn Fn() -> Row>,
+    build: Box<dyn Fn() -> Row + Send + Sync>,
 }
 
 #[optimize(size)]
@@ -209,8 +213,25 @@ fn command_candidates() -> Vec<Candidate> {
         .collect()
 }
 
+pub fn forget() {
+    *CANDIDATES.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+fn candidates() -> Arc<Vec<Candidate>> {
+    let known = CANDIDATES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+
+    known.unwrap_or_else(|| {
+        let found = Arc::new(every_candidate());
+        *CANDIDATES.lock().unwrap_or_else(PoisonError::into_inner) = Some(found.clone());
+        found
+    })
+}
+
 #[optimize(size)]
-fn candidates() -> Vec<Candidate> {
+fn every_candidate() -> Vec<Candidate> {
     let installed = plugins();
     let mut found = page_candidates();
     found.extend(addon_candidates(&installed));
@@ -257,10 +278,8 @@ pub fn model() -> Page {
     let query = query(SEARCH);
 
     let all = if query.trim().is_empty() {
-        page_candidates()
-            .into_iter()
-            .chain(command_candidates())
-            .collect()
+        let commands = command_candidates();
+        Arc::new(page_candidates().into_iter().chain(commands).collect())
     } else {
         candidates()
     };
@@ -302,13 +321,13 @@ fn with_field(mut page: Page) -> Page {
 }
 
 #[optimize(size)]
-pub fn searchable(page: Page) -> Page {
+pub fn searchable(page: impl FnOnce() -> Page) -> Page {
     if query(SEARCH).trim().is_empty() {
-        return with_field(page);
+        return with_field(page());
     }
 
     Page {
-        title: page.title,
+        title: "astral".to_owned(),
         ..model()
     }
 }

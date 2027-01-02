@@ -9,6 +9,8 @@ const GAP: f64 = 24.0;
 const SCREEN_RATIO: f64 = 852.0 / 393.0;
 const MOST_SCREENS: usize = 4;
 const CORNER: f64 = 26.0;
+const CLOSE_UP: f64 = 620.0;
+const BELOW_STATUS: f64 = 0.19;
 
 struct Pane<'a> {
     picture: &'a [u8],
@@ -86,7 +88,14 @@ pub fn draw(pictures: &[Vec<u8>], is_comparison: bool) -> Result<Vec<u8>, String
         [before, after] if is_comparison => compared(before, after),
         _ => None,
     }
-    .unwrap_or_else(|| whole(pictures));
+    .unwrap_or_else(|| match pictures {
+        [only] => vec![Pane {
+            picture: only,
+            width: CLOSE_UP,
+            from: BELOW_STATUS,
+        }],
+        several => whole(several),
+    });
 
     let taken = panes.iter().map(|pane| pane.width).sum::<f64>()
         + GAP * panes.len().saturating_sub(1) as f64;
