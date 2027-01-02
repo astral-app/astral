@@ -23,6 +23,7 @@ use super::owned_nodes::OwnedNodes;
 use super::prefixes::Prefixes;
 use super::properties::{self, AstralWireProperties};
 use super::property_kinds;
+use super::relative::Elements;
 use super::saved_props::{Saved, SavedProps};
 
 pub type NodePatcher = unsafe fn(*const AstralPatchTarget, *mut AstralNodePatch) -> c_int;
@@ -258,6 +259,8 @@ struct State {
     busy_nodes: Vec<i32>,
     refresh_all: bool,
     anchors: HashMap<i32, Vec<u8>>,
+    /// The elements with a path through the children of another, by that other.
+    led_through: HashMap<i32, Vec<i32>>,
     order: std::collections::VecDeque<i32>,
     text_sizes: HashMap<i32, Option<f64>>,
 }
@@ -306,6 +309,7 @@ fn forget_node(state: &mut State, gone: i32) {
     state.unnamed.remove(&gone);
     state.scaled.forget(gone);
     state.anchors.remove(&gone);
+    state.led_through.remove(&gone);
     state.text_sizes.remove(&gone);
     state.labeled.forget(gone);
     state.known_wrappers.remove(&gone);
@@ -451,6 +455,72 @@ fn note_known_anchors(state: &mut State) {
     }
 }
 
+fn note_led_through(state: &mut State, elements: Elements, anchor: i32, path: &[u8]) {
+    for list in elements.listed_by(anchor, path) {
+        let anchors = state.led_through.entry(list).or_default();
+
+        if !anchors.contains(&anchor) {
+            anchors.push(anchor);
+        }
+    }
+}
+
+/// Patches what Discord draws later where the paths of an element on screen lead, such as the highlight of a row.
+fn patch_late_layers(
+    state: &mut State,
+    bytes: *const u8,
+    spans: &[Span],
+    out: &mut Out,
+    changed: &mut c_int,
+    length: usize,
+) {
+    if state.led_through.is_empty() {
+        return;
+    }
+
+    let is_created = |node| !unsafe { wire_creation(spans.as_ptr(), spans.len(), node) }.is_null();
+    let mut late = BTreeSet::new();
+
+    for span in spans
+        .iter()
+        .filter(|span| span.op == Op::SetChildren || span.op == Op::EditChildren)
+        .filter(|span| !is_created(span.id))
+    {
+        let Some(anchors) = state.led_through.get_mut(&span.id) else {
+            continue;
+        };
+
+        let children = attached_children(span, batch_of(bytes, span));
+
+        if children.into_iter().any(is_created) {
+            anchors.retain(|anchor| {
+                state.patched.contains_key(anchor) || state.seen.contains_key(anchor)
+            });
+            late.extend(anchors.iter().copied());
+        }
+    }
+
+    for anchor in late.into_iter().filter(|anchor| !is_created(*anchor)) {
+        let known = state
+            .patched
+            .get(&anchor)
+            .or_else(|| state.seen.get(&anchor));
+
+        if let Some(identifier) = known.map(|known| known.own_identifier(anchor).into_owned()) {
+            patch_ancestors(
+                state,
+                bytes,
+                spans,
+                anchor,
+                &identifier,
+                out,
+                changed,
+                length,
+            );
+        }
+    }
+}
+
 /// Finds the elements drawn earlier that the paths of the addons lead to.
 fn promote_led_to(state: &mut State) -> bool {
     if state.prefixes.paths.is_empty() {
@@ -459,6 +529,7 @@ fn promote_led_to(state: &mut State) -> bool {
 
     let named = state.seen.iter().chain(&state.patched);
     let mut leads = Vec::new();
+    let mut followed = Vec::new();
 
     for (id, element) in named {
         let identifier = element.own_identifier(*id);
@@ -466,6 +537,7 @@ fn promote_led_to(state: &mut State) -> bool {
         for (_, path) in path_matches(&state.prefixes, &identifier) {
             let target =
                 super::insert::follow_path(core::ptr::null(), &[], *id, &path, &mut Vec::new());
+            followed.push((*id, path.clone()));
 
             if target > 0 {
                 leads.push((
@@ -477,6 +549,10 @@ fn promote_led_to(state: &mut State) -> bool {
                 ));
             }
         }
+    }
+
+    for (id, path) in followed {
+        note_led_through(state, Elements::DRAWN, id, &path);
     }
 
     let mut promoted = false;
@@ -901,7 +977,7 @@ fn patch_ancestors(
     state: &mut State,
     bytes: *const u8,
     spans: &[Span],
-    span: &Span,
+    anchor: i32,
     identifier: &[u8],
     out: &mut Out,
     changed: &mut c_int,
@@ -910,7 +986,8 @@ fn patch_ancestors(
     let properties = properties::current();
 
     for (prefix, path) in path_matches(&state.prefixes, identifier) {
-        let target = super::insert::follow_path(bytes, spans, span.id, &path, &mut Vec::new());
+        note_led_through(state, Elements { bytes, spans }, anchor, &path);
+        let target = super::insert::follow_path(bytes, spans, anchor, &path, &mut Vec::new());
 
         let Some(creation) =
             (unsafe { wire_creation(spans.as_ptr(), spans.len(), target).as_ref() })
@@ -2860,7 +2937,9 @@ pub unsafe fn wire_patch_nodes(
             let identifier =
                 within_identifier(state, bytes, spans, span.id, &identifier).unwrap_or(identifier);
             let identifier = identifier.as_slice();
-            patch_ancestors(state, bytes, spans, span, identifier, out, changed, length);
+            patch_ancestors(
+                state, bytes, spans, span.id, identifier, out, changed, length,
+            );
             let prefix = key_offset(&state.prefixes, identifier).or_else(|| {
                 (identifier == COMPOSER_SEND)
                     .then(|| key_offset(&state.prefixes, VOICE_MESSAGE))
@@ -2953,6 +3032,7 @@ pub unsafe fn wire_patch_nodes(
             insert_patched(state, span.id, patched);
         }
 
+        patch_late_layers(state, bytes, spans, out, changed, length);
         adopt_late_texts(state, bytes, spans, out, changed, length);
         learn_awaited_kinds(state, bytes, spans);
     });

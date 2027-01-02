@@ -107,6 +107,12 @@ impl Condition<'_> {
 }
 
 impl Elements<'_> {
+    /// The elements as they are on screen, without a batch that changes them.
+    pub const DRAWN: Self = Elements {
+        bytes: core::ptr::null(),
+        spans: &[],
+    };
+
     pub fn parent(&self, node: i32) -> i32 {
         let parent =
             unsafe { wire_parent_of(self.bytes, self.spans.as_ptr(), self.spans.len(), node) };
@@ -156,6 +162,36 @@ impl Elements<'_> {
                 if node > 0 { self.step(node, *step) } else { 0 }
             },
         )
+    }
+
+    /// The elements whose children `steps` go through, as what they lead to changes with those.
+    pub fn listed_by(&self, mut node: i32, steps: &[u8]) -> Vec<i32> {
+        let mut listed = Vec::new();
+
+        if is_relative(steps) {
+            find(*self, node, steps, &mut listed);
+            return listed;
+        }
+
+        for step in steps {
+            let list = match *step {
+                b'^' => 0,
+                b'+' => self.parent(node),
+                _ => node,
+            };
+
+            if list > 0 {
+                listed.push(list);
+            }
+
+            node = self.step(node, *step);
+
+            if node <= 0 {
+                break;
+            }
+        }
+
+        listed
     }
 
     fn above(&self, node: i32) -> Vec<i32> {
