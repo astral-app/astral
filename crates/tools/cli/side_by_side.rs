@@ -43,19 +43,27 @@ fn finished(arguments: &[String]) -> Result<(), String> {
     Err(format!("astral {}: {problem}", arguments.join(" ")))
 }
 
-fn at_once() -> usize {
-    std::thread::available_parallelism()
-        .map_or(1, usize::from)
-        .min(MOST_AT_ONCE)
+const WAITING_FOR_A_PROCESSOR: usize = 3;
+
+fn processors() -> usize {
+    std::thread::available_parallelism().map_or(1, usize::from)
 }
 
 /// Runs each command in a process and on a port of its own, since a process holds one phone at a time.
 pub fn run(commands: &[Vec<String>]) -> Result<(), String> {
+    run_up_to(processors().min(MOST_AT_ONCE), commands)
+}
+
+pub fn run_mostly_waiting(commands: &[Vec<String>]) -> Result<(), String> {
+    run_up_to(processors() * WAITING_FOR_A_PROCESSOR, commands)
+}
+
+fn run_up_to(at_once: usize, commands: &[Vec<String>]) -> Result<(), String> {
     let next = AtomicUsize::new(0);
     let problems = Mutex::new(Vec::new());
 
     std::thread::scope(|scope| {
-        for _ in 0..at_once().min(commands.len()) {
+        for _ in 0..at_once.min(commands.len()) {
             scope.spawn(|| {
                 while let Some(command) = commands.get(next.fetch_add(1, Ordering::Relaxed)) {
                     if let Err(problem) = finished(command) {

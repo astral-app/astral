@@ -30,6 +30,7 @@ const LIGHT: &str = "light";
 const STATUS_ICONS: &str = "preview://status";
 const SYSTEM_FONTS: [&str; 2] = ["/System/Library/Fonts", "/Library/Fonts"];
 const MORNING_MS: f64 = 1_798_796_460_000.0;
+const SETTINGS: &str = "settings";
 const WIDTH: u32 = 590;
 const LIST_WIDTH: u32 = 786;
 const LIST_RATIO: f64 = 0.41;
@@ -409,6 +410,9 @@ fn plugin_pictures(
     if studio.compare(&plugin, output)? {
         return Ok(());
     }
+
+    studio.simulator.go_to(SETTINGS)?;
+    studio.settle();
 
     if !open_routes(&[format!("{PLUGIN}:{plugin}")]) {
         return Err(format!("{name} has no page"));

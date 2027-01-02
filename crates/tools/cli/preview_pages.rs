@@ -123,7 +123,7 @@ pub fn all(arguments: &[String]) -> Result<(), String> {
             repo::strings(&["previews", "one", addon.kind, &source, &output])
         })
         .collect();
-    let drawn = side_by_side::run(&commands);
+    let drawn = side_by_side::run_mostly_waiting(&commands);
 
     if let Err(problems) = &drawn {
         eprintln!("{problems}");
