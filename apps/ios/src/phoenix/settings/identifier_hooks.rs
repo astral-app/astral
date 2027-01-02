@@ -100,6 +100,34 @@ fn attach_edge_swipe(host: &AnyObject) {
     let _: () = unsafe { msg_send![&*swipe, setDelegate: target()] };
     let _: () = unsafe { msg_send![host, addGestureRecognizer: &*swipe] };
     associate(host, &EDGE_SWIPE_KEY, &swipe, RETAIN_NONATOMIC);
+    outrank_native_pops(host, &swipe);
+}
+
+fn outrank_native_pops(host: &AnyObject, swipe: &AnyObject) {
+    let owner: Option<Retained<AnyObject>> = unsafe { msg_send![host, nextResponder] };
+    let Some(navigation) =
+        owner.filter(|owner| is_kind(owner, Some(class!(UINavigationController))))
+    else {
+        return;
+    };
+
+    for selector in [
+        sel!(interactivePopGestureRecognizer),
+        sel!(interactiveContentPopGestureRecognizer),
+    ] {
+        let responds: Bool = unsafe { msg_send![&*navigation, respondsToSelector: selector] };
+
+        if !responds.as_bool() {
+            continue;
+        }
+
+        let pop: Option<Retained<AnyObject>> =
+            unsafe { msg_send![&*navigation, performSelector: selector] };
+
+        if let Some(pop) = pop {
+            let _: () = unsafe { msg_send![&*pop, requireGestureRecognizerToFail: swipe] };
+        }
+    }
 }
 
 unsafe extern "C-unwind" fn should_receive(
