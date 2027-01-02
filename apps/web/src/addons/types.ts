@@ -20,6 +20,14 @@ export type Release = { version: string; date: string; sha: string; changes: Cha
 
 export type Author = { name: string; id: string };
 
+export type PackSound = {
+	name: string;
+	src: string;
+	moment?: string | null;
+	lengthMs?: number;
+	levels?: number[];
+};
+
 export type Addon = {
 	id: string;
 	kind: AddonKind;
@@ -57,8 +65,8 @@ export type Addon = {
 	};
 	iconPack?: { count: number; icons: { name: string; src: string }[] };
 	emojiPack?: { count: number; animatedCount: number; samples: string[] };
-	fontPack?: { faces: [string, string][] };
+	fontPack?: { faces: [string, string][]; sample?: { name: string; src?: string | null } };
 	/** The whole WGSL shader and the numbers it reads. */
 	shader?: { source: string; inputs: number[]; opacity: number };
-	soundPack?: { sounds: { name: string; src: string }[] };
+	soundPack?: { sounds: PackSound[] };
 };

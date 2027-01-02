@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use astral_layout::Frame;
 use astral_layout::draw::Shape;
+use wgpu::util::DeviceExt as _;
 
 use crate::renderer::{Renderer, Screen, Target};
 use crate::scene::{Ink, Layer, Step, Steps};
@@ -50,6 +51,20 @@ fn extent(width: u32, height: u32) -> wgpu::Extent3d {
     }
 }
 
+fn canvas_texture(width: u32, height: u32) -> wgpu::TextureDescriptor<'static> {
+    wgpu::TextureDescriptor {
+        label: Some("astral-paint canvas"),
+        size: extent(width, height),
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    }
+}
+
 impl Canvas {
     pub fn new(width: u32, height: u32, scale: f32, background: [f32; 4]) -> Result<Self, String> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
@@ -63,17 +78,7 @@ impl Canvas {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
                 .map_err(|error| format!("Failed to open the GPU: {error}"))?;
-        let target = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("astral-paint canvas"),
-            size: extent(width, height),
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
-        });
+        let target = device.create_texture(&canvas_texture(width, height));
 
         let canvas = Self {
             renderer: Renderer::new(device, queue, FORMAT),
@@ -235,8 +240,96 @@ impl Canvas {
         );
     }
 
+    pub fn shaded(&self, source: &str, inputs: &[f32]) -> Result<Sheet, String> {
+        let [width, height] = self.screen.pixels;
+        let device = &self.renderer.device;
+        let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("astral-paint shader"),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("astral-paint shader"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(FORMAT.into())],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        let numbers = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("astral-paint shader inputs"),
+            contents: bytemuck::cast_slice(inputs),
+            usage: wgpu::BufferUsages::UNIFORM,
+        });
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: numbers.as_entire_binding(),
+            }],
+        });
+        let texture = device.create_texture(&canvas_texture(width, height));
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: None,
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..wgpu::RenderPassDescriptor::default()
+            });
+            pass.set_pipeline(&pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+
+        self.renderer.queue.submit([encoder.finish()]);
+
+        if let Some(error) = pollster::block_on(errors.pop()) {
+            return Err(format!("the shader does not run: {error}"));
+        }
+
+        Ok(Sheet {
+            width,
+            height,
+            premultiplied_rgba: self.read_texture(&texture, width, height)?,
+        })
+    }
+
     pub fn read(&self) -> Result<Vec<u8>, String> {
         let [width, height] = self.screen.pixels;
+
+        self.read_texture(&self.target, width, height)
+    }
+
+    fn read_texture(
+        &self,
+        texture: &wgpu::Texture,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, String> {
         let row = padded_row(width);
         let device = &self.renderer.device;
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -248,7 +341,7 @@ impl Canvas {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
 
         encoder.copy_texture_to_buffer(
-            self.target.as_image_copy(),
+            texture.as_image_copy(),
             wgpu::TexelCopyBufferInfo {
                 buffer: &buffer,
                 layout: wgpu::TexelCopyBufferLayout {

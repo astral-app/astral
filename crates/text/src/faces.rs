@@ -32,6 +32,7 @@ const FACES: [(u16, bool, &[u8]); 10] = [
     face!(800, true, "ggsans-ExtraBoldItalic.woff2"),
 ];
 
+const WOFF2: &[u8] = b"wOF2";
 const WEIGHTS: [u16; 5] = [400, 500, 600, 700, 800];
 
 pub(crate) struct Face {
@@ -62,9 +63,9 @@ fn built_in(weight: u16, italic: bool) -> Option<Vec<u8>> {
     Some(file.to_vec())
 }
 
-/// Takes the fonts from elsewhere than the ones built in.
 pub fn faces_from(source: FaceSource) {
     SOURCE.set(source);
+    LOADED.with_borrow_mut(HashMap::clear);
 }
 
 pub(crate) fn closest(weight: f64) -> u16 {
@@ -90,9 +91,15 @@ fn closest_weight(weight: f64) -> u16 {
 }
 
 fn load(weight: u16, italic: bool) -> Option<Rc<Face>> {
-    let file = SOURCE.get()(weight, italic)?;
+    let file = SOURCE.get()(weight, italic).or_else(|| built_in(weight, italic))?;
 
-    Face::new(wuff::decompress_woff2(&file).ok()?).map(Rc::new)
+    let font = if file.starts_with(WOFF2) {
+        wuff::decompress_woff2(&file).ok()?
+    } else {
+        file
+    };
+
+    Face::new(font).map(Rc::new)
 }
 
 pub(crate) fn face(weight: f64, italic: bool) -> Option<Rc<Face>> {

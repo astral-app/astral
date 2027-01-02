@@ -8,10 +8,6 @@ use serde_json::Value;
 use crate::repo;
 
 const TILE_PIXELS: u32 = 192;
-const PREVIEW_WIDTH: u32 = 1200;
-const PREVIEW_HEIGHT: u32 = 420;
-const PACK_ICONS: usize = 24;
-const PACK_COLUMNS: usize = 12;
 const SURFACE: &str = "#1A1321";
 const TINTS: [&str; 4] = ["#9CB9F7", "#BCABF9", "#DCA0E6", "#F5A8C8"];
 const VIOLET: &str = TINTS[1];
@@ -123,98 +119,6 @@ fn theme_of(section: &str, entry: &toml::Value) -> Option<Value> {
     file.is_file().then(|| theme_details(&file))
 }
 
-fn message(y: u32, name: u32, lines: &[u32], accent: &str, title: &str, body: &str) -> String {
-    let written: String = lines
-        .iter()
-        .zip(0_u32..)
-        .map(|(width, line)| {
-            format!(
-                "<rect x='150' y='{}' width='{width}' height='16' rx='8' fill='{body}' fill-opacity='.75'/>",
-                y + 38 + line * 30
-            )
-        })
-        .collect();
-
-    format!(
-        "<circle cx='92' cy='{}' r='34' fill='{accent}'/><rect x='150' y='{y}' width='{name}' height='20' rx='10' fill='{title}'/>{written}",
-        y + 32
-    )
-}
-
-/// A chat in the theme's own colours.
-pub fn theme_svg(theme: &Value) -> String {
-    let swatches: Vec<&str> = theme["swatches"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
-    let color = |at: usize, otherwise: &'static str| swatches.get(at).copied().unwrap_or(otherwise);
-    let accent = theme["accent"].as_str().unwrap_or("#5865F2");
-    let title = color(1, "#FBFBFB");
-    let body = color(2, "#EFEFF1");
-    let gradient = |at: usize| theme["gradient"][at].as_str();
-    let from = gradient(0).unwrap_or(SURFACE);
-    let to = gradient(1).unwrap_or(from);
-    let dots: String = swatches
-        .iter()
-        .take(8)
-        .zip(0_u32..)
-        .map(|(swatch, place)| {
-            format!(
-                "<circle cx='{}' cy='364' r='18' fill='{swatch}' stroke='#FFFFFF' stroke-opacity='.18' stroke-width='2'/>",
-                1020 - place * 48
-            )
-        })
-        .collect();
-
-    format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {PREVIEW_WIDTH} {PREVIEW_HEIGHT}'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='{from}'/><stop offset='1' stop-color='{to}'/></linearGradient></defs><rect width='{PREVIEW_WIDTH}' height='{PREVIEW_HEIGHT}' fill='url(#g)'/>{first}{second}<rect x='58' y='332' width='560' height='64' rx='32' fill='{title}' fill-opacity='.09'/><rect x='92' y='356' width='210' height='16' rx='8' fill='{body}' fill-opacity='.4'/><circle cx='660' cy='364' r='30' fill='{accent}'/>{dots}</svg>",
-        first = message(44, 180, &[620, 430], accent, title, body),
-        second = message(188, 240, &[760], accent, title, body),
-    )
-}
-
-fn icon_pack_svg(folder: &Path) -> Option<String> {
-    let mut icons: Vec<PathBuf> = std::fs::read_dir(folder.join("icons"))
-        .ok()?
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .is_some_and(|name| name.to_string_lossy().starts_with("ic_mana_"))
-        })
-        .collect();
-    icons.sort();
-    let every = (icons.len() / PACK_ICONS).max(1);
-    let drawn: String = icons
-        .iter()
-        .step_by(every)
-        .take(PACK_ICONS)
-        .filter_map(|icon| data_uri(icon))
-        .enumerate()
-        .map(|(place, picture)| {
-            format!(
-                "<image href='{picture}' x='{}' y='{}' width='56' height='56'/>",
-                42 + place % PACK_COLUMNS * 96,
-                118 + place / PACK_COLUMNS * 128
-            )
-        })
-        .collect();
-
-    Some(format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {PREVIEW_WIDTH} {PREVIEW_HEIGHT}'><rect width='{PREVIEW_WIDTH}' height='{PREVIEW_HEIGHT}' fill='{SURFACE}'/>{drawn}</svg>"
-    ))
-}
-
-pub fn preview_svg(section: &str, entry: &toml::Value) -> Option<String> {
-    if section == "icon-packs" {
-        return icon_pack_svg(&addon_path(entry)?);
-    }
-
-    theme_of(section, entry).map(|theme| theme_svg(&theme))
-}
-
 fn write(path: &Path, svg: &str, width: u32, height: u32) -> Result<(), String> {
     let picture = astral_graphics::svg::png(svg.as_bytes(), width, height)
         .ok_or_else(|| format!("Failed to draw {}", path.display()))?;
@@ -223,7 +127,6 @@ fn write(path: &Path, svg: &str, width: u32, height: u32) -> Result<(), String> 
         .map_err(|error| format!("Failed to write {}: {error}", path.display()))
 }
 
-/// Draws the pictures Discord shows for a link to an addon: its tile, and what a theme or icon pack looks like.
 pub fn draw(
     section: &str,
     identifier: &str,
@@ -235,15 +138,5 @@ pub fn draw(
         &tile_svg(section, identifier, entry),
         TILE_PIXELS,
         TILE_PIXELS,
-    )?;
-
-    match preview_svg(section, entry) {
-        Some(preview) => write(
-            &output.join(format!("{identifier}-preview.png")),
-            &preview,
-            PREVIEW_WIDTH,
-            PREVIEW_HEIGHT,
-        ),
-        None => Ok(()),
-    }
+    )
 }

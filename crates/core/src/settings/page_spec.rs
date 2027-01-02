@@ -169,6 +169,7 @@ pub fn with_spec(model: &Page, body: impl FnOnce(&AstralPageSpec)) {
             action_primary: flag(card.action_primary),
             action_picture: keep(optional_text(&card.action_picture)),
             action_key: keep(optional_text(&card.action_key)),
+            preview: keep(optional_text(&card.preview)),
             menu: flag(card.menu),
             on: flag(card.on),
             failed: flag(card.failed),
@@ -197,6 +198,7 @@ pub fn with_spec(model: &Page, body: impl FnOnce(&AstralPageSpec)) {
         .pictures
         .iter()
         .map(|picture| AstralPictureSpec {
+            key: keep(optional_text(&picture.key)),
             source: keep(optional_text(&picture.source)),
             title: keep(optional_text(&picture.title)),
             color: picture.color,

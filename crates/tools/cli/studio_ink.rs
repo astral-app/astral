@@ -50,6 +50,8 @@ const SVG_SCALE: f32 = 4.0;
 const DOWNLOAD_LIMIT: Duration = Duration::from_secs(5);
 const RESOURCE: &str = "res://";
 const EMOJI: &str = "emoji://";
+const FILE: &str = "file://";
+const STATUS: &str = "preview://status";
 const EMOJI_FONTS: [&str; 2] = [
     "/System/Library/Fonts/Apple Color Emoji.ttc",
     "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
@@ -667,6 +669,10 @@ impl NativeInk {
         }
     }
 
+    pub fn bring(&mut self, uri: &str, picture: Sheet) {
+        self.pictures.insert(uri.to_owned(), picture);
+    }
+
     pub fn finished(self) -> (Sheets, BTreeSet<String>) {
         let sheets = Sheets {
             glyphs: Some(Sheet {
@@ -702,7 +708,10 @@ fn vector(bytes: &[u8]) -> Option<Pixmap> {
 }
 
 fn decoded(bytes: &[u8]) -> Option<Pixmap> {
-    Pixmap::decode_png(bytes).ok().or_else(|| vector(bytes))
+    Pixmap::decode_png(bytes)
+        .ok()
+        .or_else(|| vector(bytes))
+        .or_else(|| Pixmap::decode_png(&astral_graphics::picture_file::png_of(bytes)?).ok())
 }
 
 fn read_picture(path: &Path) -> Option<Pixmap> {
@@ -784,11 +793,28 @@ fn emoji_text(code: &str) -> String {
         .collect()
 }
 
+fn pack_icon(name: &str) -> Option<Pixmap> {
+    let file = astral_core::app::icon_path(name);
+
+    (!file.is_empty())
+        .then(|| read_picture(Path::new(&file)))
+        .flatten()
+}
+
 fn loaded(uri: &str, offline: bool) -> Option<Pixmap> {
     if uri.starts_with(RESOURCE) {
-        return icon_files(icon_name(uri))
-            .iter()
-            .find_map(|file| read_picture(file));
+        let name = icon_name(uri);
+
+        return pack_icon(name)
+            .or_else(|| icon_files(name).iter().find_map(|file| read_picture(file)));
+    }
+
+    if uri == STATUS {
+        return vector(include_bytes!("preview_status.svg"));
+    }
+
+    if let Some(file) = uri.strip_prefix(FILE) {
+        return read_picture(Path::new(file.split(['#', '?']).next().unwrap_or(file)));
     }
 
     if let Some(code) = uri.strip_prefix(EMOJI) {

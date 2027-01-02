@@ -63,6 +63,20 @@ pub fn walk(root: &Path, skip: &dyn Fn(&Path) -> bool, visit: &mut dyn FnMut(&Pa
     }
 }
 
+pub fn copy_folder(source: &Path, destination: &Path) -> Result<(), String> {
+    let mut outcome = Ok(());
+
+    walk(source, &|_| false, &mut |file| {
+        if let Ok(name) = file.strip_prefix(source)
+            && outcome.is_ok()
+        {
+            outcome = copy(file, &destination.join(name));
+        }
+    });
+
+    outcome
+}
+
 pub fn unzip(archive: &Path, destination: &Path) -> Result<(), String> {
     let file =
         std::fs::File::open(archive).map_err(|error| format!("{}: {error}", archive.display()))?;

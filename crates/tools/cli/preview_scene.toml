@@ -1,0 +1,119 @@
+channel = "1580000000000001002"
+plugins_start = "chat"
+
+[[messages]]
+user = "1300000000020000103"
+content = "Good morning everyone ☀️"
+
+[[messages]]
+user = "1300000000010000102"
+content = "Morning! Did the new build go out?"
+
+[[messages]]
+user = "1300000000015000101"
+content = "It did, and **nothing** broke 🎉"
+
+[[messages]]
+user = "1300000000020000103"
+content = "A miracle 😄"
+
+[[messages]]
+user = "1300000000015000101"
+content = "Movie night moved to *Friday*, same room"
+
+[[messages]]
+user = "1300000000020000103"
+content = "I can bring snacks 🍿🍕"
+
+[[messages]]
+user = "1300000000010000102"
+content = "Count me in! What are we watching?"
+
+[[messages]]
+user = "1300000000010000102"
+content = "Żółć, Καλημέρα, Привет"
+kind = "font-pack"
+
+[[messages]]
+user = "1300000000015000101"
+content = "Something with space whales 🐋🚀"
+
+[[messages]]
+user = "1300000000020000103"
+content = "Sold. See you there ❤️"
+
+[[shots.theme]]
+name = "chat"
+open = "chat"
+list = 0.42
+
+[[shots.theme]]
+name = "home"
+open = "home"
+
+[[shots.theme]]
+name = "settings"
+open = "settings"
+
+[[shots.theme]]
+name = "light"
+open = "chat"
+theme = "light"
+
+[[shots.icon-pack]]
+name = "off"
+open = "settings"
+without = true
+
+[[shots.icon-pack]]
+name = "on"
+open = "settings"
+list = 0.28
+
+[[shots.icon-pack]]
+name = "home"
+open = "home"
+
+[[shots.icon-pack]]
+name = "chat"
+open = "chat"
+
+[[shots.emoji-pack]]
+name = "chat"
+open = "chat"
+
+[[shots.emoji-pack]]
+name = "emoji"
+open = "emoji"
+list = 0.58
+
+[[shots.font-pack]]
+name = "chat"
+open = "chat"
+list = 0.42
+
+[[shots.font-pack]]
+name = "settings"
+open = "settings"
+
+[[shots.shader]]
+name = "chat"
+open = "chat"
+list = 0.42
+
+[[shots.bundle]]
+name = "chat"
+open = "chat"
+list = 0.42
+
+[[shots.bundle]]
+name = "home"
+open = "home"
+
+[[shots.bundle]]
+name = "emoji"
+open = "emoji"
+
+[[shots.bundle]]
+name = "settings"
+open = "settings"

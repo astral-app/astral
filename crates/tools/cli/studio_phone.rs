@@ -30,7 +30,7 @@ pub fn now_ms() -> f64 {
         * 1000.0
 }
 
-fn copy_plugin(folder: &Path, state: &Path) -> Result<(), String> {
+pub(crate) fn copy_plugin(folder: &Path, state: &Path) -> Result<(), String> {
     let name = folder
         .file_name()
         .ok_or_else(|| format!("{} is not a plugin folder", folder.display()))?;
@@ -139,7 +139,7 @@ pub fn start_phone(state: &Path, look: &Look, plugins: &[String]) -> Result<Simu
     }
 
     simulator.boot();
-    simulator.tick(now_ms());
+    simulator.tick(look.started_ms.unwrap_or_else(now_ms));
 
     Ok(simulator)
 }

@@ -153,6 +153,37 @@
 	flex-direction: column;
 	gap: var(--s-6);
 }
+.addon-screens {
+	display: flex;
+	gap: var(--s-4);
+	overflow-x: auto;
+	padding-bottom: var(--s-2);
+	scroll-snap-type: x proximity;
+}
+.addon-screens figure {
+	flex: 0 0 auto;
+	margin: 0;
+	scroll-snap-align: start;
+}
+.addon-screens img {
+	display: block;
+	width: 236px;
+	height: auto;
+	border-radius: 28px;
+	box-shadow: 0 0 0 1px oklch(1 0 0 / 0.14);
+}
+.addon-screens figcaption {
+	margin-top: 10px;
+	color: var(--fg-3);
+	font-size: 0.875rem;
+	text-align: center;
+}
+.addon-screens:has(+ .theme-stage) + .theme-stage {
+	grid-template-columns: 1fr;
+}
+.addon-screens:has(+ .theme-stage) + .theme-stage .theme-phone {
+	display: none;
+}
 .addon-section h2 {
 	display: flex;
 	align-items: center;
@@ -577,21 +608,53 @@
 	object-fit: contain;
 	padding: 6px;
 }
-.sound-list {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-}
-.sound-chip {
+.sound-all {
+	align-self: flex-start;
 	gap: 6px;
 }
-.sound-chip svg {
+.sound-all svg {
 	width: 14px;
 	height: 14px;
 }
-.sound-chip.playing {
-	color: var(--accent);
+.sound-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: 8px;
+}
+.sound-tile {
+	position: relative;
+	display: grid;
+	gap: 8px;
+	padding: 10px 14px 12px;
+	border: 1px solid var(--rim);
+	border-radius: 12px;
+	background: var(--bg-2);
+	color: var(--fg-2);
+	font: inherit;
+	font-size: var(--fs-small);
+	text-align: start;
+	cursor: pointer;
+}
+.sound-tile:hover,
+.sound-tile.playing {
 	border-color: var(--accent);
+	color: var(--fg);
+}
+.sound-wave {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 32px;
+}
+.sound-wave i {
+	flex: 1;
+	min-height: 3px;
+	border-radius: 2px;
+	background: var(--accent);
+	opacity: 0.55;
+}
+.sound-tile.playing .sound-wave i {
+	opacity: 1;
 }
 .pack-note {
 	margin: 0;
@@ -600,7 +663,6 @@
 }
 .font-sample {
 	margin: 0;
-	font-family: 'Avenir Next', 'Avenir', var(--font-body);
 	font-size: clamp(1.75rem, 4vw, 2.75rem);
 	font-weight: 600;
 	line-height: 1.15;

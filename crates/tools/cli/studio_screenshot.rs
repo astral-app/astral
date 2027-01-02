@@ -4,8 +4,8 @@ use std::sync::LazyLock;
 
 use astral_layout::draw::{draw, labels};
 use astral_layout::{Request, Tree, layout};
-use astral_paint::Canvas;
 use astral_paint::scene::{place_layers, steps};
+use astral_paint::{Canvas, Sheet};
 use astral_phone::Device;
 use resvg::tiny_skia::{IntSize, Pixmap};
 use serde_json::{Map, Value, json};
@@ -16,6 +16,8 @@ use crate::studio_ink::{NativeInk, shaper, text_label};
 const SCALE: f32 = 3.0;
 const BACKGROUND: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const BANNER: &str = "banner";
+const SHADER: &str = "shader";
+const SHADER_PICTURE: &str = "shader://";
 const DEFAULTS: &str = include_str!("../../../apps/web/src/studio/sim/phoenix-defaults.toml");
 const DEFAULT_OUTPUT: &str = "studio-screenshot.png";
 
@@ -78,7 +80,38 @@ fn parsed(node: &Value) -> Result<Tree, String> {
     serde_json::from_value(node.clone()).map_err(|error| error.to_string())
 }
 
+fn with_shaders_painted(
+    canvas: &Canvas,
+    node: &mut Value,
+    pictures: &mut Vec<(String, Sheet)>,
+) -> Result<(), String> {
+    if node["kind"] == SHADER {
+        let source = node["props"]["shaderSource"].as_str().unwrap_or_default();
+        let inputs: Vec<f32> = node["props"]["uniforms"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_f64)
+            .map(|input| input as f32)
+            .collect();
+        let uri = format!("{SHADER_PICTURE}{}", pictures.len());
+        pictures.push((uri.clone(), canvas.shaded(source, &inputs)?));
+        node["kind"] = json!("image");
+        node["props"]["uri"] = json!(uri);
+    }
+
+    node["children"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .try_for_each(|child| with_shaders_painted(canvas, child, pictures))
+}
+
 fn paint_layer(canvas: &Canvas, node: &Value, offline: bool) -> Result<Vec<String>, String> {
+    let mut node = node.clone();
+    let mut shaders = Vec::new();
+    with_shaders_painted(canvas, &mut node, &mut shaders)?;
+    let node = &node;
     let device = Device::default();
     let tree = parsed(&astral_layout::shown::shown(&parsed(node)?, node))?;
     let mut shaper = shaper();
@@ -102,6 +135,11 @@ fn paint_layer(canvas: &Canvas, node: &Value, offline: bool) -> Result<Vec<Strin
     };
     let drawing = draw(&request.tree, &layout(&request));
     let mut ink = NativeInk::new(offline);
+
+    for (uri, picture) in shaders {
+        ink.bring(&uri, picture);
+    }
+
     let steps = steps(&drawing.shapes, &[], &mut ink, SCALE);
     let layers = place_layers(&drawing.scrollers, &[], SCALE);
     let (sheets, missing) = ink.finished();

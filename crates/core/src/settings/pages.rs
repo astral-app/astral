@@ -12,6 +12,7 @@ use crate::app::forwarded_notifications;
 use crate::app::notices::{Notice, announce};
 use crate::lua::host::rooms;
 use crate::plugins::bundles::is_part;
+use crate::plugins::listing_details;
 use crate::plugins::listing_texts;
 use crate::plugins::marketplace::InstallStatus;
 use crate::plugins::package::reaches_any_host;
@@ -193,6 +194,15 @@ const DESIGN_KINDS: [DesignKind; 7] = [
         market: "bundle",
         icon: bundles::ICON,
     },
+];
+
+const CHOSEN_BY_EYE: [&str; 6] = [
+    "theme",
+    "icon-pack",
+    "emoji-pack",
+    "font-pack",
+    "shader",
+    "bundle",
 ];
 
 const MARKET_KINDS: [(&str, &str); 8] = [
@@ -2812,6 +2822,14 @@ pub(super) fn market_listings() -> Vec<(String, Value)> {
         .collect()
 }
 
+fn card_preview(package: &Value, kind: &str, identifier: &str) -> String {
+    if !CHOSEN_BY_EYE.contains(&kind) || !listing_details::has_page(package) {
+        return String::new();
+    }
+
+    listing_details::list_picture(kind, identifier, &string(package, "version"))
+}
+
 #[optimize(size)]
 fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
     let shown = compatible(newest.clone());
@@ -2851,6 +2869,7 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
     Card {
         action_key: format!("{STOP}{kind}.{identifier}"),
         action_picture,
+        preview: card_preview(package, kind, &identifier),
         key: format!("{kind}.{identifier}"),
         title: listing_texts::name(package),
         authors: author_names(package),

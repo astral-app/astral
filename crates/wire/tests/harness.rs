@@ -593,6 +593,7 @@ fn card_page_test() {
 
     let pictures = [
         AstralPictureSpec {
+            key: null(),
             source: c"https://astral.llc/catalog/sample.png".as_ptr(),
             title: null(),
             color: 0,
@@ -600,6 +601,7 @@ fn card_page_test() {
             height: 48,
         },
         AstralPictureSpec {
+            key: c"open.theme.sample".as_ptr(),
             source: null(),
             title: c"Accent".as_ptr(),
             color: 0xFF58_65F2,

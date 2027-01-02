@@ -14,6 +14,7 @@ use crate::plugins::listing_texts;
 use crate::plugins::marketplace;
 use crate::support::host_callback::Changed;
 use crate::support::translations::tr;
+use crate::wire::shader;
 
 pub const ROUTE: &str = "listing:";
 pub const OPEN: &str = "open.";
@@ -22,6 +23,53 @@ const WEBSITE: &str = "website";
 pub(super) const COPY_LINK: &str = "copy-link";
 const UNINSTALL: &str = "uninstall";
 const RETRY: &str = "listing-retry";
+const PLAY_ALL: &str = "play-all";
+
+const SOUND_MOMENTS: [(&str, &str, &str); 14] = [
+    ("message1", "res://ic_mana_chat", "ASTRAL_SOUND_MESSAGE"),
+    (
+        "call_ringing",
+        "res://ic_mana_phone_call",
+        "ASTRAL_SOUND_RINGING",
+    ),
+    ("user_join", "res://ic_mana_user_plus", "ASTRAL_SOUND_JOIN"),
+    ("user_leave", "res://ic_mana_user", "ASTRAL_SOUND_LEAVE"),
+    ("user_moved", "res://ic_mana_user", "ASTRAL_SOUND_MOVED"),
+    ("mute", "res://ic_mana_voice_normal", "ASTRAL_SOUND_MUTE"),
+    (
+        "unmute",
+        "res://ic_mana_voice_normal",
+        "ASTRAL_SOUND_UNMUTE",
+    ),
+    ("deafen", "res://ic_mana_music", "ASTRAL_SOUND_DEAFEN"),
+    ("undeafen", "res://ic_mana_music", "ASTRAL_SOUND_UNDEAFEN"),
+    (
+        "disconnect",
+        "res://ic_mana_phone_call",
+        "ASTRAL_SOUND_DISCONNECT",
+    ),
+    (
+        "stream_started",
+        "res://ic_mana_laptop_phone",
+        "ASTRAL_SOUND_STREAM",
+    ),
+    (
+        "stream_ended",
+        "res://ic_mana_laptop_phone",
+        "ASTRAL_SOUND_STREAM_ENDED",
+    ),
+    (
+        "ptt_start",
+        "res://ic_mana_voice_normal",
+        "ASTRAL_SOUND_TALK",
+    ),
+    (
+        "ptt_stop",
+        "res://ic_mana_voice_normal",
+        "ASTRAL_SOUND_TALK_ENDED",
+    ),
+];
+
 const PLAY: &str = "play.";
 const PLUGIN: &str = "plugin";
 const BUNDLE: &str = "bundle";
@@ -41,16 +89,58 @@ fn color(hex: &str) -> Option<u32> {
     Some(OPAQUE | rgb)
 }
 
+fn picture_title(source: &str) -> String {
+    let name = source.rsplit_once('.').map_or(source, |(name, _)| name);
+
+    match name.rsplit('-').next() {
+        Some("off") => tr("ASTRAL_LISTING_WITHOUT").into(),
+        Some("on") => tr("ASTRAL_LISTING_WITH").into(),
+        _ => String::new(),
+    }
+}
+
+fn moving(details: &Details) -> Option<Picture> {
+    shader::sample(details.painting.clone());
+
+    details.painting.as_ref().map(|_| Picture {
+        source: shader::SAMPLE.to_owned(),
+        width: PICTURE_WIDTH,
+        height: PICTURE_HEIGHT,
+        ..Picture::default()
+    })
+}
+
+fn part_pictures(details: &Details, listed: &[(String, Value)]) -> Vec<Picture> {
+    details
+        .parts
+        .iter()
+        .filter_map(|part| {
+            let (_, package) = listed.iter().find(|(key, _)| *key == part.addon)?;
+
+            Some(Picture {
+                key: format!("{OPEN}{}", part.addon),
+                source: part.picture.clone(),
+                title: listing_texts::name(package),
+                width: PICTURE_WIDTH,
+                height: PICTURE_HEIGHT,
+                ..Picture::default()
+            })
+        })
+        .collect()
+}
+
 fn pictures(details: &Details) -> Vec<Picture> {
     let taken: Vec<Picture> = details
         .pictures
         .iter()
         .map(|source| Picture {
             source: source.clone(),
+            title: picture_title(source),
             width: PICTURE_WIDTH,
             height: PICTURE_HEIGHT,
             ..Picture::default()
         })
+        .chain(moving(details))
         .collect();
 
     if !taken.is_empty() {
@@ -120,6 +210,20 @@ pub fn sound_title(name: &str) -> String {
     title
 }
 
+pub fn moment_place(name: &str) -> usize {
+    SOUND_MOMENTS
+        .iter()
+        .position(|(sound, ..)| *sound == name)
+        .unwrap_or(SOUND_MOMENTS.len())
+}
+
+pub fn sound_moment(name: &str) -> Option<(&'static str, &'static str)> {
+    SOUND_MOMENTS
+        .iter()
+        .find(|(sound, ..)| *sound == name)
+        .map(|(_, icon, moment)| (*icon, *moment))
+}
+
 /// Where an installed addon is switched on or set up.
 pub fn installed_route(kind: &str, identifier: &str) -> String {
     match kind {
@@ -140,16 +244,29 @@ fn detail_sections(details: &Details) -> Vec<Section> {
     }
 
     if !details.sounds.is_empty() {
+        let all = row(
+            PLAY_ALL,
+            tr("ASTRAL_LISTING_PLAY_ALL"),
+            "res://ic_mana_music",
+            ROW_ACTION,
+        );
         let sounds = details.sounds.iter().enumerate().map(|(index, sound)| {
-            row(
-                &format!("sound.{index}"),
-                &sound_title(&sound.name),
-                "res://ic_mana_soundboard",
-                ROW_INFO,
+            let moment = sound_moment(&sound.name);
+            let (icon, words) = moment.map_or_else(
+                || ("res://ic_mana_soundboard", sound_title(&sound.name)),
+                |(icon, moment)| (icon, tr(moment).to_owned()),
+            );
+
+            row(&format!("sound.{index}"), &words, icon, ROW_INFO).button(
+                format!("{PLAY}{index}"),
+                tr("ASTRAL_LISTING_PLAY"),
+                false,
             )
-            .button(format!("{PLAY}{index}"), tr("ASTRAL_LISTING_PLAY"), false)
         });
-        sections.push(section(tr("ASTRAL_LISTING_SOUNDS"), sounds.collect()));
+        sections.push(section(
+            tr("ASTRAL_LISTING_SOUNDS"),
+            std::iter::once(all).chain(sounds).collect(),
+        ));
     }
 
     if !details.options.is_empty() {
@@ -324,7 +441,7 @@ fn details_of(key: &str, package: &Value) -> State {
     if listing_details::has_page(package) {
         listing_details::state(key, crate::settings::navigator::refresh)
     } else {
-        State::Ready(Details::default())
+        State::Ready(Box::default())
     }
 }
 
@@ -377,6 +494,7 @@ pub fn model(key: &str) -> Page {
     match details_of(key, &package) {
         State::Ready(details) => {
             shown = pictures(&details);
+            shown.extend(part_pictures(&details, &listed));
             sections.extend(detail_sections(&details));
         }
         State::Loading => sections.push(section(
@@ -425,7 +543,17 @@ pub fn action(target: &str, key: &str, changed: Changed) -> Option<String> {
         return Some(format!("{ROUTE}{other}"));
     }
 
+    if key == PLAY_ALL {
+        if let State::Ready(details) = listing_details::state(target, || {}) {
+            listing_details::play_all(details.sounds);
+        }
+
+        return None;
+    }
+
     if let Some(index) = key.strip_prefix(PLAY) {
+        listing_details::stop_playing_all();
+
         if let State::Ready(details) = listing_details::state(target, || {})
             && let Some(sound) = index
                 .parse::<usize>()

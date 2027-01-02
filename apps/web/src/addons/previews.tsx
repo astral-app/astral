@@ -1,7 +1,7 @@
 // The main card of an addon's page: what a plugin offers and asks for, or a preview of a theme or pack.
 import type { JSX } from '@solidjs/web';
 import { ClientOnly } from '@tanstack/solid-router';
-import { createSignal, For, lazy, Loading, Show } from 'solid-js';
+import { createSignal, For, lazy, Loading, onCleanup, Show } from 'solid-js';
 
 import { Button } from '~/ui';
 import {
@@ -17,9 +17,10 @@ import {
 } from '~/ui/icons';
 
 import { areaNames, areaOf } from './describe';
-import type { Addon } from './types';
+import type { Addon, PackSound } from './types';
 import { soundLabel } from './discord-sounds';
 import { permissionWords } from './permissions';
+import { Screens } from './screens';
 
 const ShaderView = lazy(() =>
 	import('~/studio/sim/shader-view').then((module) => ({ default: module.ShaderView })),
@@ -297,10 +298,18 @@ function EmojiGrid(props: EmojiGridProps) {
 
 type FontSpecimenProps = { pack: NonNullable<Addon['fontPack']> };
 
+const SPECIMEN = 'astral-font-specimen';
+
 function FontSpecimen(props: FontSpecimenProps) {
+	const sample = () => props.pack.sample;
+	const source = () => (sample()?.src ? `url("${sample()!.src}")` : `local("${sample()?.name}")`);
+
 	return (
 		<div class='pack-preview'>
-			<p class='font-sample'>The quick brown fox jumps over the lazy dog</p>
+			<style>{`@font-face { font-family: '${SPECIMEN}'; src: ${source()}; font-display: swap; }`}</style>
+			<p class='font-sample' style={{ 'font-family': `'${SPECIMEN}', var(--font-body)` }}>
+				The quick brown fox jumps over the lazy dog
+			</p>
 			<table class='font-faces'>
 				<tbody>
 					<For each={props.pack.faces}>
@@ -322,29 +331,72 @@ type SoundListProps = { pack: NonNullable<Addon['soundPack']> };
 function SoundList(props: SoundListProps) {
 	const [playing, setPlaying] = createSignal('');
 	let player: HTMLAudioElement | undefined;
+	let waiting: PackSound[] = [];
 
-	function play(sound: { name: string; src: string }) {
+	onCleanup(() => stop());
+
+	function stop() {
+		waiting = [];
+		player?.pause();
+		setPlaying('');
+	}
+
+	function play(sound: PackSound) {
 		player?.pause();
 		player = new Audio(sound.src);
-		player.addEventListener('ended', () => setPlaying(''));
+		player.addEventListener('ended', next);
 		setPlaying(sound.name);
-		void player.play().catch(() => setPlaying(''));
+		void player.play().catch(stop);
+	}
+
+	function next() {
+		const [sound, ...rest] = waiting;
+		waiting = rest;
+
+		if (sound) {
+			play(sound);
+		} else {
+			setPlaying('');
+		}
+	}
+
+	function playOne(sound: PackSound) {
+		waiting = [];
+		play(sound);
+	}
+
+	function playAll() {
+		if (playing()) {
+			stop();
+			return;
+		}
+
+		waiting = [...props.pack.sounds];
+		next();
 	}
 
 	return (
 		<div class='pack-preview'>
+			<Button variant='secondary' size='sm' class='sound-all' onClick={playAll}>
+				<SpeakerIcon />
+				{playing() ? 'Stop' : 'Play all'}
+			</Button>
 			<div class='sound-list'>
 				<For each={props.pack.sounds}>
 					{(sound) => (
-						<Button
-							variant='secondary'
-							size='sm'
-							class={playing() === sound.name ? 'sound-chip playing' : 'sound-chip'}
-							onClick={() => play(sound)}
+						<button
+							type='button'
+							class={playing() === sound.name ? 'sound-tile playing' : 'sound-tile'}
+							style={{ '--sound-length': `${sound.lengthMs ?? 1000}ms` }}
+							onClick={() => playOne(sound)}
 						>
-							<SpeakerIcon />
-							{soundLabel(sound.name)}
-						</Button>
+							<span>{sound.moment ?? soundLabel(sound.name)}</span>
+							<span class='sound-wave' aria-hidden='true'>
+								<For each={sound.levels}>
+									{(level) => <i style={{ height: `${level}%` }} />}
+								</For>
+							</span>
+						</button>
 					)}
 				</For>
 			</div>
@@ -425,6 +477,9 @@ export function AddonBody(props: AddonProps) {
 
 	return (
 		<div class='addon-body'>
+			<ClientOnly>
+				<Screens addon={addon()} />
+			</ClientOnly>
 			<Show when={addon().theme}>
 				{(theme) => (
 					<Part addon={addon()} id='theme' title='Theme' icon={() => <PaletteIcon />}>

@@ -1,6 +1,7 @@
 //! Looks for the fewest steps after which a phone with an addon differs from one without it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
 
 use astral_core::lua::host;
 use serde::{Deserialize, Serialize};
@@ -405,6 +406,7 @@ pub struct Search {
     tries: usize,
     place: Place,
     found: Option<Effect>,
+    deadline: Option<Instant>,
 }
 
 impl Search {
@@ -432,6 +434,7 @@ impl Search {
             tries: 0,
             place: Place::of(simulator),
             found: None,
+            deadline: None,
         };
 
         search.plan(0, Attempt::from_start(Vec::new()));
@@ -577,7 +580,7 @@ impl Search {
     fn shrunk(&mut self, simulator: &mut Simulator, mut smallest: Effect) -> Effect {
         let mut place = smallest.attempt.deeds.len();
 
-        while place > 0 && smallest.attempt.deeds.len() > 1 {
+        while place > 0 && smallest.attempt.deeds.len() > 1 && !self.is_late() {
             place -= 1;
             let mut fewer = smallest.attempt.clone();
             fewer.deeds.remove(place);
@@ -601,7 +604,7 @@ impl Search {
             while let Some(found) = simpler(&smallest.attempt.deeds[place])
                 .into_iter()
                 .filter_map(|deed| {
-                    left = left.checked_sub(1)?;
+                    left = left.checked_sub(1).filter(|_| !self.is_late())?;
                     let mut changed = smallest.attempt.clone();
                     changed.deeds[place] = deed;
                     self.compared(simulator, &changed)
@@ -763,12 +766,25 @@ impl Search {
         }
     }
 
+    pub fn finish_by(&mut self, deadline: Instant) {
+        self.deadline = Some(deadline);
+    }
+
+    fn is_late(&self) -> bool {
+        self.deadline
+            .is_some_and(|deadline| Instant::now() > deadline)
+    }
+
     pub fn report(&self) -> Shown {
         Shown {
             tries: self.tries,
             found: self.found.clone(),
             done: self.is_done(),
         }
+    }
+
+    pub fn show(&mut self, simulator: &mut Simulator, attempt: &Attempt, with_addon: bool) {
+        self.see(simulator, attempt, with_addon, true);
     }
 
     pub fn end(self, simulator: &mut Simulator) {

@@ -24,6 +24,8 @@ pub struct Page {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Picture {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
     pub source: String,
     pub title: String,
     pub color: u32,
@@ -120,6 +122,8 @@ pub struct Card {
     pub action_picture: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub action_key: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub preview: String,
     pub menu: bool,
     pub on: bool,
     pub failed: bool,

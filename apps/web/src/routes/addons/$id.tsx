@@ -17,11 +17,13 @@ export const Route = createFileRoute('/addons/$id')({
 		}
 
 		const { addonEmbed } = await import('~/addons/embed');
+		const { cardOf } = await import('~/addons/pictures');
 
 		return {
 			id: addon.id,
 			name: addon.name,
 			description: addon.description,
+			card: cardOf(addon),
 			embed: addonEmbed(addon),
 		};
 	},
@@ -30,7 +32,7 @@ export const Route = createFileRoute('/addons/$id')({
 			? [
 					{ title: `${loaderData.name} ~ astral` },
 					{ name: 'description', content: loaderData.description },
-					...linkPreview(`${loaderData.id}.png`, loaderData.name, loaderData.description),
+					...linkPreview(loaderData.card, loaderData.name, loaderData.description),
 				]
 			: [{ title: 'Addon not found ~ astral' }],
 		scripts: loaderData?.embed

@@ -5,10 +5,10 @@ use astral_tools::{
     compat, crash_test, create, dependabot, dev, device, dictionary, discord_assets, discord_build,
     discord_strings, doctor, e2e, extension_web, feed, fluent_emoji, fuzz, i18n, icon_match,
     ios_package, ios_sdk, ipa, ipa_patches, ipa_recipe, issues, lint, lsp, mcp, og, palette,
-    parity, phoenix_layout, phone_bench, previous_versions, proto_fixture, readme, release,
-    release_notes, release_recipes, release_upload, render, repo, sbom, sideload, site_wasm, stage,
-    stand_in, step_times, studio_phone, test, third_party, toml_get, toolchain, vphone, watch,
-    website, wire_diff, wire_words, worker, yoga_cases,
+    parity, phoenix_layout, phone_bench, previews, previous_versions, proto_fixture, readme,
+    release, release_notes, release_recipes, release_upload, render, repo, sbom, sideload,
+    site_wasm, stage, stand_in, step_times, studio_phone, test, third_party, toml_get, toolchain,
+    vphone, watch, website, wire_diff, wire_words, worker, yoga_cases,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -135,6 +135,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         dev::run,
     ),
     ("doctor", "doctor", doctor::run),
+    (
+        "previews",
+        "previews one <kind> <folder> <output folder> (pictures of an addon on the simulated phone)",
+        previews::run,
+    ),
     (
         "og",
         "og [--output target/og] (draw the link preview cards for every catalog addon and the studio)",
