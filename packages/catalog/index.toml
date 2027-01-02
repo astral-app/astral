@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.104.0"
 published = "0.104.0"
-sequence = 277
+sequence = 278
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -4268,7 +4268,7 @@ version = "0.0.2"
 description = "Wanted-poster headings over sturdy newspaper slab: Rye by Sorkin Type and Zilla Slab by Mozilla, SIL Open Font License."
 base = "font-packs/freedom-units-font/"
 added = 1798867525
-updated = 1798867525
+updated = 1798869108
 
 [[font-packs.authors]]
 name = "adrian"
@@ -4452,7 +4452,7 @@ includes = [
 	"sound-pack.freedom-units-sounds",
 ]
 added = 1798867525
-updated = 1798867525
+updated = 1798869108
 
 [[bundles.authors]]
 name = "adrian"
