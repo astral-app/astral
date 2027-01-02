@@ -306,3 +306,80 @@ fn a_path_reaches_a_row_drawn_before_the_addon_started() {
         "{restored}"
     );
 }
+
+/// Opening a DM draws its highlight, its nameplate and its outline beside a row that is already there.
+#[test]
+fn layers_drawn_into_a_row_later_are_patched_with_it() {
+    const STACK: i32 = 51;
+    const ROW: i32 = STACK + 1;
+    const HIGHLIGHT: i32 = STACK + 2;
+    const PLATE: i32 = STACK + 3;
+    const OUTLINE: i32 = STACK + 4;
+    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let layer = |out: &mut Out, node: i32| {
+        out.create(node, b"stack", 1);
+        out.prop_quad(current().margin, [8.0, 4.0, 8.0, 1.0]);
+    };
+    let moved = format!("[{},9,[8,44,8,1]]", current().margin);
+
+    name_properties();
+    wire_reset_child_lists();
+    *PATCH.lock().unwrap() = Some(json!({ "height": 93, "margin": [8, 44, 8, 1] }));
+    astral_wire_set_node_patcher(Some(layer_patcher));
+    set_prefixes(&[
+        c"dm.row:\x1e^",
+        c"dm.row:\x1e^>",
+        c"dm.row:\x1e^>+",
+        c"dm.row:\x1e^>++",
+        c"dm.row:\x1e^>+++",
+    ]);
+
+    frame(|out| {
+        out.create(STACK, b"stack", 1);
+        out.prop_number(current().height, 53.0);
+        out.create(ROW, b"view", 2);
+        out.prop_string(current().accessibility_id, b"dm.row:100000000000000051");
+        out.prop_quad(current().margin, [8.0, 4.0, 8.0, 1.0]);
+        out.put_children(STACK, &[ROW]);
+    });
+
+    let opened = frame(|out| {
+        layer(out, HIGHLIGHT);
+        layer(out, PLATE);
+        layer(out, OUTLINE);
+        out.put_children(STACK, &[HIGHLIGHT, PLATE, ROW, OUTLINE]);
+    });
+    assert_eq!(opened.matches(&moved).count(), 3, "{opened}");
+
+    set_prefixes(&[]);
+    let restored = with_new_patch(None).expect("puts every layer back");
+    assert_eq!(
+        restored
+            .matches(&format!("[{},9,[8,4,8,1]]", current().margin))
+            .count(),
+        4,
+        "{restored}"
+    );
+}
+
+/// Gives the parent of a row a height, and every layer in it a margin.
+unsafe fn layer_patcher(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
+    let wanted = match unsafe { CStr::from_ptr((*target).kind) }.to_bytes() {
+        b"^" => "height",
+        _ => "margin",
+    };
+    let Some(value) = PATCH
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|props| props.get(wanted).cloned())
+    else {
+        return 0;
+    };
+
+    let patch = unsafe { &mut *patch };
+    patch.fields |= PATCH_PROPS;
+    Arc::make_mut(patch.props.get_or_insert_default()).insert(wanted.to_owned(), value);
+
+    1
+}

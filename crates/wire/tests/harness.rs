@@ -2207,6 +2207,10 @@ fn dotted_row(id: i32) -> i32 {
     inserted_after(&rewritten_line(&row), &format!("[3,{id},[{},", id + 1))
 }
 
+const ROWS_ON_SCREEN: i32 = 300;
+/// Enough for more rows than astral follows at once.
+const MANY_SCREENS: i32 = 7;
+
 fn leftover_insert_test() {
     set_prefixes(&[c"demo.row:"], astral_wire_set_insert_prefixes);
     astral_wire_set_node_inserter(Some(dotted_rows));
@@ -2218,16 +2222,22 @@ fn leftover_insert_test() {
     assert!(line.contains("[3,70000,[70001]]"), "{line}");
 
     let oldest = dotted_row(71_000);
-    let mut many = batch();
+    let mut line = String::new();
 
-    for id in (72_000..72_000 + 2 * 300).step_by(2) {
-        many.create(id, "view", 1);
-        many.string(9, &format!("demo.row:{id}"));
-        many.create(id + 1, "text", 0);
-        many.children(id, &[id + 1]);
+    for screen in 0..MANY_SCREENS {
+        let first = 72_000 + screen * 2 * ROWS_ON_SCREEN;
+        let mut many = batch();
+
+        for id in (first..first + 2 * ROWS_ON_SCREEN).step_by(2) {
+            many.create(id, "view", 1);
+            many.string(9, &format!("demo.row:{id}"));
+            many.create(id + 1, "text", 0);
+            many.children(id, &[id + 1]);
+        }
+
+        line += &rewritten_line(&many);
     }
 
-    let line = rewritten_line(&many);
     assert!(line.contains(&format!("[4,[{oldest}]]")));
     assert!(line.contains("[3,71000,[71001]]"));
     astral_wire_set_node_inserter(None);

@@ -105,7 +105,8 @@ const PICKER_IMAGE_SELECTOR: &[u8] = b"picker-image:";
 const PICKER_ANCESTORS: usize = 16;
 
 const MAX_PREFIX_LENGTH: usize = 256;
-const TARGET_CAPACITY: usize = 256;
+/// Every row of a list an addon orders is drawn, and each is somewhere an addon may insert.
+const TARGET_CAPACITY: usize = 2048;
 const SEEN_CAPACITY: usize = 8192;
 const TARGET_CHILDREN: usize = 48;
 const MOST_OTHER_WAYS: usize = 8;
@@ -312,7 +313,6 @@ impl Target {
 
 #[derive(Clone)]
 struct PathBase {
-    node: i32,
     identifier: Vec<u8>,
     resolved: i32,
     searched: Vec<i32>,
@@ -332,7 +332,8 @@ impl PathBase {
 struct State {
     prefixes: Arc<InsertPrefixes>,
     targets: HashMap<i32, Target>,
-    bases: Vec<PathBase>,
+    /// By their node, so that those drawn first go first.
+    bases: BTreeMap<i32, PathBase>,
     clock: u64,
     seen: HashMap<i32, Vec<u8>>,
     orphans: Vec<i32>,
@@ -505,7 +506,7 @@ pub unsafe fn astral_wire_set_insert_prefixes(prefixes: *const *const c_char, co
     with_state(|state| {
         state.prefixes = Arc::new(InsertPrefixes::new(&prefixes));
 
-        for base in &mut state.bases {
+        for base in state.bases.values_mut() {
             base.has_new_paths = true;
         }
 

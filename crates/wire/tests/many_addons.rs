@@ -3,6 +3,7 @@ use core::ptr::null_mut;
 use std::collections::BTreeSet;
 use std::ffi::CString;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 use astral_wire::abi::{AstralNodePatch, AstralPatchTarget, PATCH_OPACITY};
 
@@ -200,4 +201,67 @@ fn addons_that_reach_one_element_from_different_rows_all_show() {
 
     assert!(screen.contains("near place.0:"), "{screen}");
     assert!(screen.contains("near place.1:"), "{screen}");
+}
+
+const DMS: i32 = 600;
+static TITLED: AtomicI32 = AtomicI32::new(0);
+
+/// Writes a title over one DM, and nothing at the others.
+unsafe fn insert_title(
+    target: *const AstralPatchTarget,
+    nodes: *mut AstralInsertNode,
+    _capacity: usize,
+    at_start: *mut c_int,
+) -> c_int {
+    let (identifier, _) = unsafe { identifier_of(target) };
+
+    if identifier != format!("dm.row:{}", TITLED.load(Ordering::Relaxed)) {
+        return 0;
+    }
+
+    unsafe { write_label(&format!("over {identifier}!"), nodes, at_start) }
+}
+
+#[test]
+fn a_title_reaches_every_row_of_a_long_list_it_moves_to() {
+    astral_wire_set_node_inserter(Some(insert_title));
+    let paths = [c"dm.row:\x1f^"].map(CStr::as_ptr);
+    unsafe { astral_wire_set_insert_prefixes(paths.as_ptr(), paths.len()) };
+    TITLED.store(0, Ordering::Relaxed);
+    let mut shown = String::new();
+
+    for dm in 0..DMS {
+        let row = FIRST_NODE + dm * 2;
+        let mut batch = Batch::default();
+        batch.byte(1);
+        batch.create(row, "view", 1);
+        batch.string(IDENTIFIER, &format!("dm.row:{dm}"));
+        batch.create(row + 1, "stack", 0);
+        batch.children(row + 1, &[row]);
+        shown += &rewritten(&batch);
+    }
+
+    assert!(shown.contains("over dm.row:0!"));
+
+    let missing: Vec<i32> = (1..DMS)
+        .filter(|dm| {
+            TITLED.store(*dm, Ordering::Relaxed);
+            let mut buffer = AstralWireBuffer {
+                bytes: null_mut(),
+                length: 0,
+            };
+
+            if unsafe { astral_wire_refresh_node_inserts(&mut buffer) } == 0 {
+                return true;
+            }
+
+            let bytes = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) };
+            let is_drawn = String::from_utf8_lossy(bytes).contains(&format!("over dm.row:{dm}!"));
+            unsafe { astral_wire_buffer_free(&mut buffer) };
+
+            !is_drawn
+        })
+        .collect();
+
+    assert_eq!(missing, Vec::<i32>::new());
 }

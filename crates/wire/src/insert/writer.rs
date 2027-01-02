@@ -27,7 +27,7 @@ pub(super) fn insert_at_paths(
     state: &mut State,
     bytes: *const u8,
     spans: &[Span],
-    base: &mut PathBase,
+    (node, base): (i32, &mut PathBase),
     writer: &mut Writer,
 ) {
     let prefixes = Arc::clone(&state.prefixes);
@@ -37,7 +37,7 @@ pub(super) fn insert_at_paths(
             continue;
         };
 
-        let resolved = follow_path(bytes, spans, base.node, steps, &mut base.searched);
+        let resolved = follow_path(bytes, spans, node, steps, &mut base.searched);
 
         if resolved <= 0 {
             continue;
@@ -131,7 +131,7 @@ pub(super) fn resolve_paths(
         .map(|span| span.id)
         .collect();
 
-    for base in &mut bases {
+    for (node, base) in &mut bases {
         let is_settled = match state.targets.get(&base.resolved) {
             Some(target) => !target.left_behind,
             None => !base.may_resolve(&relisted),
@@ -144,7 +144,7 @@ pub(super) fn resolve_paths(
         base.has_new_paths = false;
 
         base.searched.clear();
-        insert_at_paths(state, bytes, spans, base, writer);
+        insert_at_paths(state, bytes, spans, (*node, base), writer);
     }
 
     state.bases = bases;

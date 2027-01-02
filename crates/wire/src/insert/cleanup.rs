@@ -3,7 +3,7 @@ use super::{
     put_target_children, remember_children, remove_inserted, stop_players, unpublish,
 };
 
-const PATH_BASES: usize = 256;
+const PATH_BASES: usize = 2048;
 
 pub(super) fn clear_abandoned(
     state: &mut State,
@@ -67,20 +67,19 @@ pub(super) fn remove_orphans(state: &mut State, writer: &mut Writer) {
 }
 
 fn forget_bases(state: &mut State, removed: &[i32]) {
-    let targets = &mut state.targets;
+    for node in removed {
+        let Some(base) = state.bases.remove(node) else {
+            continue;
+        };
 
-    state.bases.retain(|base| {
-        let gone = removed.contains(&base.node);
-
-        if gone
-            && let Some(target) = targets.get_mut(&base.resolved)
-            && target.identifier == base.identifier
+        if let Some(target) = state
+            .targets
+            .get_mut(&base.resolved)
+            .filter(|target| target.identifier == base.identifier)
         {
             target.left_behind = true;
         }
-
-        !gone
-    });
+    }
 }
 
 pub(super) fn note_bases(state: &mut State, bytes: *const u8, spans: &[Span]) {
@@ -114,19 +113,13 @@ pub(super) fn note_bases(state: &mut State, bytes: *const u8, spans: &[Span]) {
 }
 
 pub(super) fn note_base(state: &mut State, node: i32, identifier: &[u8], user: u64) {
-    if let Some(existing) = state.bases.iter().find(|base| base.node == node)
-        && existing.identifier == identifier
-    {
+    let known = state.bases.get(&node);
+
+    if known.is_some_and(|base| base.identifier == identifier) {
         return;
     }
 
-    if let Some(stale) = state
-        .bases
-        .iter()
-        .find(|base| base.node == node)
-        .map(|base| base.resolved)
-        && stale > 0
-    {
+    if let Some(stale) = known.map(|base| base.resolved).filter(|stale| *stale > 0) {
         if let Some(target) = state
             .targets
             .get(&stale)
@@ -139,7 +132,6 @@ pub(super) fn note_base(state: &mut State, node: i32, identifier: &[u8], user: u
     }
 
     let base = PathBase {
-        node,
         identifier: identifier.to_vec(),
         resolved: 0,
         searched: Vec::new(),
@@ -147,13 +139,9 @@ pub(super) fn note_base(state: &mut State, node: i32, identifier: &[u8], user: u
         has_new_paths: false,
     };
 
-    match state
-        .bases
-        .iter()
-        .position(|existing| existing.node == node)
-    {
-        Some(index) => state.bases[index] = base,
-        None if state.bases.len() < PATH_BASES => state.bases.push(base),
-        None => state.bases[node.unsigned_abs() as usize % PATH_BASES] = base,
+    if state.bases.len() >= PATH_BASES && !state.bases.contains_key(&node) {
+        state.bases.pop_first();
     }
+
+    state.bases.insert(node, base);
 }
