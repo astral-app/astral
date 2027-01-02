@@ -1,4 +1,4 @@
-use astral_core::render::tooltip::{self, AstralTooltipRect};
+use astral_core::render::tooltip::{self, AstralTooltipRect, HeldKeyboard};
 
 const ANCHOR: AstralTooltipRect = AstralTooltipRect {
     x: 180.0,
@@ -30,4 +30,18 @@ fn clamps_to_the_screen_edge_and_keeps_the_arrow_on_the_anchor() {
     let placed = tooltip::place(at_edge, 100.0, 40.0, 390.0, 47.0);
     assert_eq!(placed.x, 282.0);
     assert_eq!(placed.arrow_x, 84.0);
+}
+
+#[test]
+fn a_swipe_that_starts_on_a_tag_lets_the_keyboard_close() {
+    let mut touch = HeldKeyboard::from(80.0, 508.0);
+
+    assert!(touch.taps_at(80.0, 508.0));
+    assert!(touch.taps_at(84.0, 511.0), "a finger is never quite still");
+    assert!(!touch.taps_at(95.0, 508.0));
+    assert!(
+        !touch.taps_at(80.0, 508.0),
+        "coming back doesn't make it a tap"
+    );
+    assert!(HeldKeyboard::from(95.0, 508.0).taps_at(95.0, 508.0));
 }

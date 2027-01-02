@@ -77,3 +77,30 @@ pub fn place(
         below,
     }
 }
+
+/// How far a finger may wander and still tap, in points.
+const TAP_SLOP: f64 = 8.0;
+
+/// A touch on something an addon drew. Tapping it keeps the keyboard open, and swiping across it doesn't,
+/// so that a swipe out of a chat closes the keyboard wherever it starts.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HeldKeyboard {
+    start: (f64, f64),
+    is_swipe: bool,
+}
+
+impl HeldKeyboard {
+    pub const fn from(x: f64, y: f64) -> Self {
+        Self {
+            start: (x, y),
+            is_swipe: false,
+        }
+    }
+
+    /// Whether the finger, now at this place, still taps.
+    pub fn taps_at(&mut self, x: f64, y: f64) -> bool {
+        self.is_swipe |= (x - self.start.0).hypot(y - self.start.1) > TAP_SLOP;
+
+        !self.is_swipe
+    }
+}
