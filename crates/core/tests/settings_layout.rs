@@ -159,9 +159,9 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
             "built-in:astral.network-inspector"
         ]
     );
-    assert_eq!(sections[3]["rows"][0]["subtitle"], "<developer-subtitle>");
+    assert_eq!(sections[4]["rows"][0]["subtitle"], "<developer-subtitle>");
     assert_eq!(
-        sections[3]["rows"][4]["subtitle"],
+        sections[4]["rows"][4]["subtitle"],
         tr("ASTRAL_FPS_OVERLAY_SUBTITLE")
     );
     assert_eq!(page["hero"]["title"], "");
