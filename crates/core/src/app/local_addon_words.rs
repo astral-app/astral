@@ -11,14 +11,13 @@ use crate::support::host_callback::Changed;
 use crate::support::question::Question;
 use crate::support::translations::{tr, tr_with};
 
-const PROMPTS: &str = include_str!("local_addon_prompts.json");
+const PROMPTS: &str = include_str!("local_addon_prompts.toml");
 const SORT: &str = "sort";
 const LOOKS: &str = "looks";
 const FIRST_REQUEST: u64 = (1 << 62) + (1 << 61);
 const MAX_TOKENS: i64 = 200;
 
-static SPECS: LazyLock<Value> =
-    LazyLock::new(|| serde_json::from_str(PROMPTS).unwrap_or(Value::Null));
+static SPECS: LazyLock<Value> = LazyLock::new(|| toml::from_str(PROMPTS).unwrap_or(Value::Null));
 static NEXT: AtomicU64 = AtomicU64::new(FIRST_REQUEST);
 static ASKED: Mutex<Option<Asked>> = Mutex::new(None);
 

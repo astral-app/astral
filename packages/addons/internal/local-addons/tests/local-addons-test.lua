@@ -41,8 +41,8 @@ astral = {
 		me = || -> "1",
 		user = |id| -> id == "2" and { username = "mario64", global_name = "Mario K" } or { username = "other" },
 		nickname = || -> nil,
-		channel_guild = |id| -> id == "7" and nil or "5",
-		message = |channel, id| -> id == "50" and { content = "golf?", author = { id = "3" } } or { content = "hello", author = { id = "2" } },
+		channel_guild = |id| -> id != "7" and "5" or nil,
+		message = |_channel, id| -> id == "50" and { content = "golf?", author = { id = "3" } } or { content = "hello", author = { id = "2" } },
 	},
 	events = {
 		on = fn(event, func)
@@ -64,7 +64,7 @@ astral = {
 		message_action = fn(label, func)
 			button = { label = label, press = func }
 		end,
-		patch = fn(target, func)
+		patch = fn(_target, func)
 			patch = func
 		end,
 	},
