@@ -37,6 +37,12 @@ const MORNING_MS: f64 = 1_798_796_460_000.0;
 const SOUND_PACK: &str = "sound-pack";
 const COMPARED: [(&str, bool); 2] = [("1-off.webp", false), ("2-on.webp", true)];
 const LEAST_CHANGED: usize = 400;
+const PACK_STYLES: [(u16, &str); 4] = [
+    (800, "ExtraBold"),
+    (700, "Bold"),
+    (600, "Semibold"),
+    (500, "Medium"),
+];
 const SETTINGS: &str = "settings";
 const WIDTH: u32 = 590;
 const LIST_WIDTH: u32 = 786;
@@ -163,13 +169,10 @@ fn system_font(name: &str) -> Option<Vec<u8>> {
 }
 
 fn pack_face(weight: u16, italic: bool) -> Option<Vec<u8>> {
-    let style = match weight {
-        800 => "ExtraBold",
-        700 => "Bold",
-        600 => "Semibold",
-        500 => "Medium",
-        _ => "Normal",
-    };
+    let style = PACK_STYLES
+        .iter()
+        .find(|(heaviness, _)| *heaviness == weight)
+        .map_or("Normal", |(_, style)| *style);
     let slant = if italic { "Italic" } else { "" };
     let found = astral_core::app::fonts::replacement(&format!("ggsans-{style}{slant}"))?;
 
