@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.103.0"
 published = "0.103.0"
-sequence = 271
+sequence = 272
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -4033,8 +4033,9 @@ name = "Campfire Theme"
 version = "0.0.1"
 description = "Warm amber accents."
 base = "themes/campfire-theme.toml"
-added = 1798862005
-updated = 1798862005
+sha256 = "b74fe3b76a3e319e9788b57be299957aeafca1b257c413fe1da3366902240617"
+added = 1795314027
+updated = 1798135873
 
 [[themes.authors]]
 name = "adrian"
@@ -4046,8 +4047,9 @@ name = "Fair Dinkum Theme"
 version = "0.0.1"
 description = "Green and gold, mate, on red dirt with a cracker of a sunset out the back."
 base = "themes/fair-dinkum-theme.toml"
-added = 1798862005
-updated = 1798862005
+sha256 = "c1ee916e1f68439f39bd06c25546b5fb7d20d45e1d19031b37814c350c44a298"
+added = 1798141794
+updated = 1798141794
 
 [[themes.authors]]
 name = "adrian"
@@ -4059,8 +4061,9 @@ name = "Hear Ye Theme"
 version = "0.0.1"
 description = "Parchment, oak-gall ink, lapis and gold leaf. A fresh page by day in Discord's light theme, and read by candlelight in the dark one."
 base = "themes/hear-ye-theme.toml"
-added = 1798862005
-updated = 1798862005
+sha256 = "ebef4df2c3081171cd36c37d31382322671315899b44f317569404802363475e"
+added = 1798166702
+updated = 1798166702
 
 [[themes.authors]]
 name = "adrian"
@@ -4072,8 +4075,9 @@ name = "Save Point Theme"
 version = "0.0.1"
 description = "Four shades of green on a backlit little screen, square corners and all, with red for danger and amber for low battery."
 base = "themes/save-point-theme.toml"
-added = 1798862005
-updated = 1798862005
+sha256 = "ad7e158a6ccfc4191663c52018278ffceee78f84efb062a0480d22010908da6c"
+added = 1798169542
+updated = 1798169542
 
 [[themes.authors]]
 name = "adrian"
@@ -4102,8 +4106,8 @@ name = "Fair Dinkum Icons"
 version = "0.0.1"
 description = "Snags for arrows, tongs for settings, a ute for sharing and corks for the dots. Every icon's had a few too many at the barbie."
 base = "icon-packs/fair-dinkum-icons/"
-added = 1798862005
-updated = 1798862005
+added = 1798141794
+updated = 1798141794
 
 [[icon-packs.authors]]
 name = "adrian"
@@ -4115,8 +4119,8 @@ name = "Hear Ye Icons"
 version = "0.0.1"
 description = "Arrows with fletching, seals with scalloped edges, a quill to write, a pigeon to send, a portcullis for locked channels and a dungeon for thy muted tongue."
 base = "icon-packs/hear-ye-icons/"
-added = 1798862005
-updated = 1798862005
+added = 1798166702
+updated = 1798166702
 
 [[icon-packs.authors]]
 name = "adrian"
@@ -4128,8 +4132,8 @@ name = "Save Point Icons"
 version = "0.0.1"
 description = "Every icon redrawn on an 18-pixel grid: a castle for home, a starship for send, a handheld for the phone and a potion for food."
 base = "icon-packs/save-point-icons/"
-added = 1798862005
-updated = 1798862005
+added = 1798169542
+updated = 1798169542
 
 [[icon-packs.authors]]
 name = "adrian"
@@ -4158,8 +4162,8 @@ name = "Fair Dinkum Emoji"
 version = "0.0.1"
 description = "Drop bears, bin chickens, fairy bread and a goon bag. All ya favourite emoji, gone bush and come back sunburnt."
 base = "emoji-packs/fair-dinkum-emoji/"
-added = 1798862005
-updated = 1798862005
+added = 1798141794
+updated = 1798141794
 
 [[emoji-packs.authors]]
 name = "adrian"
@@ -4171,8 +4175,8 @@ name = "Hear Ye Emoji"
 version = "0.0.1"
 description = "Jesters, knights, dragons, a plague doctor and the snail every scribe drew in the margin. Thy favourite emoji, painted by monks with too much time."
 base = "emoji-packs/hear-ye-emoji/"
-added = 1798862005
-updated = 1798862005
+added = 1798166702
+updated = 1798166702
 
 [[emoji-packs.authors]]
 name = "adrian"
@@ -4184,8 +4188,8 @@ name = "Save Point Emoji"
 version = "0.0.1"
 description = "Hearts, potions, swords, monsters and grinning faces as 16-pixel sprites. Coins spin, fire flickers and bombs blink."
 base = "emoji-packs/save-point-emoji/"
-added = 1798862005
-updated = 1798862005
+added = 1798169542
+updated = 1798169542
 
 [[emoji-packs.authors]]
 name = "adrian"
@@ -4210,8 +4214,8 @@ name = "Fair Dinkum Font"
 version = "0.0.1"
 description = "A big bold larrikin of a font, scrawled like the specials board at the servo: Grandstander by Tyler Finck, SIL Open Font License."
 base = "font-packs/fair-dinkum-font/"
-added = 1798862005
-updated = 1798862005
+added = 1798141794
+updated = 1798141794
 
 [[font-packs.authors]]
 name = "adrian"
@@ -4223,8 +4227,8 @@ name = "Hear Ye Font"
 version = "0.0.1"
 description = "Blackletter for names and headings, a readable book hand for the rest: Grenze Gotisch and Grenze by Omnibus-Type, SIL Open Font License."
 base = "font-packs/hear-ye-font/"
-added = 1798862005
-updated = 1798862005
+added = 1798166702
+updated = 1798166702
 
 [[font-packs.authors]]
 name = "adrian"
@@ -4236,8 +4240,8 @@ name = "Save Point Font"
 version = "0.0.1"
 description = "Save Point Pixel, a square pixel font drawn for Save Point, with Latin and Cyrillic letters in five weights. SIL Open Font License."
 base = "font-packs/save-point-font/"
-added = 1798862005
-updated = 1798862005
+added = 1798169542
+updated = 1798169542
 
 [[font-packs.authors]]
 name = "adrian"
@@ -4262,8 +4266,8 @@ name = "Fair Dinkum Sounds"
 version = "0.0.1"
 description = "A tinnie for ya messages, the esky lid for mute, a blowfly on the way out and a kookaburra laughin' at ya when the phone rings."
 base = "sound-packs/fair-dinkum-sounds/"
-added = 1798862005
-updated = 1798862005
+added = 1798141794
+updated = 1798141794
 
 [[sound-packs.authors]]
 name = "adrian"
@@ -4275,8 +4279,8 @@ name = "Hear Ye Sounds"
 version = "0.0.1"
 description = "A town bell for thy messages, an iron door for mute, a helm's visor for deafen, hoofbeats down the hall and heralds with trumpets when someone calls."
 base = "sound-packs/hear-ye-sounds/"
-added = 1798862005
-updated = 1798862005
+added = 1798166702
+updated = 1798166702
 
 [[sound-packs.authors]]
 name = "adrian"
@@ -4288,8 +4292,8 @@ name = "Save Point Sounds"
 version = "0.0.1"
 description = "Square waves and static: a level-up for messages, a coin when someone joins, a menu blip for mute and a boss battle for calls."
 base = "sound-packs/save-point-sounds/"
-added = 1798862005
-updated = 1798862005
+added = 1798169542
+updated = 1798169542
 
 [[sound-packs.authors]]
 name = "adrian"

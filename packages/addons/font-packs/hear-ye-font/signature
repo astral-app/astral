@@ -1,0 +1,9 @@
+signature = "+BV6sTIRHw5EUGRtxzEg8pluzve1Sf6T+/peRyZh+xiBuWIoVIhJ05QXuX3vOtlizGkp/CkfA9GZZkvBFswwDA=="
+
+[files]
+"fonts/Grenze-Medium.ttf" = "a34d4e7cccce90beace5cfb50f327ab94621eeabc29ab4eb39581b04305a0d29"
+"fonts/Grenze-SemiBold.ttf" = "ff65627a4444f1203f8c21b1c92516c3480171b0b9899379a637eaa159f25b3b"
+"fonts/GrenzeGotisch-Bold.ttf" = "878621d1e9bdb90b2150a7a55ae258ba8b2362031c6fd08111d1dd0ff0b16690"
+"fonts/GrenzeGotisch-ExtraBold.ttf" = "206e204ec2c8bd4e6107a4ecb3207c1cf5a477183a0a79fa946abbf3965288b0"
+"fonts/GrenzeGotisch-SemiBold.ttf" = "d8c4f857be233aafb9aa20275df4c9b0df9bbf3cc79f24be949cc54be79360e8"
+"manifest.toml" = "c7ed8beb430a16f4e31c85824604bcc41f2a0387c1741747c090421f1ba97187"

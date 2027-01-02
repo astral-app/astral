@@ -1,0 +1,9 @@
+signature = "obH41PaEn6AdASrNXMFFPySjUm2vWkTjavKZNiGZNQ6wzYHxg8+QBBPZyBuw4ZK+HWnMWJPAA2oKebZXWLroAg=="
+
+[files]
+"fonts/SavePointPixel-Black.ttf" = "15f35cc74195edf4d498875fb34630cd597c775771c2d6a6ec2db4c7607841cc"
+"fonts/SavePointPixel-Bold.ttf" = "129245ef52db7e344fb99de5747fedb98d11b3e8650ab84884da8735926e74d2"
+"fonts/SavePointPixel-ExtraBold.ttf" = "a90992bdde12260b1d5daa04a4cdb871ccd797a84d133423c49a675d3aee5468"
+"fonts/SavePointPixel-Medium.ttf" = "33c544670583eae58ef545481560ae53cb24b0737f5caa0400c2dc75d5ac77bd"
+"fonts/SavePointPixel-SemiBold.ttf" = "8e76a949d79f55b29b0e1dd5c5bb28962487795495d0f6558bd712afb66980d2"
+"manifest.toml" = "23ab879a06d791dffa9dfcf9720ea256001c2b42120669675a9d1d44f79fd64f"
