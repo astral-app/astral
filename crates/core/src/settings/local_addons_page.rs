@@ -25,16 +25,6 @@ fn find(id: &str) -> Option<LocalAddon> {
     app().and_then(|current| local_addons::find(current, id))
 }
 
-pub fn open_row() -> Row {
-    row(
-        ROUTE,
-        tr("ASTRAL_LOCAL_ADDONS"),
-        "res://ic_mana_magic_wand",
-        ROW_LINK,
-    )
-    .subtitle(tr("ASTRAL_LOCAL_ADDONS_SUBTITLE"))
-}
-
 fn describe_row() -> Row {
     if !tweak_words::available() {
         return row(
