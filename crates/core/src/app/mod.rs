@@ -504,8 +504,12 @@ pub fn prepare(launch: Launch) -> &'static App {
         &launch.commit,
     );
 
-    if let Some(locale) = crate::discord::cache::account_locale() {
-        crate::support::discord_locale::remember(&locale);
+    if let Some(settings) = crate::discord::cache::account_settings() {
+        if let Some(locale) = crate::discord::cache::locale_of(&settings) {
+            crate::support::discord_locale::remember(&locale);
+        }
+
+        crate::discord::settings_override::start_from(&settings);
     }
 
     let languages =
