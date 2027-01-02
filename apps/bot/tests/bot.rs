@@ -49,8 +49,8 @@ fn the_published_catalog_can_be_searched_by_name() {
 
 #[test]
 fn only_the_catalog_astral_signed_is_used() {
-    let catalog = include_bytes!("../../../packages/catalog/index.toml");
-    let signature = include_str!("../../../packages/catalog/index.toml.sig");
+    let catalog = include_bytes!("fixtures/signed.toml");
+    let signature = include_str!("fixtures/signed.toml.sig");
     let mut changed = catalog.to_vec();
     changed[0] ^= 1;
 

@@ -39,7 +39,7 @@ pub fn link_row() -> Vec<Row> {
         row(
             ROUTE,
             tr("ASTRAL_LUA_CONSOLE"),
-            "res://ic_mana_code",
+            "res://ic_mana_slash_box",
             ROW_LINK,
         )
         .subtitle(tr("ASTRAL_LUA_CONSOLE_SUBTITLE")),

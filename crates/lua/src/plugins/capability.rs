@@ -141,13 +141,13 @@ capabilities! {
     EventsGateway = "events.gateway", "ASTRAL_PERMISSION_EVENTS_GATEWAY", "res://ic_mana_bell";
     GatewaySend = "gateway.send", "ASTRAL_PERMISSION_GATEWAY_SEND", "res://ic_mana_bell";
     MessagesLocal = "messages.local", "ASTRAL_PERMISSION_MESSAGES_LOCAL", "res://ic_mana_chat";
-    Background = "background", "ASTRAL_PERMISSION_BACKGROUND", "res://ic_mana_moon";
+    Background = "background", "ASTRAL_PERMISSION_BACKGROUND", "res://ic_mana_theme_midnight";
     Diagnostics = "diagnostics", "ASTRAL_PERMISSION_DIAGNOSTICS", "res://ic_mana_bug";
     Internal = "internal", "ASTRAL_PERMISSION_INTERNAL", "res://ic_mana_shield";
     Commands = "commands", "ASTRAL_PERMISSION_COMMANDS", "res://ic_mana_slash";
     UiText = "ui.text", "ASTRAL_PERMISSION_UI_TEXT", "res://ic_mana_text";
     UiImages = "ui.images", "ASTRAL_PERMISSION_UI_IMAGES", "res://ic_mana_image";
-    UiPress = "ui.press", "ASTRAL_PERMISSION_UI_PRESS", "res://ic_mana_touch";
+    UiPress = "ui.press", "ASTRAL_PERMISSION_UI_PRESS", "res://ic_mana_circle_play";
     UiNavigate = "ui.navigate", "ASTRAL_PERMISSION_UI_NAVIGATE", "res://ic_mana_link";
     UiComposer = "ui.composer", "ASTRAL_PERMISSION_UI_COMPOSER", "res://ic_mana_chat";
     UiMessageBackground = "ui.message_background", "ASTRAL_PERMISSION_UI_MESSAGE_BACKGROUND", "res://ic_mana_chat";
@@ -174,7 +174,7 @@ capabilities! {
     Storage = "storage", "ASTRAL_PERMISSION_STORAGE", "res://ic_mana_download";
     Secrets = "secrets", "ASTRAL_PERMISSION_SECRETS", "res://ic_mana_lock";
     Ai = "ai", "ASTRAL_PERMISSION_AI", "res://ic_mana_chat";
-    Intents = "intents", "ASTRAL_PERMISSION_INTENTS", "res://ic_mana_touch";
+    Intents = "intents", "ASTRAL_PERMISSION_INTENTS", "res://ic_mana_window_launch";
     SensorsMotion = "sensors.motion", "ASTRAL_PERMISSION_SENSORS_MOTION", "res://ic_mana_mobile_phone";
     Camera = "camera", "ASTRAL_PERMISSION_CAMERA", "res://ic_mana_image";
     Microphone = "microphone", "ASTRAL_PERMISSION_MICROPHONE", "res://ic_mana_bell";

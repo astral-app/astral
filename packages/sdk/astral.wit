@@ -21,6 +21,19 @@ interface time {
 	record zone-options {
 		/// Count in UTC instead of the phone's time zone.
 		utc: option<bool>,
+		/// Count in this time zone, such as "Europe/London", instead of the phone's; a name the phone does not know is an error. API 0.44.0.
+		zone: option<string>,
+	}
+
+	record zone-reading {
+		/// the time zone's name, in its usual spelling
+		name: string,
+		/// what the clock there is called at that moment, such as "GMT" or "BST", or "+03" where the place has no short name
+		abbreviation: string,
+		/// How far the clock there is ahead of UTC at that moment.
+		offset-minutes: s64,
+		/// Daylight saving time is on.
+		dst: bool,
 	}
 
 	record time-parts {
@@ -84,6 +97,10 @@ interface time {
 	start-of: func(unit: string, milliseconds: option<s64>, options: option<zone-options>) -> s64;
 	/// How many times midnight passes from one time to another: 0 for the same day, 1 for the next one and -1 for the one before. API 0.28.0.
 	days-between: func(%from: s64, to: s64, options: option<zone-options>) -> s64;
+	/// What the clock in a time zone such as "Europe/London" is like at a time, or now; nil when the phone does not know that name. API 0.44.0.
+	zone: func(name: string, milliseconds: option<s64>) -> option<zone-reading>;
+	/// The names of the time zones the phone knows, sorted, for a list to pick from. Ask once and keep the answer. API 0.44.0.
+	zones: func() -> list<string>;
 }
 
 interface storage {
