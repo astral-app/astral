@@ -58,7 +58,14 @@ pub fn copy(from: &Path, to: &Path) -> Result<()> {
     flush(&File::open(to)?, to)
 }
 
-pub(crate) fn write(mut file: &File, path: &Path, contents: &[u8]) -> Result<()> {
+pub(crate) fn write(file: &File, path: &Path, contents: &[u8]) -> Result<()> {
+    write_unflushed(file, path, contents)?;
+
+    flush(file, path)
+}
+
+#[cfg_attr(not(feature = "kill-points"), allow(unused_variables))]
+pub(crate) fn write_unflushed(mut file: &File, path: &Path, contents: &[u8]) -> Result<()> {
     use std::io::Write;
 
     step();
@@ -67,7 +74,12 @@ pub(crate) fn write(mut file: &File, path: &Path, contents: &[u8]) -> Result<()>
     #[cfg(feature = "kill-points")]
     kill_points::written(path);
 
-    flush(file, path)
+    Ok(())
+}
+
+/// Waits until a file that was written without waiting is on the disk.
+pub fn flush_written(path: &Path) -> Result<()> {
+    flush(&File::open(path)?, path)
 }
 
 #[cfg_attr(not(feature = "kill-points"), allow(unused_variables))]

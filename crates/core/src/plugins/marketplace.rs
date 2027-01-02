@@ -1,8 +1,8 @@
 use core::ffi::{c_char, c_int, c_void};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwapOption;
@@ -41,6 +41,7 @@ const PLUGIN_LIMIT: usize = 2 << 20;
 const PACK_LIMIT: usize = 16 << 20;
 const DOWNLOAD_WORKERS: usize = 8;
 const FILES_ONE_BY_ONE: usize = 3;
+const KEPT_AHEAD: usize = 4;
 const COUNTS_SECONDS: i64 = 30 * 60;
 const CATALOG_POLL: Duration = Duration::from_millis(250);
 pub const KIND_PLUGIN: c_int = 0;
@@ -573,6 +574,7 @@ struct PackageStage<'a> {
     totals: [AtomicUsize; bundle::PARTS.len() + 1],
     limit: usize,
     whole: &'a Whole,
+    flushes_later: bool,
 }
 
 impl PackageStage<'_> {
@@ -582,6 +584,54 @@ impl PackageStage<'_> {
         let total = &self.totals[(self.parts)(relative)];
 
         total.fetch_add(size, Ordering::Relaxed) + size <= self.limit
+    }
+}
+
+type Ahead = VecDeque<(String, Arc<OnceLock<Whole>>)>;
+
+#[optimize(size)]
+fn with_ahead<T>(work: impl FnOnce(&mut Ahead) -> T) -> T {
+    static AHEAD: Mutex<Ahead> = Mutex::new(VecDeque::new());
+
+    work(
+        &mut AHEAD
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+    )
+}
+
+#[optimize(size)]
+fn ahead_key(package: &Value) -> String {
+    ["repository", "base", "version"]
+        .map(|field| package.get(field).and_then(Value::as_str).unwrap_or(""))
+        .join("\n")
+}
+
+/// Downloads a plugin whose page is open, so that installing it has nothing left to wait for.
+#[optimize(size)]
+pub fn fetch_ahead(package: &Value) {
+    let Some(config) = config() else { return };
+    let key = ahead_key(package);
+    let slot = Arc::new(OnceLock::new());
+
+    let is_new = with_ahead(|ahead| {
+        if ahead.iter().any(|(known, _)| *known == key) {
+            return false;
+        }
+
+        if ahead.len() >= KEPT_AHEAD {
+            ahead.pop_front();
+        }
+
+        ahead.push_back((key, Arc::clone(&slot)));
+        true
+    });
+
+    if is_new && !cfg!(target_os = "wasi") {
+        let package = package.clone();
+        crate::support::executor::spawn(move || {
+            slot.get_or_init(|| config.fetch_whole(&package));
+        });
     }
 }
 
@@ -1076,7 +1126,12 @@ impl Config {
             return Err("downloaded files do not match their signature".to_owned());
         }
 
-        let stored = super::store::put(&store, &contents)
+        let put = if stage.flushes_later {
+            super::store::put_unflushed
+        } else {
+            super::store::put
+        };
+        let stored = put(&store, &contents)
             .is_some_and(|stored| super::store::link_into(&store, &stored, &destination));
         let written = stored
             || destination
@@ -1092,11 +1147,27 @@ impl Config {
     }
 
     #[optimize(size)]
-    fn fetch_whole(&self, base: &str) -> Whole {
+    fn fetch_whole(&self, package: &Value) -> Whole {
+        let base = package.get("base").and_then(Value::as_str).unwrap_or("");
+
         self.fetch_package_path(base, one_file::NAME, PACK_LIMIT)
             .ok()
             .and_then(|packed| one_file::unpack(&packed))
             .unwrap_or_default()
+    }
+
+    #[optimize(size)]
+    fn take_whole(&self, package: &Value) -> Whole {
+        let ahead = with_ahead(|ahead| {
+            let key = ahead_key(package);
+            let at = ahead.iter().position(|(known, _)| *known == key)?;
+            ahead.remove(at)
+        });
+
+        ahead
+            .map(|(_, slot)| slot.get_or_init(|| self.fetch_whole(package)).clone())
+            .filter(|whole| !whole.is_empty())
+            .unwrap_or_else(|| self.fetch_whole(package))
     }
 
     #[optimize(size)]
@@ -1128,7 +1199,7 @@ impl Config {
         let root = self.state.join(folder);
         let asked_first = folder != "emoji-packs" && !root.join(identifier).exists();
         let mut whole = if asked_first {
-            self.fetch_whole(base)
+            self.take_whole(package)
         } else {
             Whole::new()
         };
@@ -1149,7 +1220,7 @@ impl Config {
         }
 
         if !asked_first && folder != "emoji-packs" && Self::misses_many(&root, identifier, &files) {
-            whole = self.fetch_whole(base);
+            whole = self.take_whole(package);
         }
 
         Ok(SignedPackage {
@@ -1210,6 +1281,7 @@ impl Config {
             totals: Default::default(),
             limit: PACK_LIMIT,
             whole: &whole,
+            flushes_later: false,
         };
 
         if let Err(failure) = self.stage_files(&stage, &signature, &files) {
@@ -1273,6 +1345,8 @@ impl Config {
         let _ = disk::remove_dir_all(&staging);
 
         let installed = root.join(identifier);
+        let flushes_later =
+            !installed.exists() && super::rollback::expect_flush(&root, identifier);
 
         let stage = PackageStage {
             identifier,
@@ -1283,6 +1357,7 @@ impl Config {
             totals: Default::default(),
             limit: PLUGIN_LIMIT,
             whole: &whole,
+            flushes_later,
         };
 
         if let Err(failure) = self.stage_files(&stage, &signature, &files) {
@@ -1327,6 +1402,14 @@ impl Config {
 
         super::rollback::replace_keeping_previous(&root, identifier, &staging)?;
         super::signers::installed(&root, identifier, &signer);
+
+        if flushes_later {
+            let installed = identifier.to_owned();
+            crate::support::executor::spawn(move || {
+                super::rollback::flush_installed(&root, &installed);
+            });
+        }
+
         Ok(identifier.to_owned())
     }
 }

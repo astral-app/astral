@@ -11,6 +11,7 @@ use super::pages::{
 use crate::app::links::open_on_the_site;
 use crate::plugins::listing_details::{self, Details, Release, State};
 use crate::plugins::listing_texts;
+use crate::plugins::marketplace;
 use crate::support::host_callback::Changed;
 use crate::support::translations::tr;
 
@@ -299,6 +300,10 @@ pub fn model(key: &str) -> Page {
             )],
         );
     };
+
+    if kind == PLUGIN && installed_version(identifier, kind).is_none() {
+        marketplace::fetch_ahead(&package);
+    }
 
     let card = listing_card(&package, kind);
     let mut sections = vec![section("", first_rows(&card, kind, identifier))];
