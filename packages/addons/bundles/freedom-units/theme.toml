@@ -1,6 +1,6 @@
 id = "freedom-units"
 name = "Freedom Units"
-version = "0.0.1"
+version = "0.0.2"
 description = "The flag on your wall, navy blue rooms, rocket-red buttons and gold stars."
 
 [colors]
