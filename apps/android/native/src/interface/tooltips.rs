@@ -281,12 +281,15 @@ fn follow_drag(env: &mut Env, chain: &JObject) -> Result<bool> {
         ACTION_DOWN => drags::Touch::Down,
         ACTION_MOVE if !drags::is_dragging() => return Ok(false),
         ACTION_MOVE => {
+            let x = env
+                .call_method(&event, jni::jni_str!("getRawX"), jni::jni_sig!("()F"), &[])?
+                .f()?;
             let y = env
                 .call_method(&event, jni::jni_str!("getRawY"), jni::jni_sig!("()F"), &[])?
                 .f()?;
             let activity = java::this_object(env, chain)?;
             let (density, _) = density_and_width(env, &activity)?;
-            drags::Touch::Moved(y / density)
+            drags::Touch::Moved([x / density, y / density])
         }
         ACTION_UP => drags::Touch::Up,
         // The finger that came down first is the first of the event until it lifts, and `getRawY` reads that one.

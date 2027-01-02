@@ -233,6 +233,10 @@ fn rows_follow_the_order_an_addon_gives_them() {
         draw_list(0, b"rowPress").is_empty(),
         "rows found by place keep it"
     );
+    assert!(
+        widened(&range_event(1, 2)).is_some(),
+        "they are all drawn nonetheless"
+    );
 
     set_row_orders(Vec::new());
     set_sender(None);

@@ -2356,7 +2356,7 @@ fn node_insert_drag() {
         &root,
         "dragged",
         &manifest(ADDON, &["ui.insert"]),
-        "astral.state.heard = ''\nastral.ui.insert('message.content:', fn()\n  return { { type = 'text', text = 'moves', action = 'open', long_action = 'menu', drag_action = 'move' }, { type = 'text', text = 'only', drag_action = 'move' }, { type = 'text', text = 'long', action = ('a'):rep(31), long_action = ('b'):rep(31), drag_action = ('c'):rep(31) } }\nend, fn(node, action, drag)\n  astral.state.heard ..= ' ' .. action .. (drag and ':' .. math.floor(drag.offset) .. (drag.done and '!' or '') or '')\nend)\n",
+        "astral.state.heard = ''\nastral.ui.insert('message.content:', fn()\n  return { { type = 'text', text = 'moves', action = 'open', long_action = 'menu', drag_action = 'move' }, { type = 'text', text = 'only', drag_action = 'move' }, { type = 'text', text = 'long', action = ('a'):rep(31), long_action = ('b'):rep(31), drag_action = ('c'):rep(31) } }\nend, fn(node, action, drag)\n  astral.state.heard ..= ' ' .. action .. (drag and ':' .. math.floor(drag.offset) .. (drag.across != 0 and $'/{math.floor(drag.across)}@{math.floor(drag.x)},{math.floor(drag.y)}' or '') .. (drag.done and '!' or '') or '')\nend)\n",
     );
     start_host(&root, developer_settings(&root), None);
     let target = patch_target(
@@ -2407,20 +2407,23 @@ fn node_insert_drag() {
     };
 
     assert!(!drags::touched(Touch::Down), "nothing is held yet");
-    assert!(!drags::touched(Touch::Moved(10.0)));
+    assert!(!drags::touched(Touch::Moved([0.0, 10.0])));
     assert!(drags::hold(&moves));
     heard(" move:0");
-    assert!(drags::touched(Touch::Moved(100.0)));
-    assert!(drags::touched(Touch::Moved(101.0)), "too little to report");
-    assert!(drags::touched(Touch::Moved(60.0)));
+    assert!(drags::touched(Touch::Moved([0.0, 100.0])));
+    assert!(
+        drags::touched(Touch::Moved([0.0, 101.0])),
+        "too little to report"
+    );
+    assert!(drags::touched(Touch::Moved([0.0, 60.0])));
     heard(" move:-40");
     assert!(drags::touched(Touch::Up));
     heard(" move:-40!");
-    assert!(!drags::touched(Touch::Moved(60.0)));
+    assert!(!drags::touched(Touch::Moved([0.0, 60.0])));
 
     drags::touched(Touch::Down);
     assert!(drags::hold(&moves));
-    assert!(drags::touched(Touch::Moved(100.0)));
+    assert!(drags::touched(Touch::Moved([0.0, 100.0])));
     assert!(drags::touched(Touch::Up));
     heard(" move:0 move:0! menu");
 
@@ -2428,6 +2431,14 @@ fn node_insert_drag() {
     assert!(drags::hold(&moves));
     assert!(drags::touched(Touch::Cancelled));
     heard(" move:0 move:0!");
+
+    drags::touched(Touch::Down);
+    assert!(drags::hold(&moves));
+    assert!(drags::touched(Touch::Moved([20.0, 100.0])));
+    assert!(drags::touched(Touch::Moved([50.0, 90.0])));
+    heard(" move:0 move:-10/30@50,90");
+    assert!(drags::touched(Touch::Up));
+    heard(" move:-10/30@50,90!");
 
     assert!(drags::hold(&moves), "the finger is already gone");
     heard(" menu");

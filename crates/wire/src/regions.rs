@@ -8,6 +8,7 @@ use serde_json::Value;
 use super::format::{Span, batch_of, child, spans_of};
 use super::identifiers::accessibility_id;
 use super::out::{AstralWireBuffer, Out, PropertyOut};
+use super::rich::Drawn;
 
 const MAX_ANCHORS: usize = 64;
 
@@ -24,7 +25,7 @@ pub struct Registered {
 struct Anchor {
     region: u64,
     children: Vec<i32>,
-    created: Vec<i32>,
+    drawn: Option<Drawn>,
     shown: Option<u64>,
 }
 
@@ -58,6 +59,30 @@ pub fn registered() -> Vec<Registered> {
     with_state(|state| state.registered.clone())
 }
 
+/// The node with this key in the newest copy of a region on screen.
+pub fn keyed(region: u64, key: &str) -> Option<i32> {
+    with_state(|state| {
+        state
+            .anchors
+            .iter()
+            .filter(|(_, anchor)| anchor.region == region)
+            .filter_map(|(node, anchor)| Some((*node, anchor.drawn.as_ref()?)))
+            .max_by_key(|(node, _)| *node)
+            .and_then(|(_, drawn)| drawn.keyed(key))
+    })
+}
+
+/// Whether a node on screen belongs to a region.
+pub fn draws(node: i32) -> bool {
+    with_state(|state| {
+        state
+            .anchors
+            .values()
+            .filter_map(|anchor| anchor.drawn.as_ref())
+            .any(|drawn| drawn.holds(node))
+    })
+}
+
 pub fn dirty() -> bool {
     with_state(|state| state.dirty)
 }
@@ -66,7 +91,7 @@ pub fn dirty() -> bool {
 pub(super) fn around(node: i32, mut children: Vec<i32>) -> Vec<i32> {
     let drawn = with_state(|state| {
         let anchor = state.anchors.get(&node)?;
-        let root = *anchor.created.first()?;
+        let root = anchor.drawn.as_ref()?.id();
         let at_start = state
             .registered
             .iter()
@@ -94,14 +119,26 @@ fn region_for(registered: &[Registered], identifier: &[u8]) -> Option<u64> {
 fn merged(node: i32, anchor: &Anchor, at_start: bool) -> Vec<i32> {
     let rows = super::row_order::in_order(node, &anchor.children);
 
-    let Some(root) = anchor.created.first() else {
+    let Some(root) = anchor.drawn.as_ref().map(Drawn::id) else {
         return rows;
     };
 
     if at_start {
-        std::iter::once(*root).chain(rows).collect()
+        std::iter::once(root).chain(rows).collect()
     } else {
-        rows.into_iter().chain(std::iter::once(*root)).collect()
+        rows.into_iter().chain(std::iter::once(root)).collect()
+    }
+}
+
+fn forget(out: &mut Out, removed: &[i32]) {
+    if removed.is_empty() {
+        return;
+    }
+
+    out.remove(removed);
+
+    for node in removed {
+        super::springs::forget(*node);
     }
 }
 
@@ -114,21 +151,26 @@ fn render(out: &mut Out, registered: &[Registered], node: i32, anchor: &mut Anch
         return false;
     }
 
-    if !anchor.created.is_empty() {
-        out.remove(&anchor.created);
-        anchor.created.clear();
-    }
-
     anchor.shown = region.map(|region| region.version);
+    let root = anchor.drawn.as_ref().map(Drawn::id);
+    let mut removed = Vec::new();
 
-    if let Some(region) = region {
-        super::rich::put_tree(out, &mut anchor.created, &region.tree);
+    anchor.drawn = match region {
+        Some(region) => super::rich::draw(out, anchor.drawn.take(), &region.tree, &mut removed),
+        None => {
+            removed.extend(anchor.drawn.take().iter().flat_map(Drawn::nodes));
+            None
+        }
+    };
+
+    if anchor.shown.is_none() || anchor.drawn.as_ref().map(Drawn::id) != root {
+        out.put_children(
+            node,
+            &merged(node, anchor, region.is_some_and(|region| region.at_start)),
+        );
     }
 
-    out.put_children(
-        node,
-        &merged(node, anchor, region.is_some_and(|region| region.at_start)),
-    );
+    forget(out, &removed);
 
     true
 }
@@ -162,9 +204,9 @@ fn note_removed(out: &mut Out, state: &mut State, data: &[u8], span: &Span) -> b
         let removed = child(data, span, position);
 
         if let Some(anchor) = state.anchors.remove(&removed)
-            && !anchor.created.is_empty()
+            && let Some(drawn) = anchor.drawn
         {
-            out.remove(&anchor.created);
+            forget(out, &drawn.nodes());
             any = true;
         }
     }
@@ -252,6 +294,46 @@ pub unsafe fn wire_regions(
     update.discard();
 }
 
+/// Finds the anchors that were on screen before their region was added, which no create tells about.
+fn adopt() {
+    let missing = with_state(|state| {
+        if !state.dirty {
+            return Vec::new();
+        }
+
+        state
+            .registered
+            .iter()
+            .filter(|region| {
+                !state
+                    .anchors
+                    .values()
+                    .any(|anchor| anchor.region == region.identifier)
+            })
+            .map(|region| (region.identifier, region.anchor.clone()))
+            .collect()
+    });
+
+    for (region, anchor) in missing {
+        let found: Vec<_> = super::children::identified(&anchor, true)
+            .into_iter()
+            .map(|(node, _)| (node, super::children::discord_children(node)))
+            .collect();
+
+        with_state(|state| {
+            for (node, children) in found {
+                if state.anchors.len() < MAX_ANCHORS {
+                    state.anchors.entry(node).or_insert_with(|| Anchor {
+                        region,
+                        children,
+                        ..Anchor::default()
+                    });
+                }
+            }
+        });
+    }
+}
+
 pub unsafe fn astral_wire_refresh_regions(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
@@ -261,6 +343,8 @@ pub unsafe fn astral_wire_refresh_regions(buffer: *mut AstralWireBuffer) -> c_in
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
+    adopt();
 
     let mut out = Out::batch();
     let sent = with_state(|state| {
@@ -275,7 +359,7 @@ pub unsafe fn astral_wire_refresh_regions(buffer: *mut AstralWireBuffer) -> c_in
             registered
                 .iter()
                 .any(|region| region.identifier == anchor.region)
-                || !anchor.created.is_empty()
+                || anchor.drawn.is_some()
         });
 
         let mut sent = false;

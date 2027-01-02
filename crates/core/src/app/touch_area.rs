@@ -7,6 +7,7 @@ use crate::lua::host::nodes;
 use crate::support::executor;
 
 pub use crate::lua::host::INSERTED_TOUCH_PREFIX as PREFIX;
+pub use crate::lua::host::INSERTED_WATCH_PREFIX as WATCH_PREFIX;
 
 const MOST_WAITING: usize = 256;
 
@@ -78,6 +79,11 @@ static WAITING: Mutex<Vec<Waiting>> = Mutex::new(Vec::new());
 
 fn locked<T>(state: &'static Mutex<T>) -> MutexGuard<'static, T> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether the node with this identifier asked for touches, for itself or beside what is in it.
+pub fn is_area(identifier: &str) -> bool {
+    identifier.starts_with(PREFIX) || identifier.starts_with(WATCH_PREFIX)
 }
 
 /// Whether a node that asks for touches was drawn, so the phone has to look for one.
@@ -204,7 +210,8 @@ fn starts(fingers: &[Finger]) -> Option<&Finger> {
 }
 
 /// Follows the fingers that began in a node that asked for touches, and tells whether the event
-/// belongs to that node. Discord must not see such an event, or its list would scroll.
+/// belongs to that node. Discord must not see such an event, or its list would scroll. A node that only
+/// watches leaves the event to the views in it.
 pub fn touched(
     surface: u64,
     fingers: &[Finger],
@@ -242,7 +249,7 @@ pub fn touched(
     drop(held);
     tell(&identifier, touches);
 
-    true
+    !identifier.starts_with(WATCH_PREFIX)
 }
 
 /// Lifts every finger, for when the phone takes the screen away in the middle of a touch.

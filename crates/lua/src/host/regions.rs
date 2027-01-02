@@ -41,6 +41,7 @@ pub fn sync_regions() {
         .flat_map(|plugin| plugin.regions.iter().cloned())
         .collect();
     crate::wire::regions::set_registered(registered);
+    host::platform(crate::host::platform_call::Call::WakeTweens);
 }
 
 pub fn add(lua: &mut Lua) -> Outcome {
@@ -122,4 +123,24 @@ pub fn remove(lua: &mut Lua) -> Outcome {
     sync_regions();
 
     Ok(0)
+}
+
+/// The node with a key in the newest copy of a region, as a number for `astral.ui.animate`.
+pub fn node(lua: &mut Lua) -> Outcome {
+    let identifier = lua.check_integer(1)? as u64;
+    let key = lua.check_text(2)?;
+    let is_mine = me(lua)
+        .regions
+        .iter()
+        .any(|region| region.identifier == identifier);
+
+    match is_mine
+        .then(|| crate::wire::regions::keyed(identifier, &key))
+        .flatten()
+    {
+        Some(node) => lua.push_integer(node.into()),
+        None => lua.push_nil(),
+    }
+
+    Ok(1)
 }

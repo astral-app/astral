@@ -1,17 +1,20 @@
 use core::ffi::c_int;
+use std::sync::{Mutex, PoisonError};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
 use astral_core::wire::out::{AstralWireBuffer, Out};
 use astral_core::wire::properties::current;
 use astral_core::wire::regions::{
-    Registered, astral_wire_refresh_regions, dirty, set_registered, wire_regions,
+    Registered, astral_wire_refresh_regions, dirty, draws, keyed, set_registered, wire_regions,
 };
 
 const REGION: i32 = 70;
 const FIRST: i32 = 71;
 const SECOND: i32 = 72;
+
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 fn bytes_of(out: Out) -> Vec<u8> {
     let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
@@ -112,6 +115,7 @@ fn region(text: &str, version: u64) -> Registered {
 
 #[test]
 fn a_region_follows_its_anchor_updates_and_leaves() {
+    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     set_registered(vec![region("first draft", 1)]);
     assert!(dirty());
     let _ = refreshed();
@@ -145,6 +149,78 @@ fn a_region_follows_its_anchor_updates_and_leaves() {
     let removed = rewritten(&removal_batch()).expect("removing the anchor removes the region");
     assert!(contains(&removed, &REGION.to_le_bytes()));
     assert!(refreshed().is_none());
+    set_registered(Vec::new());
+    let _ = refreshed();
+}
+
+fn list(items: &[(&str, &str)], version: u64) -> Registered {
+    let children: Vec<Value> = items
+        .iter()
+        .map(|(key, text)| json!({ "type": "text", "key": key, "text": text }))
+        .collect();
+
+    Registered {
+        tree: json!({ "type": "view", "key": "list", "children": children }),
+        ..region("", version)
+    }
+}
+
+#[test]
+fn nodes_with_a_key_stay_across_updates() {
+    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    set_registered(vec![list(&[("a", "first"), ("b", "second")], 10)]);
+    let _ = refreshed();
+    rewritten(&region_batch()).expect("the anchor gains the region");
+    let (root, first, second) = (
+        keyed(7, "list").unwrap(),
+        keyed(7, "a").unwrap(),
+        keyed(7, "b").unwrap(),
+    );
+    assert!(draws(first) && !draws(FIRST));
+    assert_eq!(keyed(7, "gone"), None);
+    assert_eq!(keyed(8, "a"), None, "another region");
+
+    set_registered(vec![list(&[("b", "second"), ("a", "changed")], 11)]);
+    let moved = refreshed().expect("the children changed places");
+    assert_eq!(keyed(7, "a"), Some(first));
+    assert_eq!(keyed(7, "b"), Some(second));
+    assert!(contains(&moved, &children_tail(root, &[second, first])));
+    assert!(contains(&moved, b"changed"));
+    assert!(
+        !contains(&moved, b"second"),
+        "what stays the same is not sent again"
+    );
+
+    set_registered(vec![list(&[("a", "changed")], 12)]);
+    refreshed().expect("one is gone");
+    assert_eq!(keyed(7, "b"), None);
+    assert!(!draws(second));
+
+    rewritten(&removal_batch());
+    set_registered(Vec::new());
+    let _ = refreshed();
+}
+
+#[test]
+fn a_scrolling_node_asks_for_its_scroll_events() {
+    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let listening = Registered {
+        tree: json!({ "type": "native", "kind": "scroll", "scrolled": "astral.scroll.7:moved:region" }),
+        ..region("", 20)
+    };
+    set_registered(vec![listening]);
+    let _ = refreshed();
+    let drawn = rewritten(&region_batch()).expect("the anchor gains the region");
+
+    for wanted in [
+        "astral.scroll.7:moved:region",
+        "scrollOffset",
+        "scrollSettle",
+    ] {
+        assert!(contains(&drawn, wanted.as_bytes()), "{wanted}");
+    }
+
+    rewritten(&removal_batch());
     set_registered(Vec::new());
     let _ = refreshed();
 }

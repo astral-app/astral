@@ -577,6 +577,8 @@ pub const OVERLAY_ACTION_PREFIX: &str = "astral.action.overlay.";
 pub const INSERTED_SLIDER_PREFIX: &str = "astral.slide.";
 pub const INSERTED_INPUT_PREFIX: &str = "astral.type.";
 pub const INSERTED_TOUCH_PREFIX: &str = "astral.touch.";
+pub const INSERTED_WATCH_PREFIX: &str = "astral.watch.";
+pub const INSERTED_SCROLL_PREFIX: &str = "astral.scroll.";
 
 pub struct MessageAction {
     pub identifier: u64,
