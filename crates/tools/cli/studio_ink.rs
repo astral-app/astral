@@ -1,3 +1,5 @@
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use std::collections::{BTreeSet, HashMap};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
@@ -39,7 +41,8 @@ const SPACES: [(char, f64); 5] = [
     ('\u{200a}', 1.0 / 10.0),
     ('\u{205f}', 4.0 / 18.0),
 ];
-const JOINERS: [RangeInclusive<char>; 4] = [
+const JOINERS: [RangeInclusive<char>; 5] = [
+    '\u{2060}'..='\u{2060}',
     '\u{200d}'..='\u{200d}',
     '\u{fe00}'..='\u{fe0f}',
     '\u{1f3fb}'..='\u{1f3ff}',
@@ -49,6 +52,8 @@ const ICON_SIZES: [u32; 6] = [24, 20, 18, 16, 14, 12];
 const SVG_SCALE: f32 = 4.0;
 const DOWNLOAD_LIMIT: Duration = Duration::from_secs(5);
 const RESOURCE: &str = "res://";
+const EMBEDDED: &str = "data:image/png;base64,";
+const DEFAULT_AVATARS: &str = "https://cdn.discordapp.com/embed/avatars/";
 const EMOJI: &str = "emoji://";
 const FILE: &str = "file://";
 const STATUS: &str = "preview://status";
@@ -819,6 +824,20 @@ fn loaded(uri: &str, offline: bool) -> Option<Pixmap> {
 
     if let Some(code) = uri.strip_prefix(EMOJI) {
         return emoji_picture(&emoji_text(code));
+    }
+
+    if let Some(data) = uri.strip_prefix(EMBEDDED) {
+        return decoded(&STANDARD.decode(data).ok()?);
+    }
+
+    if let Some(file) = uri.strip_prefix(DEFAULT_AVATARS) {
+        return read_picture(&repo::path(&[
+            "apps",
+            "web",
+            "public",
+            "default-avatars",
+            file,
+        ]));
     }
 
     if let Some(file) = uri.strip_prefix('/') {
