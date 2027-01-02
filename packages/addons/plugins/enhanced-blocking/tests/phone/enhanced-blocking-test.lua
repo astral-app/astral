@@ -29,3 +29,19 @@ assert(arrives("hello again"), "the setting shows blocked people again")
 
 phone.set("users", friend)
 assert(not arrives("and again"), "people on the list are hidden")
+
+phone.set("users", "")
+phone.set("unhoistedMessages", true)
+local marlow <const> = "1300000000010000102"
+local sol <const> = "1300000000020000103"
+
+local fn arrives_from(user)
+	return phone.received(phone.hears("hello from me", { user = user }).id) != nil
+end
+
+assert(arrives_from(marlow), "people with a hoisted role stay")
+assert(not arrives_from(sol), "people without a hoisted role are hidden")
+assert(phone.received(phone.send("mine stays"):wait().body.id), "your own messages stay without a role")
+
+phone.set("unhoistedMessages", false)
+assert(arrives_from(sol), "the setting shows them again")
