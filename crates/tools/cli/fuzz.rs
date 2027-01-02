@@ -95,7 +95,11 @@ fn build_targets(crate_root: &Path, only: Option<&str>) -> Result<PathBuf, Strin
     arguments.extend(only.map(str::to_owned));
     repo::run(crate_root, "cargo", &arguments)?;
 
-    Ok(crate_root.join("target").join(host).join("release"))
+    let built = std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|folder| !folder.is_empty())
+        .map_or_else(|| crate_root.join("target"), PathBuf::from);
+
+    Ok(built.join(host).join("release"))
 }
 
 /// Replaces the kept input with the smallest one that still crashes, as far as that is found in time.
