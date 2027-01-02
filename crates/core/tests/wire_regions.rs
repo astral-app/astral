@@ -202,6 +202,30 @@ fn nodes_with_a_key_stay_across_updates() {
 }
 
 #[test]
+fn a_region_stays_when_discord_changes_the_children_around_it() {
+    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    set_registered(vec![list(&[("a", "Ada")], 20)]);
+    let drawn = rewritten(&region_batch()).expect("the anchor gains the region");
+    assert!(contains(&drawn, b"Ada"));
+
+    set_registered(vec![list(&[("a", "Ada")], 21)]);
+    let mut out = Out::batch();
+    out.put_children(REGION, &[FIRST]);
+    let output = rewritten(&bytes_of(out)).expect("the region goes back in");
+    let mut beside = REGION.to_le_bytes().to_vec();
+    beside.extend(2u32.to_le_bytes());
+    beside.extend(FIRST.to_le_bytes());
+    let last = output
+        .windows(beside.len())
+        .rposition(|window| window == beside);
+    assert!(last.is_some());
+
+    set_registered(Vec::new());
+    let _ = refreshed();
+    let _ = rewritten(&removal_batch());
+}
+
+#[test]
 fn a_scrolling_node_asks_for_its_scroll_events() {
     let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let listening = Registered {
