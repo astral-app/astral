@@ -1,7 +1,7 @@
 id = "freedom-units"
 name = "Freedom Units"
 description = "Cowboy hats on everyone, a revolver cylinder for settings, rockets to send, red cups for the signal and a raccoon in the trash."
-version = "0.0.1"
+version = "0.0.2"
 
 [[authors]]
 name = "adrian"

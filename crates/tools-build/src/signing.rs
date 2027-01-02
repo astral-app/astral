@@ -583,6 +583,7 @@ pub fn verify_catalog(key: &VerifyingKey) -> Result<(), String> {
         return Err("stale or invalid catalog signature (run astral sign)".into());
     }
 
+    check_every_plugin_is_listed()?;
     crate::transparency::verify_current()
 }
 
@@ -631,6 +632,45 @@ fn signed_as_is(folder: &Path, files: &BTreeMap<String, String>, key: &SigningKe
     })
 }
 
+fn missing_from(index: &str, folders: &[String]) -> Result<Vec<String>, String> {
+    let catalog: toml::Table = index
+        .parse()
+        .map_err(|error| format!("the catalog is not valid: {error}"))?;
+    let listed: std::collections::BTreeSet<&str> = catalog
+        .get("plugins")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|plugin| plugin.get("id")?.as_str())
+        .collect();
+
+    Ok(folders
+        .iter()
+        .filter(|folder| !listed.contains(format!("astral.{folder}").as_str()))
+        .cloned()
+        .collect())
+}
+
+fn check_every_plugin_is_listed() -> Result<(), String> {
+    let index = repo::read(&repo::path(&[repo::CATALOG]))?;
+    let folders: Vec<String> = repo::plugin_folders()?
+        .iter()
+        .map(|folder| name_of(folder))
+        .collect();
+    let missing = missing_from(&index, &folders)?;
+
+    if missing.is_empty() {
+        return Ok(());
+    }
+
+    Err(format!(
+        "the catalog does not list {} of {} plugins: {}",
+        missing.len(),
+        folders.len(),
+        missing.join(", ")
+    ))
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("sign")
         .string("key", &default_signing_key())
@@ -673,6 +713,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         compile_plugin(&folder).map_err(|error| format!("{}: {error}", name_of(&folder)))?;
     }
 
+    check_every_plugin_is_listed()?;
     crate::readme::regenerate()?;
     crate::languages::record(&repo::path(&["packages", "catalog"]))?;
     crate::theme_digests::record(
@@ -693,6 +734,15 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_catalog_without_a_plugin_is_noticed() {
+        let index = "[[plugins]]\nid = \"astral.snow\"\n";
+        let folders = ["snow".to_owned(), "waves".to_owned()];
+
+        assert_eq!(missing_from(index, &folders).unwrap(), ["waves"]);
+        assert_eq!(missing_from("", &folders).unwrap().len(), 2);
+    }
 
     #[test]
     fn an_lfs_pointer_digests_to_the_file_it_stands_for() {
