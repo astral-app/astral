@@ -46,16 +46,28 @@ unsafe fn insert_label(
     at_start: *mut c_int,
 ) -> c_int {
     let (identifier, key) = unsafe { identifier_of(target) };
+
+    unsafe { write_label(&format!("by {}", &identifier[..key]), nodes, at_start) }
+}
+
+unsafe fn insert_name(
+    target: *const AstralPatchTarget,
+    nodes: *mut AstralInsertNode,
+    _capacity: usize,
+    at_start: *mut c_int,
+) -> c_int {
+    let (identifier, _) = unsafe { identifier_of(target) };
+
+    unsafe { write_label(&format!("near {identifier}"), nodes, at_start) }
+}
+
+unsafe fn write_label(label: &str, nodes: *mut AstralInsertNode, at_start: *mut c_int) -> c_int {
     let node = unsafe { &mut *nodes };
     *node = AstralInsertNode::empty();
     node.kind = INSERT_TEXT;
     node.parent = -1;
 
-    for (slot, byte) in node
-        .text
-        .iter_mut()
-        .zip(format!("by {}", &identifier[..key]).bytes())
-    {
+    for (slot, byte) in node.text.iter_mut().zip(label.bytes()) {
         *slot = byte as c_char;
     }
 
@@ -178,7 +190,7 @@ fn an_addon_inserts_near_a_row_that_another_already_uses() {
 
 #[test]
 fn addons_that_reach_one_element_from_different_rows_all_show() {
-    astral_wire_set_node_inserter(Some(insert_label));
+    astral_wire_set_node_inserter(Some(insert_name));
     let paths = [c"place.0:\x1f^", c"place.1:\x1f^"].map(CStr::as_ptr);
     unsafe { astral_wire_set_insert_prefixes(paths.as_ptr(), paths.len()) };
     let mut batch = screen_with(2);
@@ -186,6 +198,6 @@ fn addons_that_reach_one_element_from_different_rows_all_show() {
     batch.children(FIRST_NODE + 2, &[FIRST_NODE, FIRST_NODE + 1]);
     let screen = rewritten(&batch);
 
-    assert!(screen.contains("by place.0:"), "{screen}");
-    assert!(screen.contains("by place.1:"), "{screen}");
+    assert!(screen.contains("near place.0:"), "{screen}");
+    assert!(screen.contains("near place.1:"), "{screen}");
 }
