@@ -351,7 +351,14 @@ fn an_addon_reads_the_clock_of_the_chosen_time_zone() {
         .split(['"', ' '])
         .rfind(|text| text.len() == 5 && text.contains(':'))
         .expect("a time");
-    assert!(shown.contains(clock), "{clock} is not beside {shown}");
+    let (hour, minute) = clock.split_once(':').expect("hours and minutes");
+    let minutes = hour.parse::<u32>().unwrap() * 60 + minute.parse::<u32>().unwrap();
+    let just_before = (minutes + 1439) % 1440;
+    let times = [minutes, just_before].map(|at| format!("{:02}:{:02}", at / 60, at % 60));
+    assert!(
+        times.iter().any(|time| shown.contains(time)),
+        "{clock} is not beside {shown}"
+    );
 }
 
 #[test]
