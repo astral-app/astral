@@ -7,7 +7,7 @@ pub use astral_addon_rules::{
 };
 
 use astral_addon_rules::{apis, bundle};
-use astral_tools_build::{problems, repo, signing::pack_paths};
+use astral_tools_build::{files, problems, repo, signing::pack_paths};
 
 const ADDONS: [&str; 2] = ["packages", "addons"];
 
@@ -244,6 +244,79 @@ pub fn shared_bundle_ids(ids: &[(AddonKind, String)]) -> Vec<String> {
         .collect()
 }
 
+fn part_files(path: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut found = BTreeMap::new();
+
+    files::walk(path, &|_| false, &mut |file| {
+        let Ok(inside) = file.strip_prefix(path) else {
+            return;
+        };
+        let name = inside.to_string_lossy().into_owned();
+
+        if !["signature", bundle::MANIFEST].contains(&name.as_str())
+            && let Ok(contents) = std::fs::read(file)
+        {
+            found.insert(name, contents);
+        }
+    });
+
+    found
+}
+
+fn theme_look(path: &Path) -> Option<toml::Table> {
+    let mut theme: toml::Table = repo::read(path).ok()?.parse().ok()?;
+
+    for field in ["id", "name", "version", "description", "authors"] {
+        theme.remove(field);
+    }
+
+    Some(theme)
+}
+
+fn same_look(part: &Path, own: &Path) -> bool {
+    if part.is_file() {
+        theme_look(part) == theme_look(own)
+    } else {
+        part_files(part) == part_files(own)
+    }
+}
+
+/// Parts of a bundle that its `includes` leaves out, or that differ from the addon it names for them.
+fn include_problems(entry: &toml::Table, folder: &Path) -> Vec<String> {
+    let includes: Vec<&str> = entry
+        .get("includes")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .collect();
+
+    bundle::PARTS
+        .iter()
+        .map(|part| (part.kind, folder.join(part.path)))
+        .filter(|(_, path)| path.exists())
+        .filter_map(|(kind, path)| {
+            let Some(id) = includes
+                .iter()
+                .find_map(|key| key.strip_prefix(kind)?.strip_prefix('.'))
+            else {
+                return Some(format!(
+                    "its {kind} is not listed in includes in {}",
+                    repo::CATALOG
+                ));
+            };
+            let file = if path.is_file() {
+                format!("{id}.toml")
+            } else {
+                id.to_owned()
+            };
+            let own = repo::path(&["packages", "addons", &format!("{kind}s"), &file]);
+
+            (!same_look(&path, &own)).then(|| format!("its {kind} differs from {kind} {id}"))
+        })
+        .collect()
+}
+
 pub fn check() -> Result<(), String> {
     let catalog = catalog_entries(&repo::read(&repo::path(&[repo::CATALOG]))?)?;
     let mut problems = Vec::new();
@@ -260,7 +333,13 @@ pub fn check() -> Result<(), String> {
         if kind == AddonKind::Bundle {
             let folder = manifest.with_file_name("");
 
-            for problem in bundle_problems(&folder) {
+            let listed = folder
+                .file_name()
+                .and_then(|id| catalog.get(id.to_str()?))
+                .map(|entry| include_problems(entry, &folder))
+                .unwrap_or_default();
+
+            for problem in bundle_problems(&folder).into_iter().chain(listed) {
                 problems.push(format!("{}: {problem}", repo::relative(&folder)));
             }
         }

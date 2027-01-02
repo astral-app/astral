@@ -141,6 +141,13 @@ pub(super) fn model(identifier: &str) -> Page {
         section(tr("ASTRAL_BUNDLE_PARTS"), parts),
     ];
 
+    if super::catalog_package(PACK, identifier).is_some() {
+        sections.push(section(
+            "",
+            vec![crate::settings::listing_page::copy_link_row()],
+        ));
+    }
+
     if !flag(&bundle, "bundled") {
         sections.push(section(
             tr("ASTRAL_MANAGE"),
@@ -180,6 +187,10 @@ pub(super) fn action(identifier: &str, key: &str) -> Option<String> {
     match key {
         "switch.use" => {
             toggle(identifier);
+            None
+        }
+        crate::settings::listing_page::COPY_LINK => {
+            crate::app::links::copy_site_link(identifier);
             None
         }
         UNINSTALL => {

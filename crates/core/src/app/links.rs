@@ -883,6 +883,14 @@ pub fn open_on_the_site(identifier: &str) {
     });
 }
 
+/// Copies the link to an addon's page, which Discord shows as a card with a button that opens it in astral.
+pub fn copy_site_link(identifier: &str) {
+    host::request(host::Request::WriteClipboard {
+        value: &format!("{SITE_ADDONS}{identifier}"),
+    });
+    host::toast(tr("ASTRAL_LINK_COPIED"), "");
+}
+
 fn open_addon_page(identifier: &str) {
     let listed = || {
         KINDS

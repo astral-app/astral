@@ -1516,6 +1516,7 @@ fn plugin_page(identifier: &str) -> Page {
 
     if !flag(&plugin, "internal") && catalog_package("plugin", identifier).is_some() {
         status.push(super::reviews_page::open_row(identifier));
+        status.push(super::listing_page::copy_link_row());
     }
 
     if !flag(&plugin, "internal") && capable("editText") && crate::app::dev_server::developer_mode()
@@ -2333,7 +2334,7 @@ fn design_page() -> Page {
 
 /// Asks before a theme or pack goes, since getting it back needs another download.
 #[optimize(size)]
-fn ask_to_uninstall(pack: &str, identifier: &str) {
+pub(super) fn ask_to_uninstall(pack: &str, identifier: &str) {
     let Some(kind) = DESIGN_KINDS.iter().find(|kind| kind.pack == pack) else {
         return;
     };
@@ -2377,6 +2378,15 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
         .strip_prefix("more.pack.")
         .and_then(|rest| rest.split_once('.'))
     {
+        let market = kind.replace('_', "-");
+
+        if catalog_package(&market, identifier).is_some() {
+            return Some(format!(
+                "{}{market}.{identifier}",
+                super::listing_page::ROUTE
+            ));
+        }
+
         ask_to_uninstall(kind, identifier);
         return None;
     }
@@ -2919,12 +2929,19 @@ fn market_packages(packages: &Value, kind: &str, new: &BTreeSet<String>) -> Vec<
     match selected_option("market.sort", "popular").as_str() {
         "newest" => newest_first(&mut list, &following::first_seen(packages, kind), kind),
         "name" => list = by_name(list),
-        _ => {
+        sort => {
+            let by_rating = sort == "rating";
             list = by_name(list);
-            list.sort_by_key(|package| {
-                std::cmp::Reverse(crate::plugins::install_counts::installs(&string(
-                    package, "id",
-                )))
+            list.sort_by_cached_key(|package| {
+                let identifier = string(package, "id");
+                let rating = by_rating
+                    .then(|| crate::plugins::reviews::rating(&identifier))
+                    .flatten();
+
+                std::cmp::Reverse((
+                    rating.map(crate::plugins::reviews::standing),
+                    crate::plugins::install_counts::installs(&identifier),
+                ))
             });
         }
     }
@@ -4010,6 +4027,11 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
 
     if key == "reviews" {
         return Some(format!("{}{identifier}", super::reviews_page::ROUTE));
+    }
+
+    if key == super::listing_page::COPY_LINK {
+        crate::app::links::copy_site_link(identifier);
+        return None;
     }
 
     if key == "switch.enabled" || key == "retry" {
