@@ -1,20 +1,46 @@
 use std::path::Path;
 
-use astral_base::chunking;
+use astral_base::{chunking, one_file};
 use astral_tools_build::files;
 use astral_tools_build::git_blobs;
 use astral_tools_build::languages;
 use astral_tools_build::repo;
 use astral_tools_build::signing;
 
+const EMOJI_PACKS: &str = "emoji-packs";
+const EMOJI_OF_BUNDLE: &str = "emoji-pack/";
+
 fn stage_signed(mut paths: Vec<String>, folder: &Path, destination: &Path) -> Result<(), String> {
     paths.push("signature".into());
 
-    for path in paths {
-        files::copy(&folder.join(&path), &destination.join(&path))?;
+    for path in &paths {
+        files::copy(&folder.join(path), &destination.join(path))?;
     }
 
-    Ok(())
+    write_one_file(destination, &paths)
+}
+
+fn write_one_file(destination: &Path, paths: &[String]) -> Result<(), String> {
+    if destination.parent().map(signing::name_of).as_deref() == Some(EMOJI_PACKS) {
+        return Ok(());
+    }
+
+    let mut contents = Vec::new();
+
+    for path in paths
+        .iter()
+        .filter(|path| !path.starts_with(EMOJI_OF_BUNDLE))
+    {
+        let file = destination.join(path);
+        let read = std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+        contents.push((path.as_str(), read));
+    }
+
+    let packed = one_file::pack(contents.iter().map(|(path, read)| (*path, read.as_slice())))
+        .ok_or_else(|| format!("{}: an addon file is too large", destination.display()))?;
+    let target = destination.join(one_file::NAME);
+
+    std::fs::write(&target, packed).map_err(|error| format!("{}: {error}", target.display()))
 }
 
 fn write_chunks(destination: &Path, relative: &str) -> Result<(), String> {
@@ -96,6 +122,8 @@ fn stage_previous(previous: &PreviousVersion, target: &Path) -> Result<(), Strin
 
         std::fs::write(&file, bytes).map_err(|error| format!("{}: {error}", file.display()))?;
     }
+
+    write_one_file(&destination, &paths)?;
 
     for path in paths.iter().filter(|path| path.as_str() != "signature") {
         write_chunks(&destination, path)?;

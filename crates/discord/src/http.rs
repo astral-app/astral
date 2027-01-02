@@ -10,6 +10,7 @@ use crate::http_answer::{DEFAULT_TIMEOUT_MS, MAX_RESPONSE_BYTES, failure};
 
 const MAX_FETCH_BYTES: u64 = 32 << 20;
 const FETCH_TIMEOUT_MS: u64 = 20_000;
+const CONNECTIONS_KEPT: usize = 8;
 const DOWNLOAD_TIMEOUT_MS: u64 = 60_000;
 const MAX_REDIRECTS: usize = 3;
 const MAX_HEADERS: usize = 64;
@@ -45,6 +46,7 @@ fn build_agent(timeout: Duration) -> ureq::Agent {
             .tls_config(crate::ring_tls::ring_tls())
             .timeout_global(Some(timeout))
             .max_redirects(0)
+            .max_idle_connections_per_host(CONNECTIONS_KEPT)
             .http_status_as_error(false)
             .user_agent("astral")
             .build(),
