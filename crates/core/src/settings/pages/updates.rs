@@ -144,7 +144,14 @@ pub(super) fn addon_rows() -> Vec<Row> {
             let built = row(&key, &listing_texts::name(package), icon, ROW_LINK).subtitle(subtitle);
 
             match install_status(&identifier) {
-                Some(status) => built.detail(super::status_text(&status)),
+                Some(status) => match super::progress_picture(&status) {
+                    Some(picture) => built.picture_button(
+                        format!("{}{key}", super::STOP),
+                        super::status_text(&status),
+                        picture,
+                    ),
+                    None => built.detail(super::status_text(&status)),
+                },
                 None => built.button(format!("{UPDATE_BUTTON}{key}"), tr("ASTRAL_UPDATE"), false),
             }
         })

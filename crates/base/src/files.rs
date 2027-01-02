@@ -120,6 +120,20 @@ pub fn write_toml(path: &Path, value: &serde_json::Value) -> bool {
 }
 
 pub fn write_atomically(path: &Path, contents: &[u8]) -> bool {
+    write_in_place(path, contents, disk::write) && {
+        sync_directory(path.parent());
+        true
+    }
+}
+
+/// Like `write_atomically`, but a power cut soon after can leave the file empty or missing.
+pub fn write_unflushed(path: &Path, contents: &[u8]) -> bool {
+    write_in_place(path, contents, disk::write_unflushed)
+}
+
+type Write = fn(&File, &Path, &[u8]) -> std::io::Result<()>;
+
+fn write_in_place(path: &Path, contents: &[u8], write: Write) -> bool {
     if let Some(parent) = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -139,7 +153,7 @@ pub fn write_atomically(path: &Path, contents: &[u8]) -> bool {
 
     os::set_file_mode(&file, 0o644);
 
-    if let Err(error) = disk::write(&file, &staging, contents) {
+    if let Err(error) = write(&file, &staging, contents) {
         note(&error, path);
         drop(file);
         let _ = disk::remove_file(&staging);
@@ -153,7 +167,6 @@ pub fn write_atomically(path: &Path, contents: &[u8]) -> bool {
         return false;
     }
 
-    sync_directory(path.parent());
     true
 }
 

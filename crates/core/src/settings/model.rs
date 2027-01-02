@@ -64,6 +64,8 @@ pub struct RowButton {
     pub key: String,
     pub title: String,
     pub destructive: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub picture: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -114,6 +116,10 @@ pub struct Card {
     pub has_settings: bool,
     pub action: String,
     pub action_primary: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub action_picture: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub action_key: String,
     pub menu: bool,
     pub on: bool,
     pub failed: bool,
@@ -206,6 +212,23 @@ impl Row {
             key: key.into(),
             title: title.into(),
             destructive,
+            picture: String::new(),
+        });
+        self
+    }
+
+    #[must_use]
+    pub fn picture_button(
+        mut self,
+        key: impl Into<String>,
+        title: impl Into<String>,
+        picture: impl Into<String>,
+    ) -> Self {
+        self.button = Some(RowButton {
+            key: key.into(),
+            title: title.into(),
+            destructive: false,
+            picture: picture.into(),
         });
         self
     }

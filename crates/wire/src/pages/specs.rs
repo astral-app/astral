@@ -55,6 +55,8 @@ pub struct AstralRowSpec {
     pub button_key: *const c_char,
     pub button_title: *const c_char,
     pub button_destructive: c_int,
+    /// A picture shown in place of the button's title, which then only names it.
+    pub button_picture: *const c_char,
 }
 
 #[repr(C)]
@@ -104,6 +106,9 @@ pub struct AstralCardSpec {
     pub failed: c_int,
     pub action: *const c_char,
     pub action_primary: c_int,
+    /// A picture shown in place of the action's text, with the key it reports.
+    pub action_picture: *const c_char,
+    pub action_key: *const c_char,
     /// Shows the ••• button next to the action, which cards with a switch always have.
     pub menu: c_int,
     pub locked: c_int,
@@ -196,6 +201,7 @@ pub(super) struct RowButton {
     pub(super) key: Vec<u8>,
     pub(super) title: Vec<u8>,
     pub(super) destructive: bool,
+    pub(super) picture: Option<Vec<u8>>,
 }
 
 #[derive(Hash)]
@@ -260,6 +266,7 @@ pub(super) struct Card {
     pub(super) has_settings: bool,
     pub(super) action: Option<Vec<u8>>,
     pub(super) action_primary: bool,
+    pub(super) action_picture: Option<(Vec<u8>, Vec<u8>)>,
     pub(super) menu: bool,
     pub(super) on: bool,
     pub(super) failed: bool,
@@ -346,6 +353,7 @@ pub(super) fn row_of(spec: &AstralRowSpec) -> Row {
                 key,
                 title,
                 destructive: spec.button_destructive != 0,
+                picture: text(spec.button_picture),
             }),
     }
 }
@@ -413,6 +421,7 @@ pub(super) fn card_of(card: &AstralCardSpec) -> Card {
         has_settings: card.has_settings != 0,
         action: text(card.action),
         action_primary: card.action_primary != 0,
+        action_picture: text(card.action_key).zip(text(card.action_picture)),
         menu: card.menu != 0,
         on: card.on != 0,
         failed: card.failed != 0,

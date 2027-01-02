@@ -3,7 +3,7 @@ use serde_json::Value;
 use super::model::{Card, Page, Picture, Row, Section};
 
 use super::pages::{
-    ROW_ACTION, ROW_INFO, ROW_LINK, action as page_action, array, catalog_package,
+    ROW_ACTION, ROW_INFO, ROW_LINK, STOP, action as page_action, array, catalog_package,
     installed_version, listing_card, market_listings, page, permission_description, row, section,
     string,
 };
@@ -11,6 +11,7 @@ use super::pages::{
 use crate::app::links::open_on_the_site;
 use crate::plugins::listing_details::{self, Details, Release, State};
 use crate::plugins::listing_texts;
+use crate::plugins::marketplace;
 use crate::support::host_callback::Changed;
 use crate::support::translations::tr;
 
@@ -253,7 +254,17 @@ fn website_section() -> Section {
 fn first_rows(card: &Card, kind: &str, identifier: &str) -> Vec<Row> {
     let mut rows = Vec::new();
 
-    if card.action_primary {
+    if !card.action_picture.is_empty() {
+        rows.push(
+            row(
+                "status",
+                tr("ASTRAL_GET"),
+                "res://ic_mana_download",
+                ROW_INFO,
+            )
+            .picture_button(&card.action_key, &card.action, &card.action_picture),
+        );
+    } else if card.action_primary {
         rows.push(row(GET, &card.action, "res://ic_mana_download", ROW_ACTION));
     } else {
         rows.push(row(
@@ -299,6 +310,10 @@ pub fn model(key: &str) -> Page {
             )],
         );
     };
+
+    if kind == PLUGIN && installed_version(identifier, kind).is_none() {
+        marketplace::fetch_ahead(&package);
+    }
 
     let card = listing_card(&package, kind);
     let mut sections = vec![section("", first_rows(&card, kind, identifier))];
@@ -361,6 +376,10 @@ pub fn action(target: &str, key: &str, changed: Changed) -> Option<String> {
         }
 
         return None;
+    }
+
+    if key.starts_with(STOP) {
+        return page_action("marketplace", key, changed);
     }
 
     match key {
