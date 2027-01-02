@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use crate::studio_phone::{Look, copy_plugin, start_phone};
 use crate::{preview_card, preview_pages, preview_sounds, repo, studio_screenshot};
 
-pub const USAGE: &str = "usage: astral previews <one <kind> <folder> <output folder> | find <seconds> <seed> <plugin folder> <output folder> | all <pages folder> <folder of earlier pictures>>";
+pub const USAGE: &str = "usage: astral previews <one <kind> <folder> <output folder> | find <seconds> <seed> <plugin folder> <output folder> | try <steps as JSON> <plugin folder> <output folder> | all <pages folder> <folder of earlier pictures>>";
 const PUBLISHER: &str = "astral.";
 pub const CARD: &str = "card.png";
 const SCENE: &str = include_str!("preview_scene.toml");
@@ -514,26 +514,50 @@ fn known_steps(plugin: &str) -> Result<Option<Option<Attempt>>, String> {
         .transpose()
 }
 
+struct Stage {
+    studio: Studio,
+    search: Search,
+    output: PathBuf,
+    plugin: String,
+    _state: repo::Scratch,
+}
+
+fn staged(folder: &str, output: &str, seed: u64) -> Result<Stage, String> {
+    let scene: Scene = toml::from_str(SCENE).map_err(|error| error.to_string())?;
+    let path = repo::path(&[folder]);
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let plugin = format!("{PUBLISHER}{name}");
+    let output = PathBuf::from(output);
+    std::fs::create_dir_all(&output).map_err(|error| error.to_string())?;
+    let state = repo::scratch()?;
+    let mut studio = Studio::open(PLUGIN, &path, &state.0)?;
+    studio.converse(&scene, PLUGIN)?;
+    studio.simulator.go_to(&scene.plugins_start)?;
+    studio.settle();
+    let search = Search::begin(&mut studio.simulator, &plugin, seed)?;
+
+    Ok(Stage {
+        studio,
+        search,
+        output,
+        plugin,
+        _state: state,
+    })
+}
+
 fn find(arguments: &[String]) -> Result<(), String> {
     let [seconds, seed, folder, output] = arguments else {
         return Err(USAGE.into());
     };
     let seconds: u64 = seconds.parse().map_err(|_| USAGE)?;
     let seed: u64 = seed.parse().map_err(|_| USAGE)?;
-    let scene: Scene = toml::from_str(SCENE).map_err(|error| error.to_string())?;
-    let path = repo::path(&[folder]);
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let plugin = format!("{PUBLISHER}{name}");
-    let output = Path::new(output);
-    std::fs::create_dir_all(output).map_err(|error| error.to_string())?;
-    let state = repo::scratch()?;
-    let mut studio = Studio::open(PLUGIN, &path, &state.0)?;
-    studio.converse(&scene, PLUGIN)?;
-    studio.simulator.go_to(&scene.plugins_start)?;
-    studio.settle();
-    let mut search = Search::begin(&mut studio.simulator, &plugin, seed)?;
-    let found = studio.look_for(&mut search, Duration::from_secs(seconds), output)?;
-    search.end(&mut studio.simulator);
+    let mut stage = staged(folder, output, seed)?;
+    let found = stage.studio.look_for(
+        &mut stage.search,
+        Duration::from_secs(seconds),
+        &stage.output,
+    )?;
+    stage.search.end(&mut stage.studio.simulator);
     let steps = found
         .map(|attempt| serde_json::to_string(&attempt))
         .transpose()
@@ -541,9 +565,41 @@ fn find(arguments: &[String]) -> Result<(), String> {
         .unwrap_or_default();
     println!(
         "{} = {}",
-        toml::Value::from(plugin),
+        toml::Value::from(stage.plugin),
         toml::Value::from(steps)
     );
+
+    Ok(())
+}
+
+fn attempt(arguments: &[String]) -> Result<(), String> {
+    let [steps, folder, output] = arguments else {
+        return Err(USAGE.into());
+    };
+    let attempt: Attempt = serde_json::from_str(steps).map_err(|error| error.to_string())?;
+    let mut stage = staged(folder, output, SEED)?;
+
+    for (name, with_addon) in COMPARED {
+        stage
+            .search
+            .show(&mut stage.studio.simulator, &attempt, with_addon);
+        stage.studio.photograph(&stage.output.join(name))?;
+    }
+
+    let changed = match stage.studio.taken.as_slice() {
+        [before, after] => picture_file::changed_pixels(before, after).unwrap_or_default(),
+        _ => 0,
+    };
+    let activity = astral_core::lua::host::activity::handle(&json!({}));
+
+    for entry in activity["entries"].as_array().into_iter().flatten() {
+        if entry["plugin"] == stage.plugin && !entry["error"].is_null() {
+            println!("{}", entry["error"]);
+        }
+    }
+
+    stage.search.end(&mut stage.studio.simulator);
+    println!("{}: {changed} pixels changed", stage.plugin);
 
     Ok(())
 }
@@ -609,6 +665,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
         Some("one") => one(&arguments[1..]),
         Some("find") => find(&arguments[1..]),
+        Some("try") => attempt(&arguments[1..]),
         Some("all") => preview_pages::all(&arguments[1..]),
         _ => Err(USAGE.into()),
     }
