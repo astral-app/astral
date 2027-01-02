@@ -4,6 +4,8 @@ use image::codecs::webp::WebPEncoder;
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, ExtendedColorType, ImageFormat};
 
+const SEEN_DIFFERENCE: u8 = 24;
+
 pub fn webp(png: &[u8], width: u32) -> Option<Vec<u8>> {
     let picture = image::load_from_memory_with_format(png, ImageFormat::Png).ok()?;
     let height =
@@ -60,6 +62,29 @@ pub fn changed_rows(before: &[u8], after: &[u8]) -> Option<(u32, u32)> {
     let first = rows.next()?;
 
     Some((first, rows.last().unwrap_or(first)))
+}
+
+pub fn changed_pixels(before: &[u8], after: &[u8]) -> Option<usize> {
+    let [before, after] = [before, after].map(|picture| {
+        image::load_from_memory(picture)
+            .ok()
+            .map(DynamicImage::into_rgb8)
+    });
+    let (before, after) = before.zip(after)?;
+
+    Some(
+        before
+            .pixels()
+            .zip(after.pixels())
+            .filter(|(before, after)| {
+                before
+                    .0
+                    .iter()
+                    .zip(after.0)
+                    .any(|(before, after)| before.abs_diff(after) > SEEN_DIFFERENCE)
+            })
+            .count(),
+    )
 }
 
 pub fn png_of(picture: &[u8]) -> Option<Vec<u8>> {

@@ -69,7 +69,7 @@ pub use plugin_test::{
     write_plugin_test,
 };
 
-pub use rest::uncover;
+pub use rest::{keep_pushed_in_sheets, uncover};
 pub use routes::{ANDROID_CAPTURE, Motion, SCREENS, Screen, Touch};
 pub use scenario::{Heard, Written, write_scenario};
 pub use web::WebAnswer;

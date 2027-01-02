@@ -24,6 +24,8 @@ pub struct Page {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Picture {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
     pub source: String,
     pub title: String,
     pub color: u32,

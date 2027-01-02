@@ -133,6 +133,7 @@ pub struct AstralTileSpec {
 
 #[repr(C)]
 pub struct AstralPictureSpec {
+    pub key: *const c_char,
     pub source: *const c_char,
     pub title: *const c_char,
     /// The fill of a picture without a source.

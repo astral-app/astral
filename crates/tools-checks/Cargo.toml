@@ -38,6 +38,11 @@ version = "0.91"
 default-features = false
 features = ["sha1"]
 
+[dependencies.symphonia]
+version = "0.6"
+default-features = false
+features = ["aac", "isomp4", "mp3", "wav", "pcm"]
+
 [dependencies.saphyr]
 version = "0.4"
 default-features = false

@@ -198,6 +198,7 @@ pub fn with_spec(model: &Page, body: impl FnOnce(&AstralPageSpec)) {
         .pictures
         .iter()
         .map(|picture| AstralPictureSpec {
+            key: keep(optional_text(&picture.key)),
             source: keep(optional_text(&picture.source)),
             title: keep(optional_text(&picture.title)),
             color: picture.color,
