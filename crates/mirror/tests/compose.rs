@@ -342,7 +342,7 @@ fn a_pinged_reply_names_its_author_with_an_at_and_shows_its_picture() {
 fn the_sample_profile_wears_real_badges() {
     let drawn = shown(YOU_CUT).to_string();
 
-    assert!(drawn.contains("https://api.astral.llc/v1/badges/contributor.png?v=2"));
+    assert!(drawn.contains("https://api.astral.llc/v1/badges/contributor.png?v=3"));
     assert!(drawn.contains("https://cdn/icon.webp"));
     assert!(!drawn.contains("astral-badge-"));
 }
