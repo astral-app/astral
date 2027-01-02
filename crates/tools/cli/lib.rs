@@ -21,6 +21,7 @@ pub mod issues;
 pub mod mcp;
 pub mod mcp_sim;
 pub mod og;
+pub mod og_pictures;
 pub mod pack_pictures;
 pub mod palette;
 pub mod parity;

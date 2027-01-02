@@ -182,11 +182,22 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .map_err(|error| format!("Failed to create {}: {error}", output.display()))?;
 
     let fonts = Fonts::load(&flags.get("font"), "")?;
-    let mut cards = catalog_cards(&read_catalog()?);
+    let catalog = read_catalog()?;
+    let mut cards = catalog_cards(&catalog);
     cards.push(studio_card());
 
     for card in &cards {
         write_card(card, &output, &fonts)?;
+    }
+
+    for (section, _) in KINDS {
+        let entries = catalog.get(section).and_then(toml::Value::as_array);
+
+        for entry in entries.into_iter().flatten() {
+            if let Some(identifier) = entry.get("id").and_then(toml::Value::as_str) {
+                crate::og_pictures::draw(section, identifier, entry, &output)?;
+            }
+        }
     }
 
     println!("{} cards in {}", cards.len(), output.display());
