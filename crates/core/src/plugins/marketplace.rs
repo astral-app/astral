@@ -1,8 +1,8 @@
 use core::ffi::{c_char, c_int, c_void};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwapOption;
@@ -41,6 +41,7 @@ const PLUGIN_LIMIT: usize = 2 << 20;
 const PACK_LIMIT: usize = 16 << 20;
 const DOWNLOAD_WORKERS: usize = 8;
 const FILES_ONE_BY_ONE: usize = 3;
+const KEPT_AHEAD: usize = 4;
 const COUNTS_SECONDS: i64 = 30 * 60;
 const CATALOG_POLL: Duration = Duration::from_millis(250);
 pub const KIND_PLUGIN: c_int = 0;
@@ -573,6 +574,7 @@ struct PackageStage<'a> {
     totals: [AtomicUsize; bundle::PARTS.len() + 1],
     limit: usize,
     whole: &'a Whole,
+    flushes_later: bool,
 }
 
 impl PackageStage<'_> {
@@ -582,6 +584,54 @@ impl PackageStage<'_> {
         let total = &self.totals[(self.parts)(relative)];
 
         total.fetch_add(size, Ordering::Relaxed) + size <= self.limit
+    }
+}
+
+type Ahead = VecDeque<(String, Arc<OnceLock<Whole>>)>;
+
+#[optimize(size)]
+fn with_ahead<T>(work: impl FnOnce(&mut Ahead) -> T) -> T {
+    static AHEAD: Mutex<Ahead> = Mutex::new(VecDeque::new());
+
+    work(
+        &mut AHEAD
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+    )
+}
+
+#[optimize(size)]
+fn ahead_key(package: &Value) -> String {
+    ["repository", "base", "version"]
+        .map(|field| package.get(field).and_then(Value::as_str).unwrap_or(""))
+        .join("\n")
+}
+
+/// Downloads a plugin whose page is open, so that installing it has nothing left to wait for.
+#[optimize(size)]
+pub fn fetch_ahead(package: &Value) {
+    let Some(config) = config() else { return };
+    let key = ahead_key(package);
+    let slot = Arc::new(OnceLock::new());
+
+    let is_new = with_ahead(|ahead| {
+        if ahead.iter().any(|(known, _)| *known == key) {
+            return false;
+        }
+
+        if ahead.len() >= KEPT_AHEAD {
+            ahead.pop_front();
+        }
+
+        ahead.push_back((key, Arc::clone(&slot)));
+        true
+    });
+
+    if is_new && !cfg!(target_os = "wasi") {
+        let package = package.clone();
+        crate::support::executor::spawn(move || {
+            slot.get_or_init(|| config.fetch_whole(&package));
+        });
     }
 }
 
@@ -908,6 +958,7 @@ impl Config {
         }
 
         let _ = disk::create_dir_all(&directory);
+        super::install_progress::commit(identifier)?;
 
         if !write_atomically(&file, &contents) {
             return Err("could not write theme".to_owned());
@@ -935,9 +986,11 @@ impl Config {
         let next = AtomicUsize::new(0);
         let failure: Mutex<Option<String>> = Mutex::new(None);
         super::install_progress::expect(stage.identifier, files.len());
+        let running = super::install_progress::running();
 
         if cfg!(target_os = "wasi") {
             return files.iter().try_for_each(|(relative, digest)| {
+                super::install_progress::check(&running)?;
                 self.stage_file(stage, relative, digest)?;
                 super::install_progress::advance(stage.identifier);
                 Ok(())
@@ -960,7 +1013,10 @@ impl Config {
 
                         drop(failed);
 
-                        if let Err(error) = self.stage_file(stage, relative, digest) {
+                        let staged = super::install_progress::check(&running)
+                            .and_then(|()| self.stage_file(stage, relative, digest));
+
+                        if let Err(error) = staged {
                             failed = failure
                                 .lock()
                                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -1076,7 +1132,12 @@ impl Config {
             return Err("downloaded files do not match their signature".to_owned());
         }
 
-        let stored = super::store::put(&store, &contents)
+        let put = if stage.flushes_later {
+            super::store::put_unflushed
+        } else {
+            super::store::put
+        };
+        let stored = put(&store, &contents)
             .is_some_and(|stored| super::store::link_into(&store, &stored, &destination));
         let written = stored
             || destination
@@ -1092,11 +1153,27 @@ impl Config {
     }
 
     #[optimize(size)]
-    fn fetch_whole(&self, base: &str) -> Whole {
+    fn fetch_whole(&self, package: &Value) -> Whole {
+        let base = package.get("base").and_then(Value::as_str).unwrap_or("");
+
         self.fetch_package_path(base, one_file::NAME, PACK_LIMIT)
             .ok()
             .and_then(|packed| one_file::unpack(&packed))
             .unwrap_or_default()
+    }
+
+    #[optimize(size)]
+    fn take_whole(&self, package: &Value) -> Whole {
+        let ahead = with_ahead(|ahead| {
+            let key = ahead_key(package);
+            let at = ahead.iter().position(|(known, _)| *known == key)?;
+            ahead.remove(at)
+        });
+
+        ahead
+            .map(|(_, slot)| slot.get_or_init(|| self.fetch_whole(package)).clone())
+            .filter(|whole| !whole.is_empty())
+            .unwrap_or_else(|| self.fetch_whole(package))
     }
 
     #[optimize(size)]
@@ -1128,7 +1205,7 @@ impl Config {
         let root = self.state.join(folder);
         let asked_first = folder != "emoji-packs" && !root.join(identifier).exists();
         let mut whole = if asked_first {
-            self.fetch_whole(base)
+            self.take_whole(package)
         } else {
             Whole::new()
         };
@@ -1149,7 +1226,7 @@ impl Config {
         }
 
         if !asked_first && folder != "emoji-packs" && Self::misses_many(&root, identifier, &files) {
-            whole = self.fetch_whole(base);
+            whole = self.take_whole(package);
         }
 
         Ok(SignedPackage {
@@ -1210,6 +1287,7 @@ impl Config {
             totals: Default::default(),
             limit: PACK_LIMIT,
             whole: &whole,
+            flushes_later: false,
         };
 
         if let Err(failure) = self.stage_files(&stage, &signature, &files) {
@@ -1247,6 +1325,11 @@ impl Config {
             return Err(problem);
         }
 
+        if let Err(stopped) = super::install_progress::commit(&identifier) {
+            let _ = disk::remove_dir_all(&staging);
+            return Err(stopped);
+        }
+
         super::packs::replace(&root, &identifier, &staging)?;
         super::signers::record(&addon, &signer);
         Ok(identifier)
@@ -1273,6 +1356,7 @@ impl Config {
         let _ = disk::remove_dir_all(&staging);
 
         let installed = root.join(identifier);
+        let flushes_later = !installed.exists() && super::rollback::expect_flush(&root, identifier);
 
         let stage = PackageStage {
             identifier,
@@ -1283,6 +1367,7 @@ impl Config {
             totals: Default::default(),
             limit: PLUGIN_LIMIT,
             whole: &whole,
+            flushes_later,
         };
 
         if let Err(failure) = self.stage_files(&stage, &signature, &files) {
@@ -1325,8 +1410,21 @@ impl Config {
             return Err(refusal);
         }
 
+        if let Err(stopped) = super::install_progress::commit(identifier) {
+            let _ = disk::remove_dir_all(&staging);
+            return Err(stopped);
+        }
+
         super::rollback::replace_keeping_previous(&root, identifier, &staging)?;
         super::signers::installed(&root, identifier, &signer);
+
+        if flushes_later {
+            let installed = identifier.to_owned();
+            crate::support::executor::spawn(move || {
+                super::rollback::flush_installed(&root, &installed);
+            });
+        }
+
         Ok(identifier.to_owned())
     }
 }
@@ -1864,6 +1962,10 @@ pub fn when_installed(identifier: &str, end: InstallEnd) {
 
 #[optimize(size)]
 pub fn install_status(identifier: &str) -> Option<InstallStatus> {
+    if super::install_progress::is_stopping(identifier) {
+        return None;
+    }
+
     let status = with_catalog(|catalog| catalog.installs.get(identifier).cloned())?;
 
     Some(match status {
@@ -1872,6 +1974,41 @@ pub fn install_status(identifier: &str) -> Option<InstallStatus> {
         },
         failed @ InstallStatus::Failed { .. } => failed,
     })
+}
+
+#[optimize(size)]
+pub fn stop_install(identifier: &str) {
+    super::install_progress::stop(identifier);
+}
+
+/// Forgets an install that stopped, unless the user asked for it again in the meantime.
+#[optimize(size)]
+fn end_stopped(identifier: &str) -> Option<Vec<InstallEnd>> {
+    with_catalog(|catalog| {
+        if !super::install_progress::is_stopping(identifier) {
+            return None;
+        }
+
+        super::install_progress::finish(identifier);
+        catalog.installs.remove(identifier);
+        Some(catalog.waiting.remove(identifier).unwrap_or_default())
+    })
+}
+
+#[optimize(size)]
+fn install_once(config: &Config, package: &Value, kind: c_int) -> Result<String, String> {
+    match kind {
+        KIND_THEME => config
+            .install_theme(package)
+            .map(|()| package["id"].as_str().unwrap_or_default().to_owned()),
+        KIND_ICON_PACK => config.install_pack(package, "icon-packs"),
+        KIND_EMOJI_PACK => config.install_pack(package, "emoji-packs"),
+        KIND_FONT_PACK => config.install_pack(package, "font-packs"),
+        KIND_SOUND_PACK => config.install_pack(package, "sound-packs"),
+        KIND_SHADER => config.install_pack(package, "shaders"),
+        KIND_BUNDLE => config.install_pack(package, bundle::FOLDER),
+        _ => install_with_dependencies(config, package, DEPENDENCY_DEPTH),
+    }
 }
 
 #[optimize(size)]
@@ -1890,6 +2027,7 @@ fn install(package: Value, kind: c_int, notify: Notify) {
 
     let claimed = with_catalog(|catalog| {
         if is_installing(catalog, &identifier) {
+            super::install_progress::resume(&identifier);
             return false;
         }
 
@@ -1901,25 +2039,40 @@ fn install(package: Value, kind: c_int, notify: Notify) {
     });
 
     if !claimed {
+        notify.changed();
         return;
     }
 
-    notify.changed();
     let notify = Arc::new(notify);
     let listener = Arc::clone(&notify);
     super::install_progress::begin(&identifier, Arc::new(move || listener.changed()));
+    notify.changed();
     crate::support::executor::spawn(move || {
-        let result = match kind {
-            KIND_THEME => config.install_theme(&package).map(|()| identifier.clone()),
-            KIND_ICON_PACK => config.install_pack(&package, "icon-packs"),
-            KIND_EMOJI_PACK => config.install_pack(&package, "emoji-packs"),
-            KIND_FONT_PACK => config.install_pack(&package, "font-packs"),
-            KIND_SOUND_PACK => config.install_pack(&package, "sound-packs"),
-            KIND_SHADER => config.install_pack(&package, "shaders"),
-            KIND_BUNDLE => config.install_pack(&package, bundle::FOLDER),
-            _ => install_with_dependencies(&config, &package, DEPENDENCY_DEPTH),
+        super::install_progress::run_as(&identifier);
+
+        let result = loop {
+            let result = install_once(&config, &package, kind);
+            let Err(failure) = &result else { break result };
+
+            if let Some(waiting) = end_stopped(&identifier) {
+                super::install_progress::run_as("");
+                notify.changed();
+
+                for end in waiting {
+                    end(Some(super::install_progress::STOPPED.to_owned()));
+                }
+
+                return;
+            }
+
+            if !failure.ends_with(super::install_progress::STOPPED) {
+                break result;
+            }
+
+            super::install_progress::restart(&identifier);
         };
 
+        super::install_progress::run_as("");
         super::install_progress::finish(&identifier);
         let failure = result.as_ref().err().cloned();
 

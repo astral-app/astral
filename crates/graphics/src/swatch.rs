@@ -62,7 +62,7 @@ fn stored_zlib(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-fn unpack(argb: u32) -> [f64; 4] {
+pub(crate) fn unpack(argb: u32) -> [f64; 4] {
     [
         f64::from((argb >> 16) & 0xFF),
         f64::from((argb >> 8) & 0xFF),
@@ -71,7 +71,7 @@ fn unpack(argb: u32) -> [f64; 4] {
     ]
 }
 
-fn over(top: [f64; 4], coverage: f64, bottom: [f64; 4]) -> [f64; 4] {
+pub(crate) fn over(top: [f64; 4], coverage: f64, bottom: [f64; 4]) -> [f64; 4] {
     let alpha = top[3] * coverage;
     let out_alpha = alpha + bottom[3] * (1.0 - alpha);
 
@@ -143,15 +143,22 @@ fn base64(data: &[u8]) -> Vec<u8> {
     out
 }
 
-fn encode_swatch(argb: u32) -> Vec<u8> {
+/// A square PNG of `rows`, each a filter byte and then four bytes for every pixel.
+pub(crate) fn square_png(size: u32, rows: &[u8]) -> Vec<u8> {
     let mut png = vec![0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n'];
     let mut header = Vec::new();
-    header.extend_from_slice(&SWATCH_SIZE.to_be_bytes());
-    header.extend_from_slice(&SWATCH_SIZE.to_be_bytes());
+    header.extend_from_slice(&size.to_be_bytes());
+    header.extend_from_slice(&size.to_be_bytes());
     header.extend_from_slice(&[8, 6, 0, 0, 0]);
     put_chunk(&mut png, b"IHDR", &header);
-    put_chunk(&mut png, b"IDAT", &stored_zlib(&swatch_pixels(argb)));
+    put_chunk(&mut png, b"IDAT", &stored_zlib(rows));
     put_chunk(&mut png, b"IEND", &[]);
+
+    png
+}
+
+fn encode_swatch(argb: u32) -> Vec<u8> {
+    let png = square_png(SWATCH_SIZE, &swatch_pixels(argb));
     let mut uri = b"data:image/png;base64,".to_vec();
     uri.extend_from_slice(&base64(&png));
 

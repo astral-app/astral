@@ -2671,17 +2671,34 @@ fn install_status(identifier: &str) -> Option<InstallStatus> {
     serde_json::from_value(host("installStatus", &json!([identifier]))).unwrap_or_default()
 }
 
+pub(super) const STOP: &str = "stop.";
+
 #[optimize(size)]
 pub fn status_text(status: &InstallStatus) -> String {
     match status {
-        InstallStatus::Installing { percent: None } => tr("ASTRAL_INSTALLING").to_owned(),
-        InstallStatus::Installing {
-            percent: Some(percent),
-        } => tr_with(
-            "ASTRAL_INSTALLING_PERCENT",
-            &[("percent", percent.to_string())],
-        ),
+        InstallStatus::Installing { .. } => tr("ASTRAL_STOP_INSTALLING").to_owned(),
         InstallStatus::Failed { .. } => tr("ASTRAL_INSTALL_FAILED").to_owned(),
+    }
+}
+
+/// The ring that shows how far an install is, while one runs.
+#[optimize(size)]
+pub(super) fn progress_picture(status: &InstallStatus) -> Option<String> {
+    let InstallStatus::Installing { percent } = status else {
+        return None;
+    };
+    let picture = crate::render::progress_ring::png(*percent).to_vec();
+
+    Some(format!(
+        "res://{}",
+        crate::support::generated_images::register(picture)
+    ))
+}
+
+#[optimize(size)]
+fn stop_install(key: &str) {
+    if let Some((_, identifier)) = key.split_once('.') {
+        crate::plugins::marketplace::stop_install(identifier);
     }
 }
 
@@ -2804,8 +2821,14 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         "bundle" => bundles::ICON.to_owned(),
         _ => package_icon(package, &identifier),
     };
+    let action_picture = status
+        .as_ref()
+        .and_then(progress_picture)
+        .unwrap_or_default();
 
     Card {
+        action_key: format!("{STOP}{kind}.{identifier}"),
+        action_picture,
         key: format!("{kind}.{identifier}"),
         title: listing_texts::name(package),
         authors: author_names(package),
@@ -4742,6 +4765,11 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
     }
 
     if route == "marketplace" || route == "updates" {
+        if let Some(stopped) = key.strip_prefix(STOP) {
+            stop_install(stopped);
+            return None;
+        }
+
         install_from_key(
             key.strip_prefix(updates::UPDATE_BUTTON).unwrap_or(key),
             &changed,

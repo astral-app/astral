@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::support::crypto::{hex, sha256};
 use crate::support::disk;
-use crate::support::files::{is_staging_name, write_atomically};
+use crate::support::files::{is_staging_name, write_atomically, write_unflushed};
 use crate::support::toml_json;
 
 const STORE_FOLDER: &str = "store";
@@ -60,10 +60,18 @@ pub fn has(store: &Path, digest: &str) -> bool {
 }
 
 pub fn put(store: &Path, contents: &[u8]) -> Option<String> {
+    put_with(store, contents, write_atomically)
+}
+
+pub fn put_unflushed(store: &Path, contents: &[u8]) -> Option<String> {
+    put_with(store, contents, write_unflushed)
+}
+
+fn put_with(store: &Path, contents: &[u8], write: fn(&Path, &[u8]) -> bool) -> Option<String> {
     let digest = hex(&sha256(contents));
     let path = object_path(store, &digest);
 
-    if path.exists() || write_atomically(&path, contents) {
+    if path.exists() || write(&path, contents) {
         Some(digest)
     } else {
         None
@@ -104,7 +112,7 @@ fn manifest_path(store: &Path, identifier: &str, version: &str) -> PathBuf {
     versions_folder(store, identifier).join(format!("{version}.{MANIFEST_EXTENSION}"))
 }
 
-fn files_of(folder: &Path, prefix: &str, into: &mut Vec<(String, PathBuf)>) {
+pub(super) fn files_of(folder: &Path, prefix: &str, into: &mut Vec<(String, PathBuf)>) {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return;
     };

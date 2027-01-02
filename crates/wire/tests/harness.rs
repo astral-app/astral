@@ -699,6 +699,31 @@ fn card_page_test() {
     );
     popped();
 
+    let installing = [AstralCardSpec {
+        key: c"plugin.dev.astral.tags".as_ptr(),
+        title: c"More User Tags".as_ptr(),
+        action: c"Stop installing".as_ptr(),
+        action_key: c"stop.plugin.dev.astral.tags".as_ptr(),
+        action_picture: c"res://astral_image_ring".as_ptr(),
+        ..zeroed()
+    }];
+
+    let line = pushed(&AstralPageSpec {
+        title: c"Marketplace".as_ptr(),
+        cards: installing.as_ptr(),
+        card_count: 1,
+        ..zeroed()
+    });
+    assert!(
+        line.contains("\"astral.row.stop.plugin.dev.astral.tags\""),
+        "{line}"
+    );
+    assert!(
+        !line.contains("astral.row.plugin.dev.astral.tags"),
+        "{line}"
+    );
+    popped();
+
     let market = [AstralCardSpec {
         key: c"plugin.dev.astral.tags".as_ptr(),
         title: c"More User Tags".as_ptr(),

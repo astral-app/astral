@@ -2,13 +2,16 @@
 //! button to clone: pill shaped, brand primary, grey secondary or red destructive, in Discord's `sm` (32pt) and
 //! `md` (40pt) sizes, with Discord's pressed fills and a dimmed, inert disabled state.
 
-use super::{Builder, DESTRUCTIVE_FILL, LOCKED_OPACITY, SWITCH_ON, style};
+use super::{
+    Builder, Change, DESTRUCTIVE_FILL, LOCKED_OPACITY, Role, SWITCH_ON, generational, style,
+};
 
 const SECONDARY_FILL: u32 = 0x3397_979F;
 const SECONDARY_PRESSED: u32 = 0x4797_979F;
 const PRIMARY_PRESSED: u32 = 0xFF47_52C4;
 const DESTRUCTIVE_PRESSED: u32 = 0xFFA1_2D2F;
 const ON_FILL_TEXT: u32 = 0xFFFF_FFFF;
+const PICTURE_SIZE: f64 = 28.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Variant {
@@ -94,6 +97,36 @@ impl Builder<'_> {
         };
 
         self.children(button, &[text]);
+        button
+    }
+
+    /// A button that is only a picture in its own colours; `label` names it for screen readers.
+    pub(super) fn picture_button(&mut self, key: &[u8], label: &[u8], picture: &[u8]) -> i32 {
+        let properties = self.properties;
+        let identifier = [b"astral.row.".as_slice(), key].concat();
+        let side = Size::Small.height();
+        let button = self.node(b"view", 9);
+        self.out
+            .prop_string(properties.accessibility_id, &identifier);
+        self.out.prop_string(properties.accessibility_label, label);
+        self.out.prop_string(properties.align, b"center");
+        self.out.prop_string(properties.justify, b"center");
+        self.out.prop_number(properties.width, side);
+        self.out.prop_number(properties.height, side);
+        self.events(properties.on, b"press");
+        self.out.prop_string(properties.role, b"button");
+        self.out.prop_number(properties.shrink, 0.0);
+        let shown = self.clone_role(
+            Role::RowIcon,
+            &[
+                Change::text(properties.uri, &generational(picture)),
+                Change::number(properties.width, PICTURE_SIZE),
+                Change::number(properties.height, PICTURE_SIZE),
+                Change::drop(properties.margin),
+                Change::drop(properties.tint),
+            ],
+        );
+        self.children(button, &[shown]);
         button
     }
 
