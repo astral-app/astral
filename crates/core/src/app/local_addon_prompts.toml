@@ -60,10 +60,12 @@ description = "the name of the channel, empty when the wish names none"
 
 [incoming.schema.properties.words]
 type = "array"
-items = { type = "string" }
 minItems = 0
 maxItems = 6
 description = "words the message must contain"
+
+[incoming.schema.properties.words.items]
+type = "string"
 
 [incoming.schema.properties.place]
 type = "string"
@@ -156,7 +158,10 @@ description = "HH:MM, 24 hours"
 type = "array"
 minItems = 1
 maxItems = 3
-items = { type = "string", enum = ["notify", "banner", "vibrate", "chime", "read_aloud", "send_message", "other"] }
+
+[every_day.schema.properties.actions.items]
+type = "string"
+enum = ["notify", "banner", "vibrate", "chime", "read_aloud", "send_message", "other"]
 
 [every_day.schema.properties.text]
 type = "string"
@@ -176,7 +181,10 @@ required = ["actions", "text"]
 type = "array"
 minItems = 1
 maxItems = 3
-items = { type = "string", enum = ["banner", "vibrate", "chime", "read_aloud"] }
+
+[app_opens.schema.properties.actions.items]
+type = "string"
+enum = ["banner", "vibrate", "chime", "read_aloud"]
 
 [app_opens.schema.properties.text]
 type = "string"
