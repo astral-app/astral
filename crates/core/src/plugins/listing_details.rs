@@ -61,7 +61,7 @@ pub struct Sample {
 pub enum State {
     Loading,
     Failed,
-    Ready(Details),
+    Ready(Box<Details>),
 }
 
 static PAGES_READ: Mutex<BTreeMap<String, State>> = Mutex::new(BTreeMap::new());
@@ -113,7 +113,7 @@ pub fn state(key: &str, loaded: impl FnOnce() + Send + 'static) -> State {
                 crate::network::http::fetch_https(&page, MAX_PAGE_BYTES)
             })
             .and_then(|contents| parse(&contents))
-            .map_or(State::Failed, State::Ready);
+            .map_or(State::Failed, |details| State::Ready(Box::new(details)));
         pages().insert(key, found);
         loaded();
     });
