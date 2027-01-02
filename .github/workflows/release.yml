@@ -81,7 +81,7 @@ jobs:
             echo "previous=$previous"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Tag the commit and open its draft release
+      - name: Open a draft release for the commit
         id: draft
         env:
           COMMIT: ${{ inputs.commit || github.sha }}
@@ -93,11 +93,7 @@ jobs:
           repository="repos/${GITHUB_REPOSITORY}"
           gh api --paginate "$repository/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .id" |
             while read -r stale; do gh api -X DELETE "$repository/releases/$stale" --silent; done
-          if gh api "$repository/git/ref/tags/${tag}" --silent 2>/dev/null; then
-            gh api -X DELETE "$repository/git/refs/tags/${tag}" --silent
-          fi
-          gh api "$repository/git/refs" -f ref="refs/tags/${tag}" -f sha="$COMMIT" --silent
-          release="$(gh api "$repository/releases" -f tag_name="$tag" -f name="astral ${VERSION}" -F draft=true -F prerelease=true --jq .id)"
+          release="$(gh api "$repository/releases" -f tag_name="$tag" -f target_commitish="$COMMIT" -f name="astral ${VERSION}" -F draft=true -F prerelease=true --jq .id)"
           echo "release=$release" >> "$GITHUB_OUTPUT"
 
   tested:
@@ -190,6 +186,7 @@ jobs:
         timeout-minutes: 15
         env:
           GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit || github.sha }}
           OLDER_BUILDS: 3
           TAG: v${{ needs.label.outputs.version }}
         run: |-
@@ -199,7 +196,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/contents/packages/release/discord-ios.toml?ref=$1" \
               -H "Accept: application/vnd.github.raw" < /dev/null | sed -n 's/^build = "\(.*\)"$/\1/p'
           }
-          seen=" $(discord_build "$TAG") "
+          seen=" $(discord_build "$COMMIT") "
           older=()
           while read -r tag; do
             if [ "${#older[@]}" -ge "$((OLDER_BUILDS * 2))" ]; then
@@ -291,6 +288,7 @@ jobs:
       - name: Describe the release
         id: release
         env:
+          COMMIT: ${{ inputs.commit || github.sha }}
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.label.outputs.version }}
           PREVIOUS: ${{ needs.label.outputs.previous }}
@@ -320,6 +318,11 @@ jobs:
           astral sbom --version "$VERSION" --output "sbom/${release}.cdx.json"
           cp "sbom/${release}.cdx.json" assets/
           uploads+=("assets/${release}.cdx.json")
+          repository="repos/${GITHUB_REPOSITORY}"
+          if gh api "$repository/git/ref/tags/$TAG" --silent 2>/dev/null; then
+            gh api -X DELETE "$repository/git/refs/tags/$TAG" --silent
+          fi
+          gh api "$repository/git/refs" -f ref="refs/tags/$TAG" -f sha="$COMMIT" --silent
           gh release edit "$TAG" --draft --prerelease --verify-tag --title "astral ${VERSION}" --notes "$notes"
           gh release upload "$TAG" --clobber "${uploads[@]}"
           ipa="assets/${release}.ipa"
@@ -515,5 +518,7 @@ jobs:
           repository="repos/${GITHUB_REPOSITORY}"
           if [ "$(gh api "$repository/releases/$RELEASE" --jq .draft)" = "true" ]; then
             gh api -X DELETE "$repository/releases/$RELEASE" --silent
-            gh api -X DELETE "$repository/git/refs/tags/$TAG" --silent
+            if gh api "$repository/git/ref/tags/$TAG" --silent 2>/dev/null; then
+              gh api -X DELETE "$repository/git/refs/tags/$TAG" --silent
+            fi
           fi
