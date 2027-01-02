@@ -75,18 +75,10 @@ enum = ["anywhere", "direct_messages", "servers", "mentions_me"]
 type = "array"
 minItems = 1
 maxItems = 3
-items = { type = "string", enum = [
-	"notify",
-	"banner",
-	"vibrate",
-	"chime",
-	"read_aloud",
-	"hide",
-	"reply",
-	"delete",
-	"translate",
-	"other",
-] }
+
+[incoming.schema.properties.actions.items]
+type = "string"
+enum = ["notify", "banner", "vibrate", "chime", "read_aloud", "hide", "reply", "delete", "translate", "other"]
 
 [outgoing]
 rules = '''
