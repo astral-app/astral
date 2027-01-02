@@ -350,6 +350,16 @@ pub fn model(key: &str) -> Page {
     let card = listing_card(&package, kind);
     let mut first = first_rows(&card, kind, identifier);
     first.extend(listing_details::has_page(&package).then(copy_link_row));
+
+    if ![PLUGIN, BUNDLE].contains(&kind) && installed_version(identifier, kind).is_some() {
+        first.push(row(
+            UNINSTALL,
+            tr("ASTRAL_UNINSTALL"),
+            "res://ic_mana_trash",
+            ROW_DANGER,
+        ));
+    }
+
     let mut sections = vec![section("", first)];
     let mut shown = Vec::new();
     let listed = market_listings();
@@ -397,16 +407,6 @@ pub fn model(key: &str) -> Page {
         &listed,
     ));
     sections.extend(listing_details::has_page(&package).then(website_section));
-
-    if ![PLUGIN, BUNDLE].contains(&kind) && installed_version(identifier, kind).is_some() {
-        let uninstall = row(
-            UNINSTALL,
-            tr("ASTRAL_UNINSTALL"),
-            "res://ic_mana_trash",
-            ROW_DANGER,
-        );
-        sections.push(section(tr("ASTRAL_MANAGE"), vec![uninstall]));
-    }
 
     let mut result = page(&listing_texts::name(&package), sections);
     result.pictures = shown;
