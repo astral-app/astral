@@ -293,7 +293,7 @@ fn follow_drag(touches: &NSArray<AnyObject>) {
         MOVED => {
             let nothing: *const AnyObject = core::ptr::null();
             let point: CGPoint = unsafe { msg_send![&*touch, locationInView: nothing] };
-            Touch::Moved(point.y as f32)
+            Touch::Moved([point.x as f32, point.y as f32])
         }
         ENDED => Touch::Up,
         CANCELLED => Touch::Cancelled,

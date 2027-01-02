@@ -1820,8 +1820,19 @@ fn wanted_control(lua: &mut Lua, call: &str) -> Result<(String, bool), String> {
 }
 
 pub fn send_event(lua: &mut Lua) -> Outcome {
+    use crate::wire::send_event::Wanted;
+
     lua.require_permission(Capability::UiPress)?;
-    let (wanted, prefix) = wanted_control(lua, "astral.ui.send_event")?;
+
+    let wanted = if lua.kind(1) == lua::Type::String {
+        let (identifier, is_prefix) = wanted_control(lua, "astral.ui.send_event")?;
+        Wanted::Identifier {
+            identifier,
+            is_prefix,
+        }
+    } else {
+        Wanted::Node(node_at(lua, 1).map_err(|problem| format!("astral.ui.send_event: {problem}"))?)
+    };
     let event = lua.check_text(2)?;
 
     let payload = if lua.kind(3) == lua::Type::Table {
@@ -1832,7 +1843,7 @@ pub fn send_event(lua: &mut Lua) -> Outcome {
 
     push_sent(
         lua,
-        crate::wire::send_event::send(&wanted, prefix, &event, &payload),
+        crate::wire::send_event::send(&wanted, &event, &payload),
     )
 }
 
@@ -3834,7 +3845,9 @@ pub(super) fn node_at(lua: &mut Lua, index: c_int) -> Result<i32, String> {
 
     i32::try_from(id)
         .ok()
-        .filter(|id| crate::wire::children::node_record(*id).is_some())
+        .filter(|id| {
+            crate::wire::children::node_record(*id).is_some() || crate::wire::regions::draws(*id)
+        })
         .ok_or_else(|| format!("unknown node {id}"))
 }
 

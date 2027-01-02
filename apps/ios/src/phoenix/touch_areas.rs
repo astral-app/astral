@@ -1,4 +1,4 @@
-use astral_core::app::touch_area::{self, Area, Finger, PREFIX, Phase};
+use astral_core::app::touch_area::{self, Area, Finger, Phase};
 use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -36,7 +36,7 @@ fn area_at(touch: &AnyObject) -> Option<Area> {
     let view: Option<Retained<AnyObject>> = unsafe { msg_send![touch, view] };
 
     ancestors(&*view?).find_map(|view| {
-        let identifier = identifier_of(&view).filter(|name| name.starts_with(PREFIX))?;
+        let identifier = identifier_of(&view).filter(|name| touch_area::is_area(name))?;
         let bounds: CGRect = unsafe { msg_send![&*view, bounds] };
         let window: *const AnyObject = core::ptr::null();
         let frame: CGRect = unsafe { msg_send![&*view, convertRect: bounds, toView: window] };

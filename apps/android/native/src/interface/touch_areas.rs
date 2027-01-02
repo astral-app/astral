@@ -1,4 +1,4 @@
-use astral_core::app::touch_area::{self, Area, Finger, PREFIX, Phase};
+use astral_core::app::touch_area::{self, Area, Finger, Phase};
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JIntArray, JObject, JValue};
@@ -96,7 +96,7 @@ fn fingers(env: &mut Env, event: &JObject, action: i32, density: f64) -> Result<
 
 /// Reads the place of a view on the screen when its identifier says that it asks for touches.
 pub fn area(env: &mut Env, view: &JObject, identifier: &str, density: f64) -> Result<Option<Area>> {
-    if !identifier.starts_with(PREFIX) {
+    if !touch_area::is_area(identifier) {
         return Ok(None);
     }
 

@@ -58,3 +58,21 @@ fn the_discord_language_leads_the_preferred_list() {
     assert_eq!(discord_locale::restore(&state).as_deref(), Some("en-US"));
     std::fs::remove_dir_all(&state).unwrap();
 }
+
+#[test]
+fn saved_settings_answer_until_discord_sends_the_account_s_own() {
+    const THEME: [u32; 2] = [13, 1];
+    const ASH: u8 = 3;
+    const ONYX: u8 = 4;
+
+    settings_override::start_from(&[0x6A, 2, 8, ASH]);
+    assert_eq!(settings_override::current_varint(&THEME), Some(ASH.into()));
+    assert!(!settings_override::redispatch());
+
+    let mut ready = json!({ "user_settings_proto": encode_base64(&[0x6A, 2, 8, ONYX]) });
+    assert!(!settings_override::rewrite_event("READY", &mut ready));
+    assert_eq!(settings_override::current_varint(&THEME), Some(ONYX.into()));
+
+    settings_override::start_from(&[0x6A, 2, 8, ASH]);
+    assert_eq!(settings_override::current_varint(&THEME), Some(ONYX.into()));
+}

@@ -4,7 +4,7 @@ use astral_wire::children::wire_expand_child_edits;
 use astral_wire::format::{MAX_SPANS, Span, wire_scan};
 use astral_wire::out::Out;
 use astral_wire::properties::{NAMES, current, resolve_names};
-use astral_wire::send_event::{Refusal, is_supported, send, set_sender};
+use astral_wire::send_event::{Refusal, Wanted, is_supported, send, set_sender};
 use serde_json::{Value, json};
 
 const LONG_PRESS: u16 = 1000;
@@ -64,8 +64,10 @@ fn long_press(identifier: &str, payload: &Value) -> Result<(), Refusal> {
     let is_prefix = identifier.ends_with('*');
 
     send(
-        identifier.trim_end_matches('*'),
-        is_prefix,
+        &Wanted::Identifier {
+            identifier: identifier.trim_end_matches('*').to_owned(),
+            is_prefix,
+        },
         "longPress",
         payload,
     )
@@ -124,8 +126,22 @@ fn an_event_reaches_only_elements_that_listen_and_are_not_guarded() {
         );
     }
 
+    for (node, answer) in [
+        (11, Ok(())),
+        (12, Err(Refusal::NotListened)),
+        (13, Err(Refusal::OffLimits)),
+        (99, Err(Refusal::Missing)),
+    ] {
+        assert_eq!(
+            send(&Wanted::Node(node), "longPress", &Value::Null),
+            answer,
+            "{node}"
+        );
+    }
+
     let sent = SENT.lock().unwrap().clone();
-    assert_eq!(sent.len(), 3);
+    assert_eq!(sent.len(), 4);
+    assert_eq!(sent[3], sent[0], "the same element by its node");
     assert_eq!(sent[0], [1, 1, 11, 0, 0, 0, 0xE8, 0x03]);
     assert_eq!(
         sent[1],

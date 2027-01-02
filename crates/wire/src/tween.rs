@@ -605,7 +605,12 @@ pub fn astral_wire_tweens_active() -> c_int {
 }
 
 /// The milliseconds until a tween has something to send, 0 for the next frame, or `None` while nothing moves.
+/// Regions and springs an addon changed go out with the next frame as well.
 pub fn wait_ms(now: f64) -> Option<f64> {
+    if super::regions::dirty() || super::springs::pending() {
+        return Some(0.0);
+    }
+
     let tweens = TWEENS.lock().ok()?;
 
     tweens

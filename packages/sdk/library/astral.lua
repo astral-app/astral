@@ -1748,8 +1748,8 @@ function astral.ui.image_rewrite(prefix, rewrite) end
 ---@param options? { after?: integer, label?: string, string?: string }
 ---@return boolean pressed
 function astral.ui.press(identifier, options) end
----Sends one of Discord's elements an event it listens to, as if the person had done it, such as `longPress`, `rowLongPress`, `dismiss` or `pageSelect`. Takes the newest element with this accessibility id, or one starting with it when it ends in "*". `payload` holds what the event carries, by the names `astral.ui.on` gives it, such as `{ index = 2 }`. Addons that listen with `astral.ui.on` don't hear it. Elements for buying things, passwords and ending an account are off limits. Answers false and why when it wasn't sent: "missing", "not_listened", "off_limits", "payload" or "unsupported". On iOS it arrives with the next event Discord gets, up to a few seconds later while nothing is touched, and needs API 0.41.0, so ask `astral.supports("ui.send_event")`. Needs `ui.press`; API 0.27.0.
----@param identifier string
+---Sends one of Discord's elements an event it listens to, as if the person had done it, such as `longPress`, `rowLongPress`, `dismiss` or `pageSelect`. Takes the newest element with this accessibility id, or one starting with it when it ends in "*". `payload` holds what the event carries, by the names `astral.ui.on` gives it, such as `{ index = 2 }`. Addons that listen with `astral.ui.on` don't hear it. Elements for buying things, passwords and ending an account are off limits. Answers false and why when it wasn't sent: "missing", "not_listened", "off_limits", "payload" or "unsupported". On iOS it needs API 0.41.0, and before 0.45.0 it arrives up to a few seconds later while nothing is touched, so ask `astral.supports("ui.send_event")`. Needs `ui.press`; API 0.27.0. From API 0.45.0 it also takes a node, such as a list that answers for its rows and has no id of its own.
+---@param identifier string|integer|astral.ViewNode
 ---@param event string
 ---@param payload? table<string, any>
 ---@return boolean sent
@@ -2091,8 +2091,17 @@ function astral.ui.show(selector) end
 ---@field y number points from the node's top edge
 ---@field time number milliseconds since the first finger came down
 
+---@class astral.ScrollPlace
+---@field offset number how far the list is scrolled from its top or left edge, in points; negative while it is pulled past it
+---@field viewport number how high the part on screen is, in points
+---@field content number how high everything in it is, in points
+---@field done boolean true once it came to rest; always false for an "hscroll"
+
 ---@class astral.NodeDrag
 ---@field offset number how far down the finger is from where it was held, in points; negative above it
+---@field across number how far to the right of it the finger is, negative to the left; API 0.45.0
+---@field x? number where the finger is across the screen, in points, once it moved; API 0.45.0
+---@field y? number where the finger is down the screen, in points, once it moved; API 0.45.0
 ---@field done boolean the finger let go
 ---@class astral.InsertNode
 ---@field type? astral.InsertNodeType
@@ -2123,13 +2132,18 @@ function astral.ui.show(selector) end
 ---@field weight? integer font weight from 100 to 900; bold is 600
 ---@field action? string passed to on_press when the node is tapped
 ---@field long_action? string passed to on_press when the node is long-pressed (API 0.2.0)
----@field drag_action? string passed to on_press with an `astral.NodeDrag` when the node is held, each time the finger then moves up or down, and once it lets go; the list around it stays still. `long_action` is then sent when the finger lets go without having moved; API 0.41.0
+---@field drag_action? string passed to on_press with an `astral.NodeDrag` when the node is held, each time the finger then moves, and once it lets go; the list around it stays still. `long_action` is then sent when the finger lets go without having moved; API 0.41.0
 ---@field label? string what VoiceOver and TalkBack read for the node; API 0.1.25
----@field value? number a slider's starting position, 0 to 1; API 0.1.22
+---@field value? number|string a slider's starting position, 0 to 1; API 0.1.22. The text an `input` of a region starts with; API 0.45.0
 ---@field steps? integer a slider's number of stops, 100 by default; API 0.1.22
 ---@field kind? astral.PhoenixKind|string a `native` node's Phoenix view type, such as "ring"; API 0.1.22
 ---@field props? astral.PhoenixProps a `native` node's Phoenix properties by name; API 0.1.22
 ---@field placeholder? string an `input` node's hint while empty; its `action` gets the text when submitted or when a node in the same build with the same `action` is tapped, and astral keeps what was typed across rebuilds; API 0.10.0
+---@field touch? boolean a view of a region gets every finger on it, as in a sheet: `on_press(action, touches)` runs with the new `astral.Touch`es, and without them for a screen reader; API 0.45.0
+---@field watch? boolean like `touch`, but the views inside keep their presses, holds and scrolling, as for a swipe across a list; API 0.45.0
+---@field change_action? string passed to on_press with the text of an `input` each time it changes; regions only, API 0.45.0
+---@field scroll_action? string passed to on_press with an `astral.ScrollPlace` as a `native` node of the kind "scroll" or "hscroll" moves; regions only, API 0.45.0
+---@field key? string names a node of a region among its siblings, so that `update` keeps it, with its scrolling, its text and its motion, and `region:node(key)` finds it; API 0.45.0
 ---@field pulse? number fades the node in and out forever, one cycle every this many milliseconds (200 to 10000)
 ---@field pulse_delay? number milliseconds the pulse is offset by, to stagger several nodes
 ---@field animate? astral.InsertMotion starts the node at these values and moves it to rest each time astral builds it (API 0.2.0)
@@ -2146,7 +2160,7 @@ function astral.ui.show(selector) end
 ---@param on_press? fun(node: astral.PatchTarget, action: string, value?: number) `value` is a slider's new position
 ---@return astral.Registration
 function astral.ui.insert(selector, build, on_press) end
----Puts rows first in the list that holds them, in your order; the others keep Discord's. `keys` are what follows `prefix` in the accessibility ids of the rows, or of an element inside them, such as channel ids for "dm.row:". Discord draws every row of that list while it has an order. An empty list gives the rows back. Lists whose rows Discord finds by place, such as messages, can't be ordered. At most 8 per plugin. Needs `ui.patch`; API 0.41.0.
+---Puts rows first in the list that holds them, in your order; the others keep Discord's. `keys` are what follows `prefix` in the accessibility ids of the rows, or of an element inside them, such as channel ids for "dm.row:". Discord draws every row of that list while it has an order. An empty list gives the rows back. Lists whose rows Discord finds by place, such as messages or the server list, keep Discord's order, but from API 0.45.0 their rows are all drawn too, so that `send_event` reaches every one. At most 8 per plugin. Needs `ui.patch`; API 0.41.0.
 ---@param prefix string accessibility id prefix, 3 to 95 characters
 ---@param keys string[] at most 1000
 function astral.ui.order_rows(prefix, keys) end
@@ -2157,12 +2171,13 @@ function astral.ui.row_keys(prefix) end
 ---@class astral.Region
 ---@field update fun(self: astral.Region, tree: astral.InsertNode|astral.InsertNode[]) redraws every copy of the region
 ---@field remove fun(self: astral.Region) takes the region away everywhere
+---@field node fun(self: astral.Region, key: string): integer? the node with this `key` in the newest copy on screen, for `astral.ui.animate`; nil while none is shown; API 0.45.0
 
 ---@class astral.RegionOptions
 ---@field position? astral.InsertPosition where the region goes among the anchor's children
----@field on_press? fun(action: string, value?: number) called when a node with an `action` is pressed
+---@field on_press? fun(action: string, value?: any) called when a node with an `action` is pressed; `value` is an `input`'s text, an `astral.NodeDrag` or the list of touches
 
----Puts a whole region, up to 4096 nodes, under every node whose accessibility id starts with `anchor`. The tree is kept until `update`; Lua does not run per node. Needs `ui.insert`; at most 8 per plugin; API 0.5.0.
+---Puts a whole region, up to 4096 nodes, under every node whose accessibility id starts with `anchor`. The tree is kept until `update`, which sends only what changed; Lua does not run per node. Needs `ui.insert`; at most 8 per plugin; API 0.5.0.
 ---@param anchor string accessibility id prefix, 3 to 95 characters
 ---@param tree astral.InsertNode|astral.InsertNode[]
 ---@param options? astral.RegionOptions
@@ -2259,9 +2274,10 @@ function astral.ui.screen() end
 ---@field appearance "dark" | "light" the system appearance
 ---@field follows_system boolean true when Discord's theme follows the system appearance
 ---@field tokens table<string, integer> each mana token, such as `BACKGROUND_BASE_LOWEST`, as 0xAARRGGBB for `scheme`
----Discord's current colour scheme and the mana token colours it resolves to. `astral.Event.AppearanceChange` fires when the system appearance or Discord's theme changes. API 0.2.0.
+---Discord's current colour scheme and the mana token colours it resolves to. `astral.Event.AppearanceChange` fires when the system appearance or Discord's theme changes. API 0.2.0. With the accessibility id of an element on screen, such as `astral.Seam.UserPanel`, the scheme is the one that element is drawn with: a gradient or a server's own theme may be dark while the setting is light. API 0.45.0.
+---@param element? string
 ---@return astral.Theme
-function astral.ui.theme() end
+function astral.ui.theme(element) end
 
 astral.files = {}
 ---Opens the system document picker. The callback gets `{ name, data }` for a file up to 1 MiB, or with `options.handle` (API 0.2.0) `{ name, size, handle }` for a file up to 1 GiB kept on disk until `release` or the plugin stops. Needs `files.read`.

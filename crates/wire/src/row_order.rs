@@ -372,7 +372,6 @@ fn holds_ordered_rows(state: &mut State, list: i32, record: &NodeRecord) -> bool
     }
 
     let holds = record.kind == LIST
-        && !is_pressed_by_place(record)
         && children::discord_children(list).iter().any(|row| {
             state
                 .orders

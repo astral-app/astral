@@ -12,22 +12,29 @@ const HELD_STILL_WITHIN: f32 = 8.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Touch {
     Down,
-    /// How far down the screen the finger is, in points.
-    Moved(f32),
+    /// How far across and down the screen the finger is, in points.
+    Moved([f32; 2]),
     Up,
     Cancelled,
 }
 
+/// Where the finger is on the screen, once it moved, and how far that is from where the drag began.
+#[derive(Clone, Copy, Default)]
+struct Place {
+    at: Option<[f32; 2]>,
+    offset: [f32; 2],
+}
+
 enum Step {
-    Offset(f32),
-    Done { offset: f32, is_hold: bool },
+    Moved(Place),
+    Done { place: Place, is_hold: bool },
 }
 
 struct Drag {
     steps: Sender<Step>,
-    from: Option<f32>,
-    offset: f32,
-    reported: f32,
+    from: Option<[f32; 2]>,
+    place: Place,
+    reported: [f32; 2],
     has_moved: bool,
 }
 
@@ -46,20 +53,29 @@ fn finger() -> MutexGuard<'static, Finger> {
     FINGER.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-impl Drag {
-    fn moved(&mut self, y: f32) {
-        self.offset = y - *self.from.get_or_insert(y);
-        self.has_moved |= self.offset.abs() >= HELD_STILL_WITHIN;
+fn distance(from: [f32; 2], to: [f32; 2]) -> f32 {
+    (to[0] - from[0]).hypot(to[1] - from[1])
+}
 
-        if (self.offset - self.reported).abs() >= REPORTED_EVERY {
-            self.reported = self.offset;
-            let _ = self.steps.send(Step::Offset(self.offset));
+impl Drag {
+    fn moved(&mut self, at: [f32; 2]) {
+        let from = *self.from.get_or_insert(at);
+        let offset = [at[0] - from[0], at[1] - from[1]];
+        self.place = Place {
+            at: Some(at),
+            offset,
+        };
+        self.has_moved |= distance([0.0; 2], offset) >= HELD_STILL_WITHIN;
+
+        if distance(self.reported, offset) >= REPORTED_EVERY {
+            self.reported = offset;
+            let _ = self.steps.send(Step::Moved(self.place));
         }
     }
 
     fn finish(self, was_cancelled: bool) {
         let _ = self.steps.send(Step::Done {
-            offset: self.offset,
+            place: self.place,
             is_hold: !self.has_moved && !was_cancelled,
         });
     }
@@ -67,25 +83,30 @@ impl Drag {
 
 /// Runs the addon's calls in order, off the thread that draws, and skips offsets it is too slow for.
 fn report(identifier: &str, steps: &Receiver<Step>) {
-    let tell = |offset: f32, done: bool| {
-        crate::lua::host::nodes::drag_inserted_node(identifier, f64::from(offset), done);
+    let tell = |place: Place, done: bool| {
+        crate::lua::host::nodes::drag_inserted_node(
+            identifier,
+            place.at.map(|at| at.map(f64::from)),
+            place.offset.map(f64::from),
+            done,
+        );
     };
 
-    tell(0.0, false);
+    tell(Place::default(), false);
 
     while let Ok(first) = steps.recv() {
         let mut latest = first;
 
-        while matches!(latest, Step::Offset(_))
+        while matches!(latest, Step::Moved(_))
             && let Ok(next) = steps.try_recv()
         {
             latest = next;
         }
 
         match latest {
-            Step::Offset(offset) => tell(offset, false),
-            Step::Done { offset, is_hold } => {
-                tell(offset, true);
+            Step::Moved(place) => tell(place, false),
+            Step::Done { place, is_hold } => {
+                tell(place, true);
 
                 if is_hold {
                     pressable::long_press(identifier);
@@ -121,8 +142,8 @@ pub fn hold(identifier: &str) -> bool {
     finger.drag = Some(Drag {
         steps,
         from: None,
-        offset: 0.0,
-        reported: 0.0,
+        place: Place::default(),
+        reported: [0.0; 2],
         has_moved: false,
     });
 
@@ -138,8 +159,8 @@ pub fn touched(touch: Touch) -> bool {
     let mut finger = finger();
     finger.is_down = matches!(touch, Touch::Down | Touch::Moved(_));
 
-    if let Touch::Moved(y) = touch {
-        return finger.drag.as_mut().map(|drag| drag.moved(y)).is_some();
+    if let Touch::Moved(at) = touch {
+        return finger.drag.as_mut().map(|drag| drag.moved(at)).is_some();
     }
 
     finger
