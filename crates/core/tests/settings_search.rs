@@ -121,3 +121,40 @@ fn one_field_finds_addons_settings_and_pages() {
     search(FIELD, "");
     reset_pages();
 }
+
+#[test]
+fn another_letter_asks_for_nothing_again() {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+
+    for method in ["plugins", "catalog", "themes"] {
+        let asked = asked.clone();
+        on_page(method, move |_, _| {
+            asked.lock().unwrap().push(method);
+            if method == "plugins" {
+                installed()
+            } else {
+                Value::Null
+            }
+        });
+    }
+
+    configure_pages(core::ptr::null(), "0.0.1");
+    let asked = || std::mem::take(&mut *asked.lock().unwrap());
+
+    for route in ["plugins", "marketplace", "updates"] {
+        model(route);
+        let mut lists = asked();
+        let count = lists.len();
+        lists.dedup();
+        assert_eq!(lists.len(), count, "{route} asked twice: {lists:?}");
+    }
+
+    search(FIELD, "b");
+    model("general");
+    assert!(!asked().is_empty());
+    search(FIELD, "bu");
+    assert!(!keys(&model("general")).is_empty());
+    assert!(asked().is_empty());
+    search(FIELD, "");
+    reset_pages();
+}
