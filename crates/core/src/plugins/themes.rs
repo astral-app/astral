@@ -105,6 +105,19 @@ fn semantic(entry: &Value, theme: &str, raw: &Value) -> u32 {
     (base & 0xFF_FFFF) | (alpha << 24)
 }
 
+fn is_light(color: u32) -> bool {
+    let [_, red, green, blue] = color.to_be_bytes().map(u16::from);
+
+    red.max(green).max(blue) + red.min(green).min(blue) > 0xFF
+}
+
+fn dark_schemes(raw: &Value, tokens: &Value) -> HashSet<u32> {
+    entries(tokens)
+        .flat_map(|(_, entry)| ["dark", "ash", "onyx"].map(|base| semantic(entry, base, raw)))
+        .filter(|color| !is_light(*color))
+        .collect()
+}
+
 pub fn theme_style(theme: &Value, raw: &Value, tokens: &Value) -> Value {
     let mut mapped: BTreeMap<u32, u32> = BTreeMap::new();
 
@@ -117,6 +130,7 @@ pub fn theme_style(theme: &Value, raw: &Value, tokens: &Value) -> Value {
     }
 
     let original = mapped.clone();
+    let on_dark = dark_schemes(raw, tokens);
 
     for (_, entry) in entries(tokens) {
         let Some(to) = original.get(&semantic(entry, "dark", raw)) else {
@@ -126,7 +140,9 @@ pub fn theme_style(theme: &Value, raw: &Value, tokens: &Value) -> Value {
         for base in ["ash", "onyx", "light"] {
             let source = semantic(entry, base, raw);
 
-            if source != 0 {
+            let turns_light = base == "light" && on_dark.contains(&source) && is_light(*to);
+
+            if source != 0 && !turns_light {
                 mapped.entry(source).or_insert(*to);
             }
         }
