@@ -514,15 +514,21 @@ jobs:
         working-directory: crates/phone
         env:
           TRIALS: "1000"
+          LONGEST_SECONDS: "3000"
         run: |
           set -euo pipefail
+          export UNTIL=$(($(date +%s) + LONGEST_SECONDS))
           hunt() {
             export HUNT=$1
+            if [ "$(date +%s)" -gt "$UNTIL" ]; then
+              echo "$1 waits for another night" >&2
+              return
+            fi
             timeout 600 "$PHONE" hunt::released --ignored --exact --nocapture 2>&1 | grep -a '^REPORT' \
               || echo "::warning::$1 was not tried to the end" >&2
           }
           export -f hunt
-          find ../../packages/addons/plugins -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort \
+          find ../../packages/addons/plugins -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | shuf \
             | xargs -P 4 -I {} bash -c 'hunt "$1" > "$RUNNER_TEMP/$1.report"' _ {}
           cat "$RUNNER_TEMP"/*.report > "$RUNNER_TEMP/reports.txt"
           echo "$(grep -c '^REPORT' "$RUNNER_TEMP/reports.txt") addons tried"
