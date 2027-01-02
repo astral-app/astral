@@ -407,6 +407,7 @@ pub struct Search {
     place: Place,
     found: Option<Effect>,
     deadline: Option<Instant>,
+    only_screen: bool,
 }
 
 impl Search {
@@ -435,6 +436,7 @@ impl Search {
             place: Place::of(simulator),
             found: None,
             deadline: None,
+            only_screen: false,
         };
 
         search.plan(0, Attempt::from_start(Vec::new()));
@@ -492,8 +494,8 @@ impl Search {
 
         Look {
             screen: (!screens::is_astrals_page(simulator)).then(|| look(simulator, &plugin)),
-            felt,
-            sent,
+            felt: if self.only_screen { Vec::new() } else { felt },
+            sent: if self.only_screen { Vec::new() } else { sent },
         }
     }
 
@@ -768,6 +770,20 @@ impl Search {
 
     pub fn finish_by(&mut self, deadline: Instant) {
         self.deadline = Some(deadline);
+    }
+
+    pub fn look_only(&mut self) {
+        self.only_screen = true;
+    }
+
+    pub fn pass_over(&mut self) {
+        let Some(found) = self.found.take() else {
+            return;
+        };
+
+        for _ in 0..MOST_DOUBTS {
+            self.doubt(&found.contrasts);
+        }
     }
 
     fn is_late(&self) -> bool {

@@ -49,6 +49,10 @@ fn key_of(addon: &Addon) -> Result<String, String> {
     hash.update(DRAWN_AS);
     hash.update(SCENE);
 
+    if let Some(steps) = previews::steps_of(addon.kind, &addon.identifier) {
+        hash.update(steps);
+    }
+
     for file in sources(addon) {
         let contents =
             std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?;
