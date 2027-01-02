@@ -103,7 +103,6 @@ fn attach_edge_swipe(host: &AnyObject) {
     outrank_native_pops(host, &swipe);
 }
 
-/// A native pop leaves astral's page stack behind, so both wait for the edge swipe to fail.
 fn outrank_native_pops(host: &AnyObject, swipe: &AnyObject) {
     let owner: Option<Retained<AnyObject>> = unsafe { msg_send![host, nextResponder] };
     let Some(navigation) =
@@ -116,7 +115,6 @@ fn outrank_native_pops(host: &AnyObject, swipe: &AnyObject) {
         sel!(interactivePopGestureRecognizer),
         sel!(interactiveContentPopGestureRecognizer),
     ] {
-        // The content pop only exists from iOS 26.
         let responds: Bool = unsafe { msg_send![&*navigation, respondsToSelector: selector] };
 
         if !responds.as_bool() {
