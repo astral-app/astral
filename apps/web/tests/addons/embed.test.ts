@@ -37,7 +37,7 @@ test('a link shows the addon, what is new and a button that opens it in astral',
 	expect(header.components[1].content).toBe(String.raw`Shows \*samples\*\.`);
 	expect(header.accessory.media.url).toBe('https://astral.llc/og/astral.sample-tile.png?v=1.2.3');
 	expect(news.content).toBe('**New in 1.2.3**\n- A first change');
-	expect(buttons.components[0].url).toBe('discord://app/astral/addon/astral.sample');
+	expect(buttons.components[0].url).toBe('https://astral.llc/addons/astral.sample?open=astral');
 });
 
 test('a theme shows its preview in its own colour', () => {

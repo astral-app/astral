@@ -163,7 +163,7 @@ pub fn theme_svg(theme: &Value) -> String {
         .map(|(swatch, place)| {
             format!(
                 "<circle cx='{}' cy='364' r='18' fill='{swatch}' stroke='#FFFFFF' stroke-opacity='.18' stroke-width='2'/>",
-                1128 - place * 48
+                1020 - place * 48
             )
         })
         .collect();
