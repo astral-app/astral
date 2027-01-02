@@ -49,6 +49,8 @@ icu_locale_core = { version = "2", default-features = false, features = ["alloc"
 icu_properties = { version = "2", default-features = false, features = ["compiled_data"] }
 icu_provider = { version = "2", default-features = false, features = ["alloc", "baked"] }
 indexmap = { version = "2", features = ["serde"] }
+jiff = { version = "1" }
+jiff-core = { version = "1", default-features = false, features = ["std", "tz-fat"] }
 litemap = { version = "0.8", default-features = false, features = ["alloc"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 lzma-rust2 = { version = "0.27" }
@@ -147,6 +149,8 @@ icu_locale_core = { version = "2", default-features = false, features = ["alloc"
 icu_properties = { version = "2", default-features = false, features = ["compiled_data"] }
 icu_provider = { version = "2", default-features = false, features = ["alloc", "baked"] }
 indexmap = { version = "2", features = ["serde"] }
+jiff = { version = "1" }
+jiff-core = { version = "1", default-features = false, features = ["std", "tz-fat"] }
 litemap = { version = "0.8", default-features = false, features = ["alloc"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 lzma-rust2 = { version = "0.27" }

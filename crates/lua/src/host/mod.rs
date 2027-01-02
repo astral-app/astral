@@ -53,6 +53,7 @@ mod message_lists;
 mod message_originals;
 mod message_preview;
 pub mod motion;
+mod named_zone;
 pub mod native_rules;
 pub mod nodes;
 pub mod notes;
