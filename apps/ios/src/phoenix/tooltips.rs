@@ -13,7 +13,7 @@ use objc2_foundation::NSString;
 use objc2_ui_kit::UIEdgeInsets;
 
 use astral_core::app;
-use astral_core::render::tooltip::{self, AstralTooltipRect};
+use astral_core::render::tooltip::{self, AstralTooltipRect, HeldKeyboard};
 
 use crate::phoenix::image::window;
 use crate::runtime::core_graphics::{Bezier, color_of, rgb, shape_layer};
@@ -58,6 +58,7 @@ thread_local! {
     static TOOLTIP: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
     static OPENING_TOUCH: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
     static KEEP_KEYBOARD_UNTIL: Cell<f64> = const { Cell::new(0.0) };
+    static HELD_KEYBOARD: Cell<HeldKeyboard> = const { Cell::new(HeldKeyboard::from(0.0, 0.0)) };
 }
 
 fn is_pressable(view: &AnyObject) -> bool {
@@ -153,6 +154,8 @@ fn dismiss_tooltip() {
 
 pub fn astral_note_touch(touch: &AnyObject) {
     let phase: isize = unsafe { msg_send![touch, phase] };
+    let nothing: *const AnyObject = core::ptr::null();
+    let point: CGPoint = unsafe { msg_send![touch, locationInView: nothing] };
 
     let is_opening = || {
         OPENING_TOUCH.with_borrow(|opening| {
@@ -169,9 +172,8 @@ pub fn astral_note_touch(touch: &AnyObject) {
             dismiss_tooltip();
         }
 
-        let nothing: *const AnyObject = core::ptr::null();
-        let point: CGPoint = unsafe { msg_send![touch, locationInView: nothing] };
         LAST_TOUCH.set(point);
+        HELD_KEYBOARD.set(HeldKeyboard::from(point.x, point.y));
         let view: Option<Retained<AnyObject>> = unsafe { msg_send![touch, view] };
         let anchor =
             view.and_then(|view| tap_anchor(&view).or_else(|| nearby_tap_view(&view, point)));
@@ -180,7 +182,11 @@ pub fn astral_note_touch(touch: &AnyObject) {
     }
 
     if ANCHOR.with_borrow(|anchor| anchor.as_ref().and_then(Weak::load).is_some()) && is_opening() {
-        KEEP_KEYBOARD_UNTIL.set(unsafe { CFAbsoluteTimeGetCurrent() } + KEYBOARD_GUARD);
+        let mut held = HELD_KEYBOARD.get();
+        let now = unsafe { CFAbsoluteTimeGetCurrent() };
+        let is_tap = held.taps_at(point.x, point.y);
+        KEEP_KEYBOARD_UNTIL.set(if is_tap { now + KEYBOARD_GUARD } else { now });
+        HELD_KEYBOARD.set(held);
     }
 }
 
