@@ -828,6 +828,10 @@ impl Builder<'_> {
         self.children(bottom, &bottom_children);
         let mut card_children = vec![top, bottom];
 
+        if let Some(preview) = &card.preview {
+            card_children.push(self.card_preview(preview));
+        }
+
         if let Some(tags) = tags.filter(|_| tags_below) {
             let row = self.node(b"view", 1);
             self.out.prop_string(properties.direction, b"row");

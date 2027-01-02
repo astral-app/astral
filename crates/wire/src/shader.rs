@@ -10,6 +10,7 @@ use super::tag::Tag;
 /// What the host looks for when it draws the shader itself.
 pub const VIEW: &str = "astral-shader";
 
+pub const SAMPLE: &str = "astral-shader-sample";
 const KIND: &[u8] = b"shader";
 const HOST_DRAWS: bool = cfg!(target_os = "android");
 const PROPERTIES: u16 = 5;
@@ -99,6 +100,7 @@ struct Shown {
 }
 
 static SHOWN: Mutex<Option<Painting>> = Mutex::new(None);
+static SAMPLED: Mutex<Option<Painting>> = Mutex::new(None);
 static CREATED: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 static CLOCKS: Mutex<Vec<Shown>> = Mutex::new(Vec::new());
 
@@ -181,7 +183,26 @@ pub fn create(out: &mut Out, node: i32, painting: &Painting) {
 }
 
 pub fn forget(node: i32) {
-    clocks().retain(|shown| shown.node != node);
+    forget_all(&[node]);
+}
+
+pub fn forget_all(nodes: &[i32]) {
+    clocks().retain(|shown| !nodes.contains(&shown.node));
+}
+
+pub fn draws_in_pages() -> bool {
+    !HOST_DRAWS && supported()
+}
+
+pub fn sample(painting: Option<Painting>) {
+    *SAMPLED.lock().unwrap_or_else(PoisonError::into_inner) = painting;
+}
+
+pub fn sampled() -> Option<Painting> {
+    SAMPLED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
 }
 
 /// The studio's own view moves the shader, so a frame there does not redraw the whole phone.

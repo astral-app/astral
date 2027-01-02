@@ -120,6 +120,8 @@ pub struct Card {
     pub action_picture: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub action_key: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub preview: String,
     pub menu: bool,
     pub on: bool,
     pub failed: bool,

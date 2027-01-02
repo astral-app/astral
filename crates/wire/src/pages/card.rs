@@ -14,6 +14,9 @@ const AUTHORS_LINE: f64 = 18.0;
 pub(super) const HEADING_GAP: f64 = TILE_SIZE - TITLE_LINE - AUTHORS_LINE;
 
 const AVATAR_SIZE: f64 = 18.0;
+const PREVIEW_HEIGHT: f64 = 130.0;
+const PREVIEW_RADIUS: f64 = 12.0;
+const PREVIEW_MARGIN: f32 = 6.0;
 
 /// Unbound dims a failed addon's whole card.
 pub(super) const FAILED_OPACITY: f64 = 0.5;
@@ -57,6 +60,20 @@ impl Builder<'_> {
 
     pub(super) fn version_tag(&mut self, text: &[u8]) -> i32 {
         self.addon_tag(text, TagVariant::Muted)
+    }
+
+    pub(super) fn card_preview(&mut self, source: &[u8]) -> i32 {
+        let properties = self.properties;
+        let preview = self.node(b"image", 7);
+        self.out.prop_string(properties.uri, source);
+        self.out.prop_string(properties.width, b"fill");
+        self.out.prop_number(properties.height, PREVIEW_HEIGHT);
+        self.out.prop_number(properties.radius, PREVIEW_RADIUS);
+        self.out.prop_string(properties.scale, b"fill");
+        self.long(properties.background, TRANSLUCENT_FILL);
+        self.out
+            .prop_quad(properties.margin, [0.0, PREVIEW_MARGIN, 0.0, 0.0]);
+        preview
     }
 
     fn avatar(&mut self, source: &[u8], first: bool) -> i32 {

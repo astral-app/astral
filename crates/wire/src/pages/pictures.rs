@@ -1,5 +1,8 @@
+use crate::shader::{self, Painting};
+
 use super::{AstralPageSpec, Builder, SUBTLE_BORDER, list, style, text_or_empty};
 
+const SAMPLE_BACKGROUND: u32 = 0xFF11_1214;
 const MAX_PICTURES: usize = 60;
 const GAP: f64 = 12.0;
 const RADIUS: f64 = 12.0;
@@ -30,12 +33,26 @@ pub(super) fn pictures_of(spec: &AstralPageSpec) -> Vec<Picture> {
         .collect()
 }
 
+fn sampled(picture: &Picture) -> Option<Painting> {
+    (picture.source == shader::SAMPLE.as_bytes())
+        .then(shader::sampled)
+        .flatten()
+}
+
 impl Builder<'_> {
     fn picture(&mut self, picture: &Picture) -> i32 {
         let properties = self.properties;
         let (width, height) = (f64::from(picture.width), f64::from(picture.height));
 
-        let shown = if picture.source.is_empty() {
+        let shown = if let Some(painting) = sampled(picture) {
+            let node = self.allocate();
+            shader::create(&mut self.out, node, &painting);
+            let frame = self.node(b"view", 5);
+            self.long(properties.background, SAMPLE_BACKGROUND);
+            self.out.prop_bool(properties.clip, true);
+            self.children(frame, &[node]);
+            frame
+        } else if picture.source.is_empty() {
             let swatch = self.node(b"view", 6);
             self.long(properties.background, picture.color);
             self.long(properties.border_color, SUBTLE_BORDER);

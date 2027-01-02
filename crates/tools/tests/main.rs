@@ -83,6 +83,7 @@ mod plugin_tests;
 mod plugin_traces;
 mod pluto_hints;
 mod pretend_discord;
+mod previews;
 mod previous_versions;
 mod programs;
 mod proto_fixture;

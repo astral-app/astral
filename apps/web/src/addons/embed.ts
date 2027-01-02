@@ -1,5 +1,6 @@
 import { formatSize } from './describe';
 import { OPEN_QUERY } from './open-in-app';
+import { cardOf } from './pictures';
 import type { Addon, AddonKind } from './types';
 
 const SITE = 'https://astral.llc';
@@ -14,7 +15,6 @@ const BUTTON = 2;
 const LINK = 5;
 const MOST_BYTES = 3000;
 const MOST_CHANGES = 3;
-const MOST_SAMPLES = 4;
 const LONGEST_TEXT = 280;
 const LONGEST_CHANGE = 120;
 const ACCENT = 0xa77bff;
@@ -62,13 +62,7 @@ function facts(addon: Addon): string {
 }
 
 function gallery(addon: Addon): Component[] {
-	const drawn = addon.kind === 'icon-pack' || (addon.theme && addon.kind !== 'plugin');
-	const emoji = (addon.emojiPack?.samples ?? [])
-		.slice(0, MOST_SAMPLES)
-		.map((sample) => new URL(sample, SITE).href);
-	const items = drawn ? [`${SITE}/og/${addon.id}-preview.png?v=${addon.version}`] : emoji;
-
-	return items.length > 0 ? [{ type: GALLERY, items: items.map(picture) }] : [];
+	return [{ type: GALLERY, items: [picture(cardOf(addon))] }];
 }
 
 function news(addon: Addon): Component[] {

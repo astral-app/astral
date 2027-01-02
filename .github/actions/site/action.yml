@@ -135,6 +135,20 @@ runs:
         fi
         astral apt-repo site/repo
         astral stage --catalog site/catalog
+    - name: Restore the pictures of every addon
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .previews
+        key: previews-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: previews-
+    - uses: ./.github/actions/apt
+      with:
+        packages: fonts-noto-color-emoji mesa-vulkan-drivers
+    - name: Draw the addons that changed and list every addon's page
+      shell: bash
+      run: |
+        set -euo pipefail
+        astral previews all site/catalog/pages .previews
         astral site listings site/catalog/pages
     - name: Store the new pack pictures
       shell: bash

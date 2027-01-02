@@ -22,6 +22,9 @@ pub mod highlight;
 #[cfg(feature = "graphics")]
 pub mod image;
 
+#[cfg(all(feature = "graphics", not(target_os = "ios")))]
+pub mod picture_file;
+
 #[cfg(feature = "graphics")]
 pub mod typeface;
 

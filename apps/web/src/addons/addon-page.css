@@ -153,6 +153,37 @@
 	flex-direction: column;
 	gap: var(--s-6);
 }
+.addon-screens {
+	display: flex;
+	gap: var(--s-4);
+	overflow-x: auto;
+	padding-bottom: var(--s-2);
+	scroll-snap-type: x proximity;
+}
+.addon-screens figure {
+	flex: 0 0 auto;
+	margin: 0;
+	scroll-snap-align: start;
+}
+.addon-screens img {
+	display: block;
+	width: 236px;
+	height: auto;
+	border-radius: 28px;
+	box-shadow: 0 0 0 1px oklch(1 0 0 / 0.14);
+}
+.addon-screens figcaption {
+	margin-top: 10px;
+	color: var(--fg-3);
+	font-size: 0.875rem;
+	text-align: center;
+}
+.addon-screens:has(+ .theme-stage) + .theme-stage {
+	grid-template-columns: 1fr;
+}
+.addon-screens:has(+ .theme-stage) + .theme-stage .theme-phone {
+	display: none;
+}
 .addon-section h2 {
 	display: flex;
 	align-items: center;
@@ -600,7 +631,6 @@
 }
 .font-sample {
 	margin: 0;
-	font-family: 'Avenir Next', 'Avenir', var(--font-body);
 	font-size: clamp(1.75rem, 4vw, 2.75rem);
 	font-weight: 600;
 	line-height: 1.15;

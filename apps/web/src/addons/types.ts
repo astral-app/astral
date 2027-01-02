@@ -57,7 +57,7 @@ export type Addon = {
 	};
 	iconPack?: { count: number; icons: { name: string; src: string }[] };
 	emojiPack?: { count: number; animatedCount: number; samples: string[] };
-	fontPack?: { faces: [string, string][] };
+	fontPack?: { faces: [string, string][]; sample?: { name: string; src?: string | null } };
 	/** The whole WGSL shader and the numbers it reads. */
 	shader?: { source: string; inputs: number[]; opacity: number };
 	soundPack?: { sounds: { name: string; src: string }[] };

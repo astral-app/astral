@@ -109,6 +109,7 @@ pub struct AstralCardSpec {
     /// A picture shown in place of the action's text, with the key it reports.
     pub action_picture: *const c_char,
     pub action_key: *const c_char,
+    pub preview: *const c_char,
     /// Shows the ••• button next to the action, which cards with a switch always have.
     pub menu: c_int,
     pub locked: c_int,
@@ -267,6 +268,7 @@ pub(super) struct Card {
     pub(super) action: Option<Vec<u8>>,
     pub(super) action_primary: bool,
     pub(super) action_picture: Option<(Vec<u8>, Vec<u8>)>,
+    pub(super) preview: Option<Vec<u8>>,
     pub(super) menu: bool,
     pub(super) on: bool,
     pub(super) failed: bool,
@@ -422,6 +424,7 @@ pub(super) fn card_of(card: &AstralCardSpec) -> Card {
         action: text(card.action),
         action_primary: card.action_primary != 0,
         action_picture: text(card.action_key).zip(text(card.action_picture)),
+        preview: text(card.preview),
         menu: card.menu != 0,
         on: card.on != 0,
         failed: card.failed != 0,

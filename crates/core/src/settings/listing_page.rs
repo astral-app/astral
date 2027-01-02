@@ -14,6 +14,7 @@ use crate::plugins::listing_texts;
 use crate::plugins::marketplace;
 use crate::support::host_callback::Changed;
 use crate::support::translations::tr;
+use crate::wire::shader;
 
 pub const ROUTE: &str = "listing:";
 pub const OPEN: &str = "open.";
@@ -41,16 +42,39 @@ fn color(hex: &str) -> Option<u32> {
     Some(OPAQUE | rgb)
 }
 
+fn picture_title(source: &str) -> String {
+    let name = source.rsplit_once('.').map_or(source, |(name, _)| name);
+
+    match name.rsplit('-').next() {
+        Some("off") => tr("ASTRAL_LISTING_WITHOUT").into(),
+        Some("on") => tr("ASTRAL_LISTING_WITH").into(),
+        _ => String::new(),
+    }
+}
+
+fn moving(details: &Details) -> Option<Picture> {
+    shader::sample(details.painting.clone());
+
+    details.painting.as_ref().map(|_| Picture {
+        source: shader::SAMPLE.to_owned(),
+        width: PICTURE_WIDTH,
+        height: PICTURE_HEIGHT,
+        ..Picture::default()
+    })
+}
+
 fn pictures(details: &Details) -> Vec<Picture> {
     let taken: Vec<Picture> = details
         .pictures
         .iter()
         .map(|source| Picture {
             source: source.clone(),
+            title: picture_title(source),
             width: PICTURE_WIDTH,
             height: PICTURE_HEIGHT,
             ..Picture::default()
         })
+        .chain(moving(details))
         .collect();
 
     if !taken.is_empty() {

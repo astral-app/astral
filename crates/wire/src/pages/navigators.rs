@@ -39,6 +39,11 @@ pub(super) fn forget_removed_navigators(state: &mut State, batch: &Batch) {
     if removed.contains(&state.settings_navigator) {
         state.settings_navigator = 0;
         state.templates_ready = false;
+
+        for page in &state.pages {
+            crate::shader::forget_all(&page.ids);
+        }
+
         state.pages.clear();
     }
 }

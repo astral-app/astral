@@ -5,7 +5,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::app::living;
 use crate::support::executor;
+use crate::wire::shader::{self, Painting};
 
 const HOST: &str = "https://astral.llc/";
 const PAGES: &str = "https://astral.llc/catalog/pages/";
@@ -24,6 +26,9 @@ pub struct Details {
     pub samples: Vec<Sample>,
     pub sounds: Vec<Sample>,
     pub colors: Vec<String>,
+    pub shader: Value,
+    #[serde(skip)]
+    pub painting: Option<Painting>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -61,12 +66,21 @@ pub fn has_page(package: &Value) -> bool {
         .is_some_and(|base| !base.contains("://"))
 }
 
+pub fn list_picture(kind: &str, identifier: &str, version: &str) -> String {
+    format!("{PAGES}{kind}/{identifier}/list.webp?v={version}")
+}
+
 pub fn parse(contents: &[u8]) -> Option<Details> {
     let mut details = serde_json::from_slice::<Details>(contents).ok()?;
     let is_ours = |source: &str| source.starts_with(HOST);
     details.pictures.retain(|picture| is_ours(picture));
     details.samples.retain(|sample| is_ours(&sample.source));
     details.sounds.retain(|sound| is_ours(&sound.source));
+
+    if details.shader.is_object() && shader::draws_in_pages() {
+        details.painting = living::painting(&details.shader, &Value::Null).ok();
+    }
+
     Some(details)
 }
 

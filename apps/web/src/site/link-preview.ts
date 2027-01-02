@@ -2,13 +2,13 @@ const SITE = 'https://astral.llc';
 
 /**
  * Builds the Open Graph and Twitter tags that make a link unfurl with its card.
- * @param card The card's file under `/og/`, drawn by `whizzler astral og`.
+ * @param card The card's file under `/og/`, drawn by `whizzler astral og`, or its whole address.
  * @param title The page's title.
  * @param description The page's description.
  * @returns The meta tags.
  */
 export function linkPreview(card: string, title: string, description: string) {
-	const image = `${SITE}/og/${card}`;
+	const image = new URL(card, `${SITE}/og/`).href;
 
 	return [
 		{ property: 'og:type', content: 'website' },

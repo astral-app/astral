@@ -771,6 +771,10 @@ impl Search {
         }
     }
 
+    pub fn show(&mut self, simulator: &mut Simulator, attempt: &Attempt, with_addon: bool) {
+        self.see(simulator, attempt, with_addon, true);
+    }
+
     pub fn end(self, simulator: &mut Simulator) {
         simulator.count_requests(None);
         self.hunt.end(simulator);

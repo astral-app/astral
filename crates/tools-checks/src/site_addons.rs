@@ -19,6 +19,10 @@ const BORROWED_COLORS: [u32; 2] = [0x5B_D8B0, 0xA7_7BFF];
 
 const ICON_PREVIEWS: usize = 60;
 const EMOJI_SAMPLES: usize = 45;
+const LIST_PICTURE: &str = "list.webp";
+const LINK_CARD: &str = "card.png";
+const FONT_FOLDER: &str = "fonts";
+const SAMPLE_FACES: [&str; 3] = ["heading", "bold", "normal"];
 pub const ASSET_PREFIX: &str = "asset:";
 pub const SOUND_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "wav", "caf", "aac"];
 
@@ -282,6 +286,18 @@ fn entries<'a>(catalog: &'a Value, section: &str) -> impl Iterator<Item = &'a Va
         .flatten()
 }
 
+pub fn listed() -> Vec<(&'static str, String, PathBuf)> {
+    let catalog = catalog();
+
+    SECTIONS
+        .iter()
+        .flat_map(|(section, kind)| entries(&catalog, section).map(move |entry| (*kind, entry)))
+        .filter_map(|(kind, entry)| {
+            Some((kind, text(entry, "id")?.to_owned(), folder_of(kind, entry)))
+        })
+        .collect()
+}
+
 fn authors(entry: &Value, manifest: &Value) -> Value {
     entry
         .get("authors")
@@ -470,14 +486,19 @@ fn emoji_details(folder: &Path, base: &str) -> Value {
     let still = sorted_names(&folder.join("emoji"));
     let animated = sorted_names(&folder.join("animated"));
     let skin_tone = Regex::new("-1f3f[b-f]").expect("a valid pattern");
-    let plain: Vec<String> = animated
+    let (shown, place) = if animated.is_empty() {
+        (&still, "emoji")
+    } else {
+        (&animated, "animated")
+    };
+    let plain: Vec<String> = shown
         .iter()
         .filter(|name| !name.contains("-fe0f") && !skin_tone.is_match(name))
         .cloned()
         .collect();
     let samples: Vec<String> = spread(&plain, EMOJI_SAMPLES)
         .iter()
-        .map(|name| format!("{PUBLISHED_CATALOG}{base}animated/{name}"))
+        .map(|name| format!("{PUBLISHED_CATALOG}{base}{place}/{name}"))
         .collect();
 
     json!({ "count": still.len(), "animatedCount": animated.len(), "samples": samples })
@@ -637,13 +658,23 @@ fn compact(mut value: Value) -> Value {
     value
 }
 
-fn font_details(manifest: &Path) -> Value {
-    let faces: Vec<Value> = ordered_table(manifest, "faces")
-        .into_iter()
+fn font_details(folder: &Path, base: &str) -> Value {
+    let faces = ordered_table(&folder.join("manifest.toml"), "faces");
+    let sample = SAMPLE_FACES
+        .iter()
+        .find_map(|wanted| faces.iter().find(|(face, _)| face == wanted))
+        .map(|(_, file)| {
+            let is_shipped = folder.join(FONT_FOLDER).join(file).is_file();
+            let source =
+                is_shipped.then(|| format!("{PUBLISHED_CATALOG}{base}{FONT_FOLDER}/{file}"));
+            json!({ "name": file, "src": source })
+        });
+    let faces: Vec<Value> = faces
+        .iter()
         .map(|(face, file)| json!([face, file]))
         .collect();
 
-    json!({ "faces": faces })
+    json!({ "faces": faces, "sample": sample })
 }
 
 fn shader_details(folder: &Path) -> Value {
@@ -679,7 +710,7 @@ fn details(kind: &str, path: &Path, base: &str) -> Option<(&'static str, Value)>
         "theme" => ("theme", theme_details(path)),
         "icon-pack" => ("iconPack", icon_previews(path)),
         "emoji-pack" => ("emojiPack", emoji_details(path, base)),
-        "font-pack" => ("fontPack", font_details(&path.join("manifest.toml"))),
+        "font-pack" => ("fontPack", font_details(path, base)),
         "sound-pack" => ("soundPack", sound_previews(path)),
         "shader" => ("shader", shader_details(path)),
         _ => return None,
@@ -691,6 +722,13 @@ pub fn bundle_parts(path: &Path) -> impl Iterator<Item = &'static bundle::Part> 
     bundle::PARTS
         .iter()
         .filter(move |part| path.join(part.path).exists())
+}
+
+pub fn part_kind(kind: &str) -> Option<&'static str> {
+    bundle::PARTS
+        .iter()
+        .map(|part| part.kind)
+        .find(|known| *known == kind)
 }
 
 fn all_details(kind: &str, path: &Path, base: &str) -> Vec<(&'static str, Value)> {
@@ -898,18 +936,39 @@ pub fn listing(
     })
 }
 
-fn copy_pictures(source: &Path, target: &Path, address: &str) -> Result<Vec<String>, String> {
-    let mut pictures = Vec::new();
+fn with_shader(mut page: Value, kind: &str, folder: &Path) -> Value {
+    let folder = match kind {
+        "shader" => folder.to_owned(),
+        "bundle" => folder.join("shader"),
+        _ => return page,
+    };
 
-    for name in sorted_names(source)
-        .iter()
-        .filter(|name| name.ends_with(".webp"))
-    {
-        astral_tools_build::files::copy(&source.join(name), &target.join(name))?;
-        pictures.push(format!("{address}/{name}"));
+    if let Ok(source) = std::fs::read_to_string(folder.join(bundle::SHADER_FILE)) {
+        let mut shader = read_toml(&folder.join("manifest.toml"));
+        shader["source"] = json!(source);
+        page["shader"] = shader;
     }
 
-    Ok(pictures)
+    page
+}
+
+fn copy_pictures(source: &Path, target: &Path) -> Result<(), String> {
+    for name in sorted_names(source)
+        .iter()
+        .filter(|name| name.ends_with(".webp") || *name == LINK_CARD)
+    {
+        astral_tools_build::files::copy(&source.join(name), &target.join(name))?;
+    }
+
+    Ok(())
+}
+
+fn published_pictures(folder: &Path, address: &str) -> Vec<String> {
+    sorted_names(folder)
+        .iter()
+        .filter(|name| name.ends_with(".webp") && *name != LIST_PICTURE)
+        .map(|name| format!("{address}/{name}"))
+        .collect()
 }
 
 fn write_listings(target: &Path) -> Result<(), String> {
@@ -920,19 +979,20 @@ fn write_listings(target: &Path) -> Result<(), String> {
         for entry in entries(&catalog, section) {
             let id = text(entry, "id").unwrap_or_default();
             let own = packages().join("catalog").join("pages").join(kind).join(id);
-            let pictures = copy_pictures(
-                &own,
-                &target.join(kind).join(id),
-                &format!("{PUBLISHED_CATALOG}pages/{kind}/{id}"),
-            )?;
+            let shown = target.join(kind).join(id);
+            copy_pictures(&own, &shown)?;
+            let pictures =
+                published_pictures(&shown, &format!("{PUBLISHED_CATALOG}pages/{kind}/{id}"));
             let about = std::fs::read_to_string(own.join("about.txt")).unwrap_or_default();
+            let folder = folder_of(kind, entry);
             let page = listing(
                 &addon(kind, section, entry, &permission_strings),
-                &folder_of(kind, entry),
+                &folder,
                 text(entry, "base").unwrap_or_default(),
                 &about,
                 &pictures,
             );
+            let page = with_shader(page, kind, &folder);
             let file = target.join(kind).join(format!("{id}.json"));
             let folder = target.join(kind);
             std::fs::create_dir_all(&folder)

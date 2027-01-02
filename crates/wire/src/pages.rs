@@ -279,6 +279,7 @@ fn put_children(out: &mut Out, parent: i32, children: &[i32]) {
 }
 
 fn put_removal(out: &mut Out, ids: &[i32]) {
+    super::shader::forget_all(ids);
     out.put_op(Op::Remove);
     out.put32(ids.len() as u32);
 

@@ -20,6 +20,7 @@ import { areaNames, areaOf } from './describe';
 import type { Addon } from './types';
 import { soundLabel } from './discord-sounds';
 import { permissionWords } from './permissions';
+import { Screens } from './screens';
 
 const ShaderView = lazy(() =>
 	import('~/studio/sim/shader-view').then((module) => ({ default: module.ShaderView })),
@@ -297,10 +298,16 @@ function EmojiGrid(props: EmojiGridProps) {
 
 type FontSpecimenProps = { pack: NonNullable<Addon['fontPack']> };
 
+const SPECIMEN = 'astral-font-specimen';
+
 function FontSpecimen(props: FontSpecimenProps) {
+	const sample = () => props.pack.sample;
+	const source = () => (sample()?.src ? `url("${sample()!.src}")` : `local("${sample()?.name}")`);
+
 	return (
 		<div class='pack-preview'>
-			<p class='font-sample'>The quick brown fox jumps over the lazy dog</p>
+			<style>{`@font-face { font-family: '${SPECIMEN}'; src: ${source()}; font-display: swap; }`}</style>
+			<p class='font-sample' style={{ 'font-family': `'${SPECIMEN}', var(--font-body)` }}>The quick brown fox jumps over the lazy dog</p>
 			<table class='font-faces'>
 				<tbody>
 					<For each={props.pack.faces}>
@@ -425,6 +432,9 @@ export function AddonBody(props: AddonProps) {
 
 	return (
 		<div class='addon-body'>
+			<ClientOnly>
+				<Screens addon={addon()} />
+			</ClientOnly>
 			<Show when={addon().theme}>
 				{(theme) => (
 					<Part addon={addon()} id='theme' title='Theme' icon={() => <PaletteIcon />}>

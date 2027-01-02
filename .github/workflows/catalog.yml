@@ -136,11 +136,13 @@ jobs:
         run: |
           set -euo pipefail
           caches="repos/$GITHUB_REPOSITORY/actions/caches"
-          gh api "$caches?key=lfs-&ref=refs/heads/main&sort=created_at&direction=desc&per_page=100" --jq '.actions_caches[1:][].id' |
-            while read -r id; do
-              gh api -X DELETE "$caches/$id" --silent
-              echo "deleted cache $id"
-            done
+          for kind in lfs- previews-; do
+            gh api "$caches?key=$kind&ref=refs/heads/main&sort=created_at&direction=desc&per_page=100" --jq '.actions_caches[1:][].id' |
+              while read -r id; do
+                gh api -X DELETE "$caches/$id" --silent
+                echo "deleted cache $id"
+              done
+          done
 
   copy:
     name: Keep a copy of the catalog on another host
