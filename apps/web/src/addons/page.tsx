@@ -14,6 +14,7 @@ import { tabOf } from './tabs';
 import type { Addon } from './types';
 import { AddonCard, AddonGlyph, Tag } from './card';
 import { installUrl } from './install-link';
+import { openInApp } from './open-in-app';
 import { resumeSend, send } from './send-to-phone';
 import { AddonSidebar } from './sidebar';
 import { AddonBody } from './previews';
@@ -75,7 +76,10 @@ export function AddonPage(props: AddonPageProps) {
 	const addon = () => props.addon;
 	const tab = () => tabOf(addon().kind);
 
-	onSettled(() => resumeSend(props.addon));
+	onSettled(() => {
+		openInApp(props.addon.id);
+		resumeSend(props.addon);
+	});
 
 	return (
 		<div class='addon-page wrap'>

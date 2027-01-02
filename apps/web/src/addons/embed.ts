@@ -1,4 +1,5 @@
 import { formatSize } from './describe';
+import { OPEN_QUERY } from './open-in-app';
 import type { Addon, AddonKind } from './types';
 
 const SITE = 'https://astral.llc';
@@ -106,7 +107,7 @@ function embed(addon: Addon, details: Component[]): string {
 		{
 			type: ACTION_ROW,
 			components: [
-				button('Open in astral', `discord://app/astral/addon/${addon.id}`),
+				button('Open in astral', `${SITE}/addons/${addon.id}${OPEN_QUERY}`),
 				button('View on the web', `${SITE}/addons/${addon.id}`),
 				button('Source', addon.source),
 			],
