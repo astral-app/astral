@@ -43,6 +43,10 @@ local phantom
 local function callable(path)
 	return function(_, ...)
 		local arguments = table.pack(...)
+		local is_loop_step = arguments.n == 2 and arguments[1] == nil and arguments[2] == nil
+		if is_loop_step then
+			return nil
+		end
 		local shown = {}
 		for index = 1, arguments.n do
 			shown[index] = render(arguments[index])
@@ -94,6 +98,20 @@ phantom = function(path)
 		__lt = never,
 		__le = never,
 	})
+end
+
+for name, compute in pairs(math) do
+	if type(compute) == "function" then
+		math[name] = function(...)
+			local arguments = table.pack(...)
+			for index = 1, arguments.n do
+				if phantoms[arguments[index]] then
+					arguments[index] = 0
+				end
+			end
+			return compute(table.unpack(arguments, 1, arguments.n))
+		end
+	end
 end
 
 astral = phantom("astral")
