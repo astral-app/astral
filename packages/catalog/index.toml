@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.104.0"
 published = "0.104.0"
-sequence = 274
+sequence = 275
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -4056,6 +4056,17 @@ name = "adrian"
 id = "224617799434108928"
 
 [[themes]]
+id = "freedom-units-theme"
+name = "Freedom Units Theme"
+version = "0.0.1"
+description = "The flag on your wall, navy blue rooms, rocket-red buttons and gold stars."
+base = "themes/freedom-units-theme.toml"
+
+[[themes.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[themes]]
 id = "hear-ye-theme"
 name = "Hear Ye Theme"
 version = "0.0.1"
@@ -4108,6 +4119,17 @@ description = "Snags for arrows, tongs for settings, a ute for sharing and corks
 base = "icon-packs/fair-dinkum-icons/"
 added = 1798141794
 updated = 1798141794
+
+[[icon-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[icon-packs]]
+id = "freedom-units-icons"
+name = "Freedom Units Icons"
+version = "0.0.1"
+description = "Cowboy hats on everyone, a revolver cylinder for settings, rockets to send, red cups for the signal and a raccoon in the trash."
+base = "icon-packs/freedom-units-icons/"
 
 [[icon-packs.authors]]
 name = "adrian"
@@ -4170,6 +4192,17 @@ name = "adrian"
 id = "224617799434108928"
 
 [[emoji-packs]]
+id = "freedom-units-emoji"
+name = "Freedom Units Emoji"
+version = "0.0.1"
+description = "Bald eagles, monster trucks, triple cheeseburgers, a raccoon in the trash and the flag on a pole. Supersized."
+base = "emoji-packs/freedom-units-emoji/"
+
+[[emoji-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[emoji-packs]]
 id = "hear-ye-emoji"
 name = "Hear Ye Emoji"
 version = "0.0.1"
@@ -4222,6 +4255,17 @@ name = "adrian"
 id = "224617799434108928"
 
 [[font-packs]]
+id = "freedom-units-font"
+name = "Freedom Units Font"
+version = "0.0.1"
+description = "Wanted-poster headings over sturdy newspaper slab: Rye by Sorkin Type and Zilla Slab by Mozilla, SIL Open Font License."
+base = "font-packs/freedom-units-font/"
+
+[[font-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[font-packs]]
 id = "hear-ye-font"
 name = "Hear Ye Font"
 version = "0.0.1"
@@ -4268,6 +4312,17 @@ description = "A tinnie for ya messages, the esky lid for mute, a blowfly on the
 base = "sound-packs/fair-dinkum-sounds/"
 added = 1798141794
 updated = 1798141794
+
+[[sound-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[sound-packs]]
+id = "freedom-units-sounds"
+name = "Freedom Units Sounds"
+version = "0.0.1"
+description = "A gunshot for messages, a pump-action for mute, an eagle when someone joins, a pickup when they leave and the anthem on electric guitar when the phone rings."
+base = "sound-packs/freedom-units-sounds/"
 
 [[sound-packs.authors]]
 name = "adrian"
@@ -4367,6 +4422,24 @@ includes = [
 ]
 added = 1798141794
 updated = 1798206743
+
+[[bundles.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[bundles]]
+id = "freedom-units"
+name = "Freedom Units"
+version = "0.0.1"
+description = "God bless this mess: the flag behind every chat, gunfire for messages, bald eagles at the door, cowboy hats on everyone and a triple cheeseburger in the emoji. Measured in football fields."
+base = "bundles/freedom-units/"
+includes = [
+	"theme.freedom-units-theme",
+	"icon-pack.freedom-units-icons",
+	"emoji-pack.freedom-units-emoji",
+	"font-pack.freedom-units-font",
+	"sound-pack.freedom-units-sounds",
+]
 
 [[bundles.authors]]
 name = "adrian"
