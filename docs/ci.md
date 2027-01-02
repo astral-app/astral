@@ -8,7 +8,7 @@ On `main`, a run compares with the newest commit whose CI passed, not with the p
 
 ## Betas
 
-A push to `main` starts its beta right away, next to CI, unless the last beta is under an hour old. `release.yml` tags that exact commit and opens a draft release, the iOS, Android and tools jobs add their own files to the draft, and `tested` waits for the commit's CI. Only then does `publish` attest the files and make the draft public. When CI or a build fails, `discard` deletes the draft and its tag. The hourly schedule releases the newest commit on `main` whose CI passed.
+A push to `main` starts its beta right away, next to CI, unless the last beta is under an hour old. `release.yml` opens a draft release for that exact commit, the iOS, Android and tools jobs add their own files to the draft, and `tested` waits for the commit's CI. Only then does `publish` tag the commit, attest the files and make the draft public, so a beta that is dropped leaves no tag behind. When CI or a build fails, `discard` deletes the draft. The hourly schedule releases the newest commit on `main` whose CI passed.
 
 A beta needs a user-facing change and a changed file that the phone apps or the command line tools are made of, or a newly pinned Discord (`.github/actions/app-changes`). Addons, the website and the servers go live through their own workflows, so a change to them alone cuts none; its notes wait for the next beta.
 

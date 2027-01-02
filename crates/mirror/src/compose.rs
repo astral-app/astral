@@ -201,7 +201,7 @@ impl<'a> Composer<'a> {
                 .and_then(|name| name.split('_').next());
 
             if let Some(name) = earned {
-                let icon = format!("{BADGE_ICONS}{name}.png?v=2");
+                let icon = format!("{BADGE_ICONS}{name}.png?v=3");
                 self.update(Some(image), &[("uri", icon.into())]);
             } else if uri == myself::TAG_BADGE
                 && shows_server
