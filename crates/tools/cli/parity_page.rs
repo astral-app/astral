@@ -204,7 +204,7 @@ pub fn page(
         &rows,
     );
 
-    let differences: Vec<[String; 3]> = accepted
+    let differences: Vec<[String; 4]> = accepted
         .difference
         .iter()
         .map(|found| {
@@ -212,11 +212,19 @@ pub fn page(
                 format!("`{}`", found.control),
                 found.property.clone().unwrap_or_else(|| "all".into()),
                 found.reason.clone(),
+                found.recorded_before.as_deref().map_or_else(
+                    || "It is fixed".into(),
+                    |version| format!("The phone is recorded with astral {version} or later"),
+                ),
             ]
         })
         .collect();
-    page.push_str("## Accepted differences\n\n");
-    table(&mut page, ["Control", "Property", "Reason"], &differences);
+    page.push_str("## Accepted differences\n\n`astral parity` fails when nothing needs one of these any more, and the ones that wait for a new recording stop counting once there is one.\n\n");
+    table(
+        &mut page,
+        ["Control", "Property", "Reason", "Accepted until"],
+        &differences,
+    );
     page.push_str("## Left out\n\n");
     left_out(&mut page, "Controls that do nothing", &controls.unanswered);
     left_out(&mut page, "Controls no screen draws", &controls.left_out);

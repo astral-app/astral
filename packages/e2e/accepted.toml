@@ -115,71 +115,82 @@ reason = "The phone's build status lists one more row below this one, so it is n
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/3:"
 reason = "Customize theme got a last section that opens Your themes; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/3:/0:"
 reason = "Customize theme got a last section that opens Your themes; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/3:/0:/0:astral.row.your-themes*"
 reason = "Customize theme got a last section that opens Your themes; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/0:/2:"
 property = "flex"
 reason = "The Design page got a Bundles tab and shows its tabs on two lines; the phone was recorded before it."
-
-[[difference]]
-control = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/4:astral.row.design.fonts*"
-reason = "The Design page got a Bundles tab and shows its tabs on two lines; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/5:astral.row.design.sounds*"
 reason = "The Design page got a Bundles tab and shows its tabs on two lines; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/2:*"
 reason = "The Design page got a Bundles tab and shows its tabs on two lines; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/2:/0:/9:*"
 reason = "The Design page got a row that opens Your Changes; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/2:/0:/10:astral.row.tweaks*"
 reason = "The Design page got a row that opens Your Changes; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/2:/0:/8:astral.row.theme-follow-sun"
 property = "radiusBottomLeft"
 reason = "The Design page got a row that opens Your Changes; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/2:/0:/8:astral.row.theme-follow-sun"
 property = "radiusBottomRight"
 reason = "The Design page got a row that opens Your Changes; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/5:*"
 reason = "Customize theme got a row that uses your own photo as the background; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.photo*"
 reason = "Customize theme got a row that uses your own photo as the background; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.number.background-opacity"
 property = "radiusBottomLeft"
 reason = "Customize theme got a row that uses your own photo as the background; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.number.background-opacity"
 property = "radiusBottomRight"
 reason = "Customize theme got a row that uses your own photo as the background; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/4:*"
 reason = "Customize theme got living backgrounds; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "remote-status-bar"
@@ -188,19 +199,24 @@ reason = "Discord shows this green bar only while the account is in a call on an
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.exceptions*"
 reason = "A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset*"
 reason = "A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/1:"
 reason = "A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/1:/0:"
 reason = "A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it."
+recorded_before = "0.105.0"
 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/2:astral.row.reset*"
 reason = "A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it."
+recorded_before = "0.105.0"
