@@ -34,13 +34,15 @@ const JSON: [(&str, HostFunction); 3] = [
     ("array", mark_json_array),
 ];
 
-const CALENDAR: [(&str, HostFunction); 7] = [
+const CALENDAR: [(&str, HostFunction); 9] = [
     ("parse", calendar::time_parse),
     ("parts", calendar::time_parts),
     ("from_parts", calendar::time_from_parts),
     ("add", calendar::time_add),
     ("start_of", calendar::time_start_of),
     ("days_between", calendar::time_days_between),
+    ("zone", calendar::time_zone),
+    ("zones", calendar::time_zones),
     ("set_zone", calendar::set_test_zone),
 ];
 

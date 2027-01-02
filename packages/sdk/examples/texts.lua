@@ -6,6 +6,13 @@ local today = astral.time.start_of("day")
 local yesterday = astral.time.add(today, { days = -1 })
 assert(astral.time.days_between(yesterday, today) == 1)
 
+local tokyo = astral.time.zone("Asia/Tokyo")
+if tokyo then
+	local clock = astral.time.parts(nil, { zone = tokyo.name })
+	astral.log(string.format("%02d:%02d %s", clock.hour, clock.minute, tokyo.abbreviation))
+end
+astral.log($"{#astral.time.zones()} time zones")
+
 local name = astral.text.isolate("דנה")
 astral.log($"{name}: 5 messages")
 assert(astral.text.length(name) == 5)
