@@ -1,3 +1,4 @@
+"0.44.0" = ["astral.time.zone", "astral.time.zones"]
 "0.43.0" = ["astral.ui.refresh_when_loaded"]
 "0.42.0" = ["astral.each"]
 "0.41.0" = ["astral.MessageAct", "astral.messages.act", "astral.ui.order_rows", "astral.ui.row_keys"]

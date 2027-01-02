@@ -292,6 +292,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("add", calendar::time_add),
             ("start_of", calendar::time_start_of),
             ("days_between", calendar::time_days_between),
+            ("zone", calendar::time_zone),
+            ("zones", calendar::time_zones),
         ],
     );
     group(

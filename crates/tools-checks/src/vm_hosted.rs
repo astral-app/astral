@@ -10,13 +10,15 @@ use serde_json::json;
 use crate::vm_json::{from_json, to_json};
 use crate::vm_runner::library;
 
-const CALENDAR: [&str; 7] = [
+const CALENDAR: [&str; 9] = [
     "parse",
     "parts",
     "from_parts",
     "add",
     "start_of",
     "days_between",
+    "zone",
+    "zones",
     "set_zone",
 ];
 
