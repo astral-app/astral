@@ -175,3 +175,17 @@ fn an_addon_inserts_near_a_row_that_another_already_uses() {
         "and only once"
     );
 }
+
+#[test]
+fn addons_that_reach_one_element_from_different_rows_all_show() {
+    astral_wire_set_node_inserter(Some(insert_label));
+    let paths = [c"place.0:\x1f^", c"place.1:\x1f^"].map(CStr::as_ptr);
+    unsafe { astral_wire_set_insert_prefixes(paths.as_ptr(), paths.len()) };
+    let mut batch = screen_with(2);
+    batch.create(FIRST_NODE + 2, "view", 0);
+    batch.children(FIRST_NODE + 2, &[FIRST_NODE, FIRST_NODE + 1]);
+    let screen = rewritten(&batch);
+
+    assert!(screen.contains("by place.0:"), "{screen}");
+    assert!(screen.contains("by place.1:"), "{screen}");
+}
