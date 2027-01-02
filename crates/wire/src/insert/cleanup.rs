@@ -67,20 +67,19 @@ pub(super) fn remove_orphans(state: &mut State, writer: &mut Writer) {
 }
 
 fn forget_bases(state: &mut State, removed: &[i32]) {
-    let targets = &mut state.targets;
+    for node in removed {
+        let Some(base) = state.bases.remove(node) else {
+            continue;
+        };
 
-    state.bases.retain(|node, base| {
-        let gone = removed.contains(node);
-
-        if gone
-            && let Some(target) = targets.get_mut(&base.resolved)
-            && target.identifier == base.identifier
+        if let Some(target) = state
+            .targets
+            .get_mut(&base.resolved)
+            .filter(|target| target.identifier == base.identifier)
         {
             target.left_behind = true;
         }
-
-        !gone
-    });
+    }
 }
 
 pub(super) fn note_bases(state: &mut State, bytes: *const u8, spans: &[Span]) {
