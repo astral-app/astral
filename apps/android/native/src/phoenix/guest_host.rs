@@ -512,7 +512,7 @@ fn run_completion(env: &mut Env, done: &JObject) -> Result<()> {
     }
 
     let done = java::keep(env, done)?;
-    post(env, move |env| {
+    java::on_main(env, move |env| {
         let class = reflection::class_of(env, done.as_obj())?;
         let invoke = reflection::method_named(env, &class, "invoke", &[])?;
         reflection::invoke(env, &invoke, done.as_obj(), &[])?;
