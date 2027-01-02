@@ -425,6 +425,13 @@ shows = false
 android = 0
 iphone = 0
 
+["astral.permissions-viewer"]
+shows = false
+
+["astral.permissions-viewer".errors]
+android = 0
+iphone = 0
+
 ["astral.picker-video-previews"]
 shows = false
 
@@ -437,6 +444,20 @@ shows = false
 unsimulated = ["astral.ui.picture_in_picture"]
 
 ["astral.picture-in-picture".errors]
+android = 0
+iphone = 0
+
+["astral.picture-links"]
+shows = true
+
+["astral.picture-links".errors]
+android = 0
+iphone = 0
+
+["astral.pin-dms"]
+shows = true
+
+["astral.pin-dms".errors]
 android = 0
 iphone = 0
 
@@ -531,6 +552,13 @@ shows = true
 android = 0
 iphone = 0
 
+["astral.server-drawer"]
+shows = true
+
+["astral.server-drawer".errors]
+android = 0
+iphone = 0
+
 ["astral.settings-theme"]
 shows = true
 
@@ -615,10 +643,24 @@ shows = false
 android = 0
 iphone = 0
 
+["astral.tap-tap"]
+shows = false
+
+["astral.tap-tap".errors]
+android = 0
+iphone = 0
+
 ["astral.text-replace"]
 shows = false
 
 ["astral.text-replace".errors]
+android = 0
+iphone = 0
+
+["astral.timezones"]
+shows = false
+
+["astral.timezones".errors]
 android = 0
 iphone = 0
 

@@ -106,6 +106,23 @@ fn an_accepted_difference_does_not_count() {
 }
 
 #[test]
+fn an_accepted_difference_ends_with_its_recording_or_its_use() {
+    let accepted: Accepted = toml::from_str(
+        "[[difference]]\ncontrol = \"composer\"\nproperty = \"width\"\nreason = \"why\"\nrecorded_before = \"0.9.0\"\n",
+    )
+    .unwrap();
+    let (phone, studio) = (screen(40, ""), screen(41, ""));
+    let old = compare_discord(&phone, &studio, &accepted.for_recording(""));
+    let new = compare_discord(&phone, &studio, &accepted.for_recording("0.10.0"));
+    let same = compare_discord(&phone, &phone, &accepted);
+
+    assert!(old.differences.is_empty());
+    assert_eq!(new.differences.len(), 1);
+    assert!(accepted.unneeded([&old].into_iter()).is_empty());
+    assert_eq!(accepted.unneeded([&same].into_iter()), ["composer width"]);
+}
+
+#[test]
 fn a_missing_control_counts_every_property() {
     let score = compare_discord(&screen(40, ""), &Shown::default(), &Accepted::default());
 
@@ -174,7 +191,7 @@ fn the_page_lists_scores_plugins_and_reasons() {
     for line in [
         "| Open chat | Discord's nodes, iPhone | 99.5 % |",
         "| Names | Runs | 2 errors | Yes | `astral.ai` |",
-        "| `send` | all | It is still growing. |",
+        "| `send` | all | It is still growing. | It is fixed |",
         "- Leads to a purchase: `Shop`",
         "- On `dm`: `Options`",
     ] {
