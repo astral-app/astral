@@ -107,8 +107,11 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 | No Reply Mention | Runs | Runs | No | None |
 | No Typing Animation | Runs | Runs | No | None |
 | One Ping Per DM | Runs | Runs | No | None |
+| Permissions Viewer | Runs | Runs | No | None |
 | Picker Video Previews | Runs | Runs | No | None |
 | Picture In Picture | Runs | Runs | No | `astral.ui.picture_in_picture` |
+| Picture Links | Runs | Runs | Yes | None |
+| Pin DMs | Runs | Runs | Yes | None |
 | Platform Indicators | Runs | Runs | Yes | None |
 | Preview Message | Runs | Runs | No | None |
 | Privacy Screen | Runs | Runs | No | None |
@@ -122,6 +125,7 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 | Save To Album | Runs | Runs | No | None |
 | Selectable Bios | Runs | Runs | Yes | None |
 | Send Timestamps | Runs | Runs | Yes | None |
+| Server Drawer | Runs | Runs | Yes | None |
 | Settings Theme | Runs | Runs | Yes | None |
 | Shiki Codeblocks | Runs | Runs | No | None |
 | Show Image Links | Runs | Runs | No | None |
@@ -134,7 +138,9 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 | Sticker Preview | Runs | Runs | No | None |
 | Sticker Sizes | Runs | Runs | No | None |
 | Stream Codec Selector | Runs | Runs | No | None |
+| Tap Tap | Runs | Runs | No | None |
 | Text Replace | Runs | Runs | No | None |
+| Timezones | Runs | Runs | No | None |
 | Tone Indicators | Runs | Runs | No | None |
 | Translate | Runs | Runs | No | None |
 | Typing Avatars | Runs | Runs | No | None |
@@ -149,54 +155,55 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 
 ## Accepted differences
 
-| Control | Property | Reason |
-| --- | --- | --- |
-| `channel-list` | count | The phone and the studio show different servers. |
-| `navigation.server:#` | accessibilitySelected | The phone's server sits inside a folder, so another server icon comes first. |
-| `quest-dock-no-fill` | all | Discord shows a quest only to some accounts. |
-| `message.author:#` | fontWeight | The phone's first author picked a font for their name, which comes in one weight. |
-| `suggestions` | all | Newer Discord builds use a plain box instead of a scroller while it is empty and closed. |
-| `you-tab-pages` | height | The recording caught the page before it measured itself; it settles at the studio's height. |
-| `launch-pad-app*` | all | Newer Discord builds wrap the whole app in one more layer, which draws nothing itself. |
-| `send` | opacity | The recording caught the button as it starts to grow in. |
-| `send` | scaleFactor | The recording caught the button as it starts to grow in. |
-| `expression.category:favorites` | all | The studio's account has no favorite emoji until one is added. |
-| `expression.category:recent` | all | The studio's account has not used an emoji yet. |
-| `expression.category:people` | accessibilitySelected | Without favorites or recent emoji the picker opens on people. |
-| `message.content:#` | voiceOverLeads | The phone's first drawn message continues a group that starts above the visible chat, so it does not lead; the studio's first message starts its group. |
-| `page*` | worklet | astral copies its rows from Discord's, and Discord 358 shortened their press animation; the studio's captures predate it. |
-| `page` | kind | astral copies its page from Discord's, and Discord 358 draws it as a plain column; the studio's captures predate it. |
-| `page` | direction | astral copies its page from Discord's, and Discord 358 draws it as a plain column; the studio's captures predate it. |
-| `page/0:settings-phone/0:/0:/2:` | scrollOffset | astral copies its scroller from Discord's, and Discord 358 no longer reports its offset; the studio's captures predate it. |
-| `page/0:settings-phone/0:/0:/2:` | scrollSettle | astral copies its scroller from Discord's, and Discord 358 no longer reports when it settles; the studio's captures predate it. |
-| `you-tab-pages` | pageInterval | Discord 358 leaves this unset; the studio's captures predate it. |
-| `navigation.category:#` | pressDelay | Discord 358 adds a press delay to categories; the studio's captures predate it. |
-| `guild.action:server_boosts` | accessibilityKeepsChildren | Discord 358 leaves this unset; the studio's captures predate it. |
-| `build-status-launch-client` | all | The phone's build status lists one more row than the studio's. |
-| `build-status-update` | radiusBottomLeft | The phone's build status lists one more row below this one, so it is not the rounded last row. |
-| `build-status-update` | radiusBottomRight | The phone's build status lists one more row below this one, so it is not the rounded last row. |
-| `page/0:settings-phone/0:/0:/2:/0:/3:` | all | Customize theme got a last section that opens Your themes; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/3:/0:` | all | Customize theme got a last section that opens Your themes; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/3:/0:/0:astral.row.your-themes*` | all | Customize theme got a last section that opens Your themes; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/0:/2:` | flex | The Design page got a Bundles tab and shows its tabs on two lines; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/4:astral.row.design.fonts*` | all | The Design page got a Bundles tab and shows its tabs on two lines; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/5:astral.row.design.sounds*` | all | The Design page got a Bundles tab and shows its tabs on two lines; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/0:/0:/2:*` | all | The Design page got a Bundles tab and shows its tabs on two lines; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/2:/0:/9:*` | all | The Design page got a row that opens Your Changes; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/2:/0:/10:astral.row.tweaks*` | all | The Design page got a row that opens Your Changes; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/2:/0:/8:astral.row.theme-follow-sun` | radiusBottomLeft | The Design page got a row that opens Your Changes; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/2:/0:/8:astral.row.theme-follow-sun` | radiusBottomRight | The Design page got a row that opens Your Changes; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/2:/1:/5:*` | all | Customize theme got a row that uses your own photo as the background; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.photo*` | all | Customize theme got a row that uses your own photo as the background; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.number.background-opacity` | radiusBottomLeft | Customize theme got a row that uses your own photo as the background; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.number.background-opacity` | radiusBottomRight | Customize theme got a row that uses your own photo as the background; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/4:*` | all | Customize theme got living backgrounds; the phone was recorded before it. |
-| `remote-status-bar` | all | Discord shows this green bar only while the account is in a call on another device. |
-| `page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.exceptions*` | all | A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset*` | all | A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/1:/1:/1:` | all | A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/1:/1:/1:/0:` | all | A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it. |
-| `page/0:settings-phone/0:/0:/2:/0:/1:/1:/2:astral.row.reset*` | all | A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it. |
+`astral parity` fails when nothing needs one of these any more, and the ones that wait for a new recording stop counting once there is one.
+
+| Control | Property | Reason | Accepted until |
+| --- | --- | --- | --- |
+| `channel-list` | count | The phone and the studio show different servers. | It is fixed |
+| `navigation.server:#` | accessibilitySelected | The phone's server sits inside a folder, so another server icon comes first. | It is fixed |
+| `quest-dock-no-fill` | all | Discord shows a quest only to some accounts. | It is fixed |
+| `message.author:#` | fontWeight | The phone's first author picked a font for their name, which comes in one weight. | It is fixed |
+| `suggestions` | all | Newer Discord builds use a plain box instead of a scroller while it is empty and closed. | It is fixed |
+| `you-tab-pages` | height | The recording caught the page before it measured itself; it settles at the studio's height. | It is fixed |
+| `launch-pad-app*` | all | Newer Discord builds wrap the whole app in one more layer, which draws nothing itself. | It is fixed |
+| `send` | opacity | The recording caught the button as it starts to grow in. | It is fixed |
+| `send` | scaleFactor | The recording caught the button as it starts to grow in. | It is fixed |
+| `expression.category:favorites` | all | The studio's account has no favorite emoji until one is added. | It is fixed |
+| `expression.category:recent` | all | The studio's account has not used an emoji yet. | It is fixed |
+| `expression.category:people` | accessibilitySelected | Without favorites or recent emoji the picker opens on people. | It is fixed |
+| `message.content:#` | voiceOverLeads | The phone's first drawn message continues a group that starts above the visible chat, so it does not lead; the studio's first message starts its group. | It is fixed |
+| `page*` | worklet | astral copies its rows from Discord's, and Discord 358 shortened their press animation; the studio's captures predate it. | It is fixed |
+| `page` | kind | astral copies its page from Discord's, and Discord 358 draws it as a plain column; the studio's captures predate it. | It is fixed |
+| `page` | direction | astral copies its page from Discord's, and Discord 358 draws it as a plain column; the studio's captures predate it. | It is fixed |
+| `page/0:settings-phone/0:/0:/2:` | scrollOffset | astral copies its scroller from Discord's, and Discord 358 no longer reports its offset; the studio's captures predate it. | It is fixed |
+| `page/0:settings-phone/0:/0:/2:` | scrollSettle | astral copies its scroller from Discord's, and Discord 358 no longer reports when it settles; the studio's captures predate it. | It is fixed |
+| `you-tab-pages` | pageInterval | Discord 358 leaves this unset; the studio's captures predate it. | It is fixed |
+| `navigation.category:#` | pressDelay | Discord 358 adds a press delay to categories; the studio's captures predate it. | It is fixed |
+| `guild.action:server_boosts` | accessibilityKeepsChildren | Discord 358 leaves this unset; the studio's captures predate it. | It is fixed |
+| `build-status-launch-client` | all | The phone's build status lists one more row than the studio's. | It is fixed |
+| `build-status-update` | radiusBottomLeft | The phone's build status lists one more row below this one, so it is not the rounded last row. | It is fixed |
+| `build-status-update` | radiusBottomRight | The phone's build status lists one more row below this one, so it is not the rounded last row. | It is fixed |
+| `page/0:settings-phone/0:/0:/2:/0:/3:` | all | Customize theme got a last section that opens Your themes; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/3:/0:` | all | Customize theme got a last section that opens Your themes; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/3:/0:/0:astral.row.your-themes*` | all | Customize theme got a last section that opens Your themes; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/0:/2:` | flex | The Design page got a Bundles tab and shows its tabs on two lines; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/5:astral.row.design.sounds*` | all | The Design page got a Bundles tab and shows its tabs on two lines; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/0:/0:/2:*` | all | The Design page got a Bundles tab and shows its tabs on two lines; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/2:/0:/9:*` | all | The Design page got a row that opens Your Changes; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/2:/0:/10:astral.row.tweaks*` | all | The Design page got a row that opens Your Changes; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/2:/0:/8:astral.row.theme-follow-sun` | radiusBottomLeft | The Design page got a row that opens Your Changes; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/2:/0:/8:astral.row.theme-follow-sun` | radiusBottomRight | The Design page got a row that opens Your Changes; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/2:/1:/5:*` | all | Customize theme got a row that uses your own photo as the background; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.photo*` | all | Customize theme got a row that uses your own photo as the background; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.number.background-opacity` | radiusBottomLeft | Customize theme got a row that uses your own photo as the background; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.number.background-opacity` | radiusBottomRight | Customize theme got a row that uses your own photo as the background; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/4:*` | all | Customize theme got living backgrounds; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `remote-status-bar` | all | Discord shows this green bar only while the account is in a call on another device. | It is fixed |
+| `page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.exceptions*` | all | A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset*` | all | A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/1:/1:/1:` | all | A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/1:/1:/1:/0:` | all | A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
+| `page/0:settings-phone/0:/0:/2:/0:/1:/1:/2:astral.row.reset*` | all | A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it. | The phone is recorded with astral 0.105.0 or later |
 
 ## Left out
 

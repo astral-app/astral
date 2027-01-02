@@ -121,6 +121,8 @@ pub struct Node {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct Reference {
     pub discord: String,
+    #[serde(default)]
+    pub astral: String,
     pub screens: Vec<Shown>,
 }
 
@@ -137,6 +139,42 @@ pub struct AcceptedDifference {
     pub control: String,
     pub property: Option<String>,
     pub reason: String,
+    pub recorded_before: Option<String>,
+}
+
+fn version_parts(version: &str) -> Vec<u32> {
+    version
+        .split('.')
+        .filter_map(|part| part.parse().ok())
+        .collect()
+}
+
+impl AcceptedDifference {
+    fn names(&self, control: &str, property: &str) -> bool {
+        let named = match self.control.strip_suffix('*') {
+            Some(prefix) => control.starts_with(prefix),
+            None => control == self.control,
+        };
+
+        named
+            && self
+                .property
+                .as_deref()
+                .is_none_or(|wanted| wanted == property)
+    }
+
+    fn covers_recording(&self, astral: &str) -> bool {
+        self.recorded_before
+            .as_deref()
+            .is_none_or(|first| version_parts(astral) < version_parts(first))
+    }
+
+    fn label(&self) -> String {
+        match &self.property {
+            Some(property) => format!("{} {property}", self.control),
+            None => self.control.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -155,6 +193,7 @@ pub struct Score {
     pub total: usize,
     pub accepted: usize,
     pub differences: Vec<String>,
+    pub excused: BTreeSet<String>,
 }
 
 impl Score {
@@ -171,6 +210,19 @@ impl Score {
         self.total += other.total;
         self.accepted += other.accepted;
         self.differences.extend(other.differences);
+        self.excused.extend(other.excused);
+    }
+
+    fn excuse(&mut self, accepted: &Accepted, control: &str, property: &str) -> bool {
+        let excuses = accepted.excusing(control, property);
+
+        if excuses.is_empty() {
+            return false;
+        }
+
+        self.accepted += 1;
+        self.excused.extend(excuses);
+        true
     }
 }
 
@@ -341,19 +393,33 @@ pub fn shown(step: usize, tree: &Value) -> Shown {
 }
 
 impl Accepted {
-    pub fn covers(&self, control: &str, property: &str) -> bool {
-        self.difference.iter().any(|accepted| {
-            let named = match accepted.control.strip_suffix('*') {
-                Some(prefix) => control.starts_with(prefix),
-                None => control == accepted.control,
-            };
+    pub fn for_recording(&self, astral: &str) -> Accepted {
+        Accepted {
+            difference: self
+                .difference
+                .iter()
+                .filter(|accepted| accepted.covers_recording(astral))
+                .cloned()
+                .collect(),
+        }
+    }
 
-            named
-                && accepted
-                    .property
-                    .as_deref()
-                    .is_none_or(|wanted| wanted == property)
-        })
+    fn excusing(&self, control: &str, property: &str) -> BTreeSet<String> {
+        self.difference
+            .iter()
+            .filter(|accepted| accepted.names(control, property))
+            .map(AcceptedDifference::label)
+            .collect()
+    }
+
+    pub fn unneeded<'a>(&self, scores: impl Iterator<Item = &'a Score>) -> Vec<String> {
+        let needed: BTreeSet<&String> = scores.flat_map(|score| &score.excused).collect();
+
+        self.difference
+            .iter()
+            .map(AcceptedDifference::label)
+            .filter(|label| !needed.contains(label))
+            .collect()
     }
 
     pub fn unexplained(&self) -> Option<&str> {
@@ -373,9 +439,7 @@ fn compare_props(
     let mut score = Score::default();
 
     let Some(studio) = studio else {
-        if accepted.covers(control, "") {
-            score.accepted = 1;
-        } else {
+        if !score.excuse(accepted, control, "") {
             score.total = phone.len().max(1);
             score.differences.push(format!("{control} is missing"));
         }
@@ -391,9 +455,7 @@ fn compare_props(
         if wanted == found {
             score.same += 1;
             score.total += 1;
-        } else if accepted.covers(control, name) {
-            score.accepted += 1;
-        } else {
+        } else if !score.excuse(accepted, control, name) {
             score.total += 1;
             let text = |value: Option<&Value>| value.map_or("unset".into(), Value::to_string);
             score.differences.push(format!(
@@ -449,9 +511,7 @@ pub fn compare_astral(phone: &Shown, studio: &Shown, accepted: &Accepted) -> Sco
     }
 
     for extra in remaining.into_values().flatten() {
-        if accepted.covers(&extra.path, "") {
-            score.accepted += 1;
-        } else {
+        if !score.excuse(accepted, &extra.path, "") {
             score.total += 1;
             score.differences.push(format!(
                 "{} is only on the studio{}",
@@ -574,9 +634,16 @@ fn record(device: Device, files: &[PathBuf]) -> Result<(), String> {
     result
 }
 
+fn astral_version() -> Result<String, String> {
+    std::fs::read_to_string(repo::path(&["version.txt"]))
+        .map(|version| version.trim().to_owned())
+        .map_err(|error| format!("version.txt: {error}"))
+}
+
 fn record_scenario(device: Device, file: &Path) -> Result<(), String> {
     let reference = Reference {
         discord: String::new(),
+        astral: astral_version()?,
         screens: screens(device, &Look::default(), file)?,
     };
 
@@ -618,6 +685,7 @@ fn compare_scenario(
         .map_err(|error| format!("{}: {error}; record it on a phone", path.display()))?;
     let reference: Reference =
         toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+    let accepted = &accepted.for_recording(&reference.astral);
     let studio = screens(Device::Studio, &platform.look(), file)?;
     let mut scores = [Score::default(), Score::default()];
 
@@ -702,6 +770,7 @@ fn walk_score(problems: &Problems) -> Score {
         same: problems.values().filter(|found| found.is_empty()).count(),
         total: problems.len(),
         accepted: 0,
+        excused: BTreeSet::new(),
         differences: problems
             .iter()
             .flat_map(|(id, found)| found.iter().map(move |line| format!("{id}: {line}")))
@@ -1041,6 +1110,11 @@ fn compare(files: &[PathBuf], update: bool, all: bool) -> Result<(), String> {
     let (walks, areas) = compared(files)?;
     let mut dropped = Vec::new();
     let pending = pending(&areas);
+    let unneeded = if files.len() == scenarios(&[])?.len() {
+        accepted.unneeded(areas.iter().map(|(_, _, score)| score))
+    } else {
+        Vec::new()
+    };
 
     for (name, _, score) in &areas {
         print_differences(name, &score.differences, all);
@@ -1062,6 +1136,13 @@ fn compare(files: &[PathBuf], update: bool, all: bool) -> Result<(), String> {
             "{name:<16} {area:<15} {percent:>6.2} %  {}/{}  {} accepted",
             score.same, score.total, score.accepted
         );
+    }
+
+    if !unneeded.is_empty() {
+        return Err(format!(
+            "{ACCEPTED}: nothing needs these any more, remove them: {}",
+            unneeded.join(", ")
+        ));
     }
 
     if update {
