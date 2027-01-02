@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.104.0"
 published = "0.104.0"
-sequence = 275
+sequence = 276
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -4061,6 +4061,9 @@ name = "Freedom Units Theme"
 version = "0.0.1"
 description = "The flag on your wall, navy blue rooms, rocket-red buttons and gold stars."
 base = "themes/freedom-units-theme.toml"
+sha256 = "b0ef97e004d467bf20c557695dc152371d9993eeecb4630edec9e726ae714255"
+added = 1798867525
+updated = 1798867525
 
 [[themes.authors]]
 name = "adrian"
@@ -4130,6 +4133,8 @@ name = "Freedom Units Icons"
 version = "0.0.1"
 description = "Cowboy hats on everyone, a revolver cylinder for settings, rockets to send, red cups for the signal and a raccoon in the trash."
 base = "icon-packs/freedom-units-icons/"
+added = 1798867525
+updated = 1798867525
 
 [[icon-packs.authors]]
 name = "adrian"
@@ -4197,6 +4202,8 @@ name = "Freedom Units Emoji"
 version = "0.0.1"
 description = "Bald eagles, monster trucks, triple cheeseburgers, a raccoon in the trash and the flag on a pole. Supersized."
 base = "emoji-packs/freedom-units-emoji/"
+added = 1798867525
+updated = 1798867525
 
 [[emoji-packs.authors]]
 name = "adrian"
@@ -4260,6 +4267,8 @@ name = "Freedom Units Font"
 version = "0.0.1"
 description = "Wanted-poster headings over sturdy newspaper slab: Rye by Sorkin Type and Zilla Slab by Mozilla, SIL Open Font License."
 base = "font-packs/freedom-units-font/"
+added = 1798867525
+updated = 1798867525
 
 [[font-packs.authors]]
 name = "adrian"
@@ -4323,6 +4332,8 @@ name = "Freedom Units Sounds"
 version = "0.0.1"
 description = "A gunshot for messages, a pump-action for mute, an eagle when someone joins, a pickup when they leave and the anthem on electric guitar when the phone rings."
 base = "sound-packs/freedom-units-sounds/"
+added = 1798867525
+updated = 1798867525
 
 [[sound-packs.authors]]
 name = "adrian"
@@ -4440,6 +4451,8 @@ includes = [
 	"font-pack.freedom-units-font",
 	"sound-pack.freedom-units-sounds",
 ]
+added = 1798867525
+updated = 1798867525
 
 [[bundles.authors]]
 name = "adrian"
