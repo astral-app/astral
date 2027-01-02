@@ -50,7 +50,12 @@ const button = (label: string, url: string): Component => ({
 function facts(addon: Addon): string {
 	const authors = addon.authors.map((author) => plain(author.name, LONGEST_CHANGE)).join(', ');
 
-	return [KINDS[addon.kind], `v${addon.version}`, formatSize(addon.size), authors && `by ${authors}`]
+	return [
+		KINDS[addon.kind],
+		`v${addon.version}`,
+		formatSize(addon.size),
+		authors && `by ${authors}`,
+	]
 		.filter(Boolean)
 		.join(' · ');
 }
