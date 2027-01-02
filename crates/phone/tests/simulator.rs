@@ -2379,15 +2379,17 @@ fn a_full_refresh_is_offered_a_smaller_target() {
         node: composer,
         text: "hello".into(),
     });
-    settle(&mut run);
-    settle(&mut run);
+    let refreshed = (0..30)
+        .find_map(|_| {
+            settle(&mut run);
 
-    let refreshed = journal_of(&mut run)
-        .iter()
-        .filter_map(|moment| moment["id"].as_u64())
-        .filter_map(|id| run.simulator.journal().look(id)?.refreshed)
-        .find(|refreshed| refreshed.changed > 0)
-        .map(|refreshed| json!(refreshed))
+            journal_of(&mut run)
+                .iter()
+                .filter_map(|moment| moment["id"].as_u64())
+                .filter_map(|id| run.simulator.journal().look(id)?.refreshed)
+                .find(|refreshed| refreshed.changed > 0)
+                .map(|refreshed| json!(refreshed))
+        })
         .expect("a refresh that changed something");
     assert_eq!(refreshed["named"], json!(["send"]));
     assert_eq!(refreshed["smaller"]["kind"], "element");

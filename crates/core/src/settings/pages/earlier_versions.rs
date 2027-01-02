@@ -1,7 +1,8 @@
 //! Going back to an earlier beta, and finding the one that broke something by trying the version in the middle.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -61,6 +62,7 @@ pub enum Next {
 }
 
 static BETAS: Mutex<Vec<Beta>> = Mutex::new(Vec::new());
+static ASKED: AtomicBool = AtomicBool::new(false);
 
 /// The kept betas, newest first.
 pub fn listed(list: &str) -> Vec<Beta> {
@@ -140,6 +142,8 @@ fn betas() -> Vec<Beta> {
 }
 
 pub(super) fn refresh(changed: Changed) {
+    ASKED.store(true, Ordering::Relaxed);
+
     crate::support::executor::spawn(move || {
         let Some(list) = crate::network::http::fetch_redirected(LIST, LIST_LIMIT) else {
             return;
@@ -267,7 +271,7 @@ fn search_rows(betas: &[Beta]) -> Vec<Row> {
             row(
                 START,
                 tr("ASTRAL_SEARCH_START"),
-                "res://ic_mana_search",
+                "res://ic_mana_magnifying_glass",
                 ROW_ACTION,
             )
             .subtitle(tr("ASTRAL_SEARCH_START_SUBTITLE")),
@@ -299,7 +303,7 @@ fn search_rows(betas: &[Beta]) -> Vec<Row> {
     rows.push(row(
         STOP,
         tr("ASTRAL_SEARCH_STOP"),
-        "res://ic_mana_x",
+        "res://ic_mana_x_large",
         ROW_ACTION,
     ));
 
@@ -375,7 +379,16 @@ fn return_rows() -> Vec<Row> {
     rows
 }
 
+/// Loads the list for a page that a link opened, which no press loaded it for.
+fn load_once() {
+    if !ASKED.load(Ordering::Relaxed) {
+        refresh(Arc::new(crate::settings::navigator::refresh));
+    }
+}
+
 pub(super) fn model() -> Page {
+    load_once();
+
     let betas = betas();
     let sections: Vec<Section> = [
         section("", return_rows()),

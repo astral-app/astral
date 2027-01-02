@@ -400,10 +400,7 @@ fn dismiss(completion: RcBlock<dyn Fn()>) {
         unsafe { msg_send![&*top, presentingViewController] };
 
     if presenting.is_some() {
-        let _: () = unsafe {
-            msg_send![&*top, dismissViewControllerAnimated: true, completion: &*completion]
-        };
-
+        crate::host::requests::presenting::close_top(top, completion);
         return;
     }
 

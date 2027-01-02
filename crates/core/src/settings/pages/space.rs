@@ -54,7 +54,7 @@ fn addon_row(identifier: &str, themes: &[Value]) -> Row {
         return row(
             &format!("{ADDON}{identifier}"),
             &listing_texts::name(&plugin),
-            "res://ic_mana_puzzle",
+            "res://ic_mana_puzzle_piece",
             ROW_LINK,
         );
     }

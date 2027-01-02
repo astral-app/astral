@@ -58,7 +58,7 @@ mod mirror;
 mod motion;
 mod notifications;
 mod own_links;
-mod presenting;
+pub mod presenting;
 mod press;
 mod score;
 mod secrets;

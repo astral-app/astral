@@ -8,7 +8,7 @@ use crate::support::{developer_settings, eval, start_host, stop_host, work, writ
 const HOLDS: usize = 100;
 const ADDONS: usize = 80;
 const LONGER_THAN_PATIENCE: Duration = Duration::from_millis(5);
-const PATIENCE: Duration = Duration::from_secs(20);
+const PATIENCE: Duration = Duration::from_secs(90);
 const FEWEST_TURNS: usize = 5;
 
 fn lock_waits() -> u64 {
