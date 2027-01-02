@@ -9,7 +9,7 @@ use crate::signing;
 pub const FILE: [&str; 3] = ["packages", "catalog", "addons.zdict"];
 const DICTIONARY_SIZE: usize = 64 << 10;
 const LEVEL: i32 = 19;
-const TEXT_EXTENSIONS: [&str; 6] = ["toml", "lua", "luac", "json", "md", "txt"];
+const TEXT_EXTENSIONS: [&str; 7] = ["toml", "lua", "luac", "json", "md", "txt", "files"];
 const MAX_SAMPLE: usize = 256 << 10;
 
 pub fn compressible(path: &Path) -> bool {

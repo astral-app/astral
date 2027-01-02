@@ -1,5 +1,5 @@
 use core::ffi::{c_char, c_int, c_void};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -23,6 +23,7 @@ use crate::support::crypto::{hex, sha256};
 use crate::support::disk;
 use crate::support::files::{read_text, resolve_inside, write_atomically};
 use crate::support::log::{ERROR, log};
+use crate::support::one_file;
 use crate::support::toml_json;
 use crate::support::value_cache;
 use astral_lua::plugins::dependency::Dependency;
@@ -39,6 +40,7 @@ const FILE_LIMIT: usize = 1 << 20;
 const PLUGIN_LIMIT: usize = 2 << 20;
 const PACK_LIMIT: usize = 16 << 20;
 const DOWNLOAD_WORKERS: usize = 8;
+const FILES_ONE_BY_ONE: usize = 3;
 const COUNTS_SECONDS: i64 = 30 * 60;
 const CATALOG_POLL: Duration = Duration::from_millis(250);
 pub const KIND_PLUGIN: c_int = 0;
@@ -228,7 +230,10 @@ struct SignedPackage {
     base: String,
     signature: Vec<u8>,
     files: Vec<(String, String)>,
+    whole: Whole,
 }
+
+type Whole = BTreeMap<String, Vec<u8>>;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Published {
@@ -567,6 +572,7 @@ struct PackageStage<'a> {
     parts: fn(&str) -> usize,
     totals: [AtomicUsize; bundle::PARTS.len() + 1],
     limit: usize,
+    whole: &'a Whole,
 }
 
 impl PackageStage<'_> {
@@ -1057,7 +1063,10 @@ impl Config {
             return Ok(());
         }
 
-        let contents = self.download_file(stage, relative, digest)?;
+        let contents = match stage.whole.get(relative) {
+            Some(contents) if hex(&sha256(contents)) == digest => contents.clone(),
+            _ => self.download_file(stage, relative, digest)?,
+        };
 
         if !stage.fits(relative, contents.len()) {
             return Err("package download exceeds the size limit".to_owned());
@@ -1083,7 +1092,31 @@ impl Config {
     }
 
     #[optimize(size)]
-    fn signed_package(&self, package: &Value) -> Result<SignedPackage, String> {
+    fn fetch_whole(&self, base: &str) -> Whole {
+        self.fetch_package_path(base, one_file::NAME, PACK_LIMIT)
+            .ok()
+            .and_then(|packed| one_file::unpack(&packed))
+            .unwrap_or_default()
+    }
+
+    #[optimize(size)]
+    fn misses_many(root: &Path, identifier: &str, files: &[(String, String)]) -> bool {
+        let installed = root.join(identifier);
+        let store = super::store::root_beside(root);
+
+        files
+            .iter()
+            .filter(|(relative, digest)| {
+                !super::store::has(&store, digest)
+                    && installed_file(&installed, relative)
+                        .is_none_or(|contents| hex(&sha256(&contents)) != *digest)
+            })
+            .nth(FILES_ONE_BY_ONE)
+            .is_some()
+    }
+
+    #[optimize(size)]
+    fn signed_package(&self, package: &Value, folder: &str) -> Result<SignedPackage, String> {
         let identifier = package.get("id").and_then(Value::as_str).unwrap_or("");
         let base = package.get("base").and_then(Value::as_str).unwrap_or("");
 
@@ -1092,7 +1125,17 @@ impl Config {
         }
 
         let key = self.package_key(package)?;
-        let signature = self.fetch_package_path(base, "signature", PLUGIN_SIGNATURE_LIMIT)?;
+        let root = self.state.join(folder);
+        let asked_first = folder != "emoji-packs" && !root.join(identifier).exists();
+        let mut whole = if asked_first {
+            self.fetch_whole(base)
+        } else {
+            Whole::new()
+        };
+        let signature = match whole.remove("signature") {
+            Some(signature) => signature,
+            None => self.fetch_package_path(base, "signature", PLUGIN_SIGNATURE_LIMIT)?,
+        };
         let files: Vec<(String, String)> = signed_files(&key, &signature)
             .ok_or_else(|| "package signature is invalid".to_owned())?
             .into_iter()
@@ -1105,12 +1148,17 @@ impl Config {
             return Err("package signature lists no manifest".to_owned());
         }
 
+        if !asked_first && folder != "emoji-packs" && Self::misses_many(&root, identifier, &files) {
+            whole = self.fetch_whole(base);
+        }
+
         Ok(SignedPackage {
             key,
             identifier: identifier.to_owned(),
             base: base.to_owned(),
             signature,
             files,
+            whole,
         })
     }
 
@@ -1122,7 +1170,8 @@ impl Config {
             base,
             signature,
             files,
-        } = self.signed_package(package)?;
+            whole,
+        } = self.signed_package(package, folder)?;
         let is_bundle = folder == bundle::FOLDER;
 
         if is_bundle && let Some(file) = super::bundles::unexpected(&files) {
@@ -1160,6 +1209,7 @@ impl Config {
             parts: if is_bundle { part_index } else { whole_package },
             totals: Default::default(),
             limit: PACK_LIMIT,
+            whole: &whole,
         };
 
         if let Err(failure) = self.stage_files(&stage, &signature, &files) {
@@ -1210,7 +1260,8 @@ impl Config {
             base,
             signature,
             files,
-        } = self.signed_package(package)?;
+            whole,
+        } = self.signed_package(package, "plugins")?;
 
         if !valid_plugin_identifier(&identifier) {
             return Err("invalid plugin package".to_owned());
@@ -1231,6 +1282,7 @@ impl Config {
             parts: whole_package,
             totals: Default::default(),
             limit: PLUGIN_LIMIT,
+            whole: &whole,
         };
 
         if let Err(failure) = self.stage_files(&stage, &signature, &files) {

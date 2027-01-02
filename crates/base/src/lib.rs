@@ -34,6 +34,7 @@ pub mod locale_format;
 pub mod locate;
 pub mod log;
 pub mod mapped_file;
+pub mod one_file;
 pub mod open_tables;
 pub mod os;
 pub mod out;
