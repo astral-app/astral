@@ -22,6 +22,15 @@ icon = "ic_mana_bell"
 [[general.sections]]
 
 [[general.sections.rows]]
+key = "local-addons"
+title = "ASTRAL_LOCAL_ADDONS"
+icon = "ic_mana_magic_wand"
+kind = "link"
+subtitle = "ASTRAL_LOCAL_ADDONS_SUBTITLE"
+
+[[general.sections]]
+
+[[general.sections.rows]]
 key = "safe-mode"
 title = "ASTRAL_SAFE_MODE"
 icon = "ic_mana_shield"

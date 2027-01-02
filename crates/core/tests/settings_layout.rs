@@ -105,6 +105,7 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
         section_titles(&page),
         [
             "",
+            "",
             tr("ASTRAL_APPEARANCE"),
             tr("ASTRAL_BACKUP"),
             tr("ASTRAL_DEVELOPER"),
@@ -112,8 +113,9 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
         ]
     );
     let sections = page["sections"].as_array().unwrap();
+    assert_eq!(row_keys(&sections[0]), ["local-addons"]);
     assert_eq!(
-        row_keys(&sections[0]),
+        row_keys(&sections[1]),
         [
             "safe-mode",
             "reload",
@@ -129,13 +131,13 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
             "space"
         ]
     );
-    let safe_mode = &sections[0]["rows"][0];
+    let safe_mode = &sections[1]["rows"][0];
     assert_eq!(safe_mode["kind"], 1);
     assert_eq!(safe_mode["on"], false);
     assert_eq!(safe_mode["icon"], "res://ic_mana_shield");
     assert!(sections[0]["rows"][1].get("subtitle").is_none());
     assert_eq!(
-        row_keys(&sections[1]),
+        row_keys(&sections[2]),
         [
             "built-in:astral.app-icons",
             "built-in:astral.cutout",
@@ -143,11 +145,11 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
         ]
     );
     assert_eq!(
-        row_keys(&sections[2]),
+        row_keys(&sections[3]),
         ["sync", "export-backup", "import-backup"]
     );
     assert_eq!(
-        row_keys(&sections[3]),
+        row_keys(&sections[4]),
         [
             "developer-mode",
             "dev-bridges",
@@ -157,9 +159,9 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
             "built-in:astral.network-inspector"
         ]
     );
-    assert_eq!(sections[3]["rows"][0]["subtitle"], "<developer-subtitle>");
+    assert_eq!(sections[4]["rows"][0]["subtitle"], "<developer-subtitle>");
     assert_eq!(
-        sections[3]["rows"][4]["subtitle"],
+        sections[4]["rows"][4]["subtitle"],
         tr("ASTRAL_FPS_OVERLAY_SUBTITLE")
     );
     assert_eq!(page["hero"]["title"], "");

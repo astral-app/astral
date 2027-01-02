@@ -1320,10 +1320,7 @@ fn plugins_page() -> Page {
         .collect();
     sort_plugins(&mut installed);
     let cards: Vec<Card> = installed.into_iter().map(plugin_card).collect();
-    let mut result = page(
-        tr("ASTRAL_PLUGINS"),
-        vec![section("", vec![super::local_addons_page::open_row()])],
-    );
+    let mut result = page(tr("ASTRAL_PLUGINS"), Vec::new());
     result.toolbar = Some(search_toolbar(
         "plugins",
         "ASTRAL_SEARCH_PLUGINS",
