@@ -8186,6 +8186,8 @@ dependencies = [
  "icu_properties",
  "icu_provider",
  "indexmap",
+ "jiff",
+ "jiff-core",
  "libc",
  "litemap",
  "log",
