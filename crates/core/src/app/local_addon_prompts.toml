@@ -1,12 +1,12 @@
 [sort]
 rules = '''
 Sort a wish about a chat app by what starts it:
-	- incoming: a message from someone else arrives
-	- outgoing: the user writes a message
-	- button: the user taps a button on a message
-	- app_opens: the user opens the app
-	- every_day: a time of the day comes
-	- looks: nothing starts it, a part of the app just looks different or is gone
+- incoming: a message from someone else arrives
+- outgoing: the user writes a message
+- button: the user taps a button on a message
+- app_opens: the user opens the app
+- every_day: a time of the day comes
+- looks: nothing starts it, a part of the app just looks different or is gone
 Examples:
 beep when Ana writes -> incoming
 let me know if anyone mentions football in #sports -> incoming
@@ -34,17 +34,17 @@ enum = ["incoming", "outgoing", "button", "app_opens", "every_day", "looks"]
 [incoming]
 rules = '''
 Fill in which messages a wish is about and what happens when one arrives. Copy names and words from the wish exactly. Most wishes name no words, and then words is an empty list. Use direct_messages only for DMs or private messages, mentions_me only for pings or mentions of the user.
-	Examples:
-	beep when Ana writes -> {"person": "Ana", "channel": "", "words": [], "place": "anywhere", "actions": ["chime"]}
-	buzz and notify me whenever Ben messages me -> {"person": "Ben", "channel": "", "words": [], "place": "anywhere", "actions": ["vibrate", "notify"]}
-	hide messages in #off-topic about football or golf -> {"person": "", "channel": "off-topic", "words": ["football", "golf"], "place": "anywhere", "actions": ["hide"]}
-	make a sound for every dm -> {"person": "", "channel": "", "words": [], "place": "direct_messages", "actions": ["chime"]}
-	mute Cem in the games channel -> {"person": "Cem", "channel": "games", "words": [], "place": "anywhere", "actions": ["hide"]}
-	read my DMs to me -> {"person": "", "channel": "", "words": [], "place": "direct_messages", "actions": ["read_aloud"]}
-	answer everyone that I am away -> {"person": "", "channel": "", "words": [], "place": "anywhere", "actions": ["reply"]}
-	translate what Cem writes -> {"person": "Cem", "channel": "", "words": [], "place": "anywhere", "actions": ["translate"]}
-	show a banner when I am mentioned -> {"person": "", "channel": "", "words": [], "place": "mentions_me", "actions": ["banner"]}
-	let me know if someone says party -> {"person": "", "channel": "", "words": ["party"], "place": "anywhere", "actions": ["notify"]}'''
+Examples:
+beep when Ana writes -> {"person": "Ana", "channel": "", "words": [], "place": "anywhere", "actions": ["chime"]}
+buzz and notify me whenever Ben messages me -> {"person": "Ben", "channel": "", "words": [], "place": "anywhere", "actions": ["vibrate", "notify"]}
+hide messages in #off-topic about football or golf -> {"person": "", "channel": "off-topic", "words": ["football", "golf"], "place": "anywhere", "actions": ["hide"]}
+make a sound for every dm -> {"person": "", "channel": "", "words": [], "place": "direct_messages", "actions": ["chime"]}
+mute Cem in the games channel -> {"person": "Cem", "channel": "games", "words": [], "place": "anywhere", "actions": ["hide"]}
+read my DMs to me -> {"person": "", "channel": "", "words": [], "place": "direct_messages", "actions": ["read_aloud"]}
+answer everyone that I am away -> {"person": "", "channel": "", "words": [], "place": "anywhere", "actions": ["reply"]}
+translate what Cem writes -> {"person": "Cem", "channel": "", "words": [], "place": "anywhere", "actions": ["translate"]}
+show a banner when I am mentioned -> {"person": "", "channel": "", "words": [], "place": "mentions_me", "actions": ["banner"]}
+let me know if someone says party -> {"person": "", "channel": "", "words": ["party"], "place": "anywhere", "actions": ["notify"]}'''
 
 [incoming.schema]
 type = "object"
@@ -82,8 +82,8 @@ enum = ["notify", "banner", "vibrate", "chime", "read_aloud", "hide", "reply", "
 
 [outgoing]
 rules = '''
-	Fill in how the user's own messages change. Copy words from the wish exactly and write an emoji when the wish describes one.
-	Examples:
+Fill in how the user's own messages change. Copy words from the wish exactly and write an emoji when the wish describes one.
+Examples:
 end my messages with a star -> {"change": "add_after", "find": "", "text": "⭐"}
 change hte to the -> {"change": "replace", "find": "hte", "text": "the"}
 I keep writing wierd instead of weird -> {"change": "replace", "find": "wierd", "text": "weird"}
