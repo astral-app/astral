@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import { headersFile, redirectsFile, slashlessCopy } from '../build/cloudflare';
 import { securityText } from '../build/security';
-import { robots, sitemap } from '../build/sitemap';
+import { isBroken, robots, sitemap } from '../build/sitemap';
 
 const SITE = 'https://astral.llc';
 const MISSING = '404.html';
@@ -26,6 +26,12 @@ async function writeMissingPage(part: string) {
 }
 
 const pages = await Array.fromAsync(new Bun.Glob('*/**/index.html').scan({ cwd: client }));
+
+for (const page of ['index.html', ...pages]) {
+	if (isBroken(await Bun.file(join(client, page)).text())) {
+		throw new Error(`${page} failed to draw. Open it with "vite dev" to see why.`);
+	}
+}
 
 const studioPages = await Promise.all(
 	pages

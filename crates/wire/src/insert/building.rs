@@ -171,41 +171,36 @@ pub(super) fn built_signature(nodes: &[AstralInsertNode], at_start: c_int) -> u6
     hash.0
 }
 
-pub(super) fn evaluate(
-    out: &mut Out,
+/// What the addons that reach an element by one name and way put into it, or nothing when astral
+/// is busy.
+fn nodes_by_way(
+    inserter: NodeInserter,
     prefixes: &InsertPrefixes,
     id: i32,
-    target: &mut Target,
-    keep_unchanged: bool,
-) -> bool {
-    let Some(inserter) = INSERTER.get::<NodeInserter>() else {
-        return false;
-    };
+    target: &Target,
+    way: (&[u8], &[u8]),
+) -> Option<(Vec<AstralInsertNode>, c_int)> {
+    let none = || Some((Vec::new(), 0));
 
-    let (Ok(identifier), Ok(kind)) = (
-        CString::new(target.identifier.clone()),
-        CString::new(target.kind.clone()),
-    ) else {
-        return false;
-    };
-
-    let (Ok(parent), Ok(label)) = (
+    let (Ok(identifier), Ok(kind), Ok(parent), Ok(label)) = (
+        CString::new(way.0),
+        CString::new(way.1),
         CString::new(target.parent.clone()),
         CString::new(target.label.clone()),
     ) else {
-        return false;
+        return none();
     };
 
-    let mut message = message_of_identifier(&target.identifier);
+    let mut message = message_of_identifier(way.0);
 
-    if message == 0 && target.identifier == b"message-row" {
+    if message == 0 && way.0 == b"message-row" {
         message = wire_row_message(id);
     }
 
     let context = AstralPatchTarget {
         identifier: identifier.as_ptr(),
         kind: kind.as_ptr(),
-        key: prefixes.length_in(&target.identifier),
+        key: prefixes.length_in(way.0),
         message_id: message,
         author_id: if message != 0 {
             wire_message_author(message)
@@ -227,21 +222,128 @@ pub(super) fn evaluate(
         },
     };
 
-    let capacity = insert_capacity(&target.identifier);
+    let capacity = insert_capacity(way.0);
     let mut nodes = vec![AstralInsertNode::empty(); capacity];
     let mut at_start = 0;
     let count = unsafe { inserter(&context, nodes.as_mut_ptr(), capacity, &mut at_start) };
 
     if count < 0 {
+        return None;
+    }
+
+    nodes.truncate(count as usize);
+
+    Some((nodes, at_start))
+}
+
+/// Moves nodes behind others, keeping each one under its own parent.
+fn add_moved(
+    into: &mut Vec<AstralInsertNode>,
+    nodes: &[AstralInsertNode],
+    is_moved: impl Fn(usize) -> bool,
+) {
+    let mut places = vec![-1; nodes.len()];
+
+    for (index, node) in nodes.iter().enumerate() {
+        if !is_moved(index) {
+            continue;
+        }
+
+        places[index] = into.len() as c_int;
+        let mut moved = node.clone();
+
+        if node.parent >= 0 {
+            moved.parent = places.get(node.parent as usize).copied().unwrap_or(-1);
+        }
+
+        into.push(moved);
+    }
+}
+
+/// Puts together what was built by each way, those before Discord's own children first.
+fn joined(ways: Vec<(Vec<AstralInsertNode>, c_int)>) -> (Vec<AstralInsertNode>, c_int) {
+    let mut drawing: Vec<_> = ways
+        .into_iter()
+        .filter(|(nodes, _)| !nodes.is_empty())
+        .collect();
+
+    if drawing.len() < 2 {
+        return drawing.pop().unwrap_or_default();
+    }
+
+    let mut first = Vec::new();
+    let mut last = Vec::new();
+
+    for (nodes, at_start) in &drawing {
+        let leading = match *at_start {
+            1 => usize::MAX,
+            other => usize::try_from(other.saturating_sub(LEADING_OFFSET)).unwrap_or(0),
+        };
+
+        let mut roots = 0;
+        let mut leads = Vec::with_capacity(nodes.len());
+
+        for (index, node) in nodes.iter().enumerate() {
+            let parent = usize::try_from(node.parent)
+                .ok()
+                .filter(|parent| *parent < index);
+
+            leads.push(match parent {
+                Some(parent) => leads[parent],
+                None => {
+                    roots += 1;
+                    roots <= leading
+                }
+            });
+        }
+
+        add_moved(&mut first, nodes, |index| leads[index]);
+        add_moved(&mut last, nodes, |index| !leads[index]);
+    }
+
+    let leading = first.iter().filter(|node| node.parent < 0).count();
+    let all = first.len();
+    add_moved(&mut first, &last, |_| true);
+    debug_assert_eq!(first.len(), all + last.len());
+
+    (first, LEADING_OFFSET + leading as c_int)
+}
+
+pub(super) fn evaluate(
+    out: &mut Out,
+    prefixes: &InsertPrefixes,
+    id: i32,
+    target: &mut Target,
+    keep_unchanged: bool,
+) -> bool {
+    let Some(inserter) = INSERTER.get::<NodeInserter>() else {
+        return false;
+    };
+
+    let ways = core::iter::once((target.identifier.as_slice(), target.kind.as_slice())).chain(
+        target
+            .other_ways
+            .iter()
+            .map(|(identifier, kind)| (identifier.as_slice(), kind.as_slice())),
+    );
+
+    let built: Option<Vec<_>> = ways
+        .map(|way| nodes_by_way(inserter, prefixes, id, target, way))
+        .collect();
+
+    let Some(built) = built else {
         wire_mark_refresh_busy();
         return false;
-    }
+    };
+
+    let (nodes, at_start) = joined(built);
+    let count = nodes.len();
 
     if count == 0 && target.inserted.is_empty() {
         return false;
     }
 
-    let built = &nodes[..(count as usize).min(capacity)];
+    let built = &nodes[..];
     let signature = built_signature(built, at_start);
 
     if keep_unchanged && count > 0 && !target.inserted.is_empty() && signature == target.built {

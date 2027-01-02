@@ -3,14 +3,15 @@ use serde_json::Value;
 use super::model::{Card, Page, Picture, Row, Section};
 
 use super::pages::{
-    ROW_ACTION, ROW_INFO, ROW_LINK, action as page_action, array, catalog_package,
-    installed_version, listing_card, market_listings, page, permission_description, row, section,
-    string,
+    ROW_ACTION, ROW_DANGER, ROW_INFO, ROW_LINK, STOP, action as page_action, array,
+    ask_to_uninstall, catalog_package, installed_version, listing_card, market_listings, page,
+    permission_description, row, section, string,
 };
 
-use crate::app::links::open_on_the_site;
+use crate::app::links::{copy_site_link, open_on_the_site};
 use crate::plugins::listing_details::{self, Details, Release, State};
 use crate::plugins::listing_texts;
+use crate::plugins::marketplace;
 use crate::support::host_callback::Changed;
 use crate::support::translations::tr;
 
@@ -18,6 +19,8 @@ pub const ROUTE: &str = "listing:";
 pub const OPEN: &str = "open.";
 const GET: &str = "get";
 const WEBSITE: &str = "website";
+pub(super) const COPY_LINK: &str = "copy-link";
+const UNINSTALL: &str = "uninstall";
 const RETRY: &str = "listing-retry";
 const PLAY: &str = "play.";
 const PLUGIN: &str = "plugin";
@@ -219,9 +222,30 @@ pub fn by_the_same_authors(package: &Value, key: &str, listed: &[(String, Value)
         .collect()
 }
 
-fn author_section(package: &Value, key: &str) -> Option<Section> {
-    let listed = market_listings();
-    let rows: Vec<Row> = by_the_same_authors(package, key, &listed)
+/// The addons linked with `key`, by their keys: what a bundle holds, or the bundles that hold an addon.
+pub fn linked(package: &Value, key: &str, listed: &[(String, Value)]) -> Vec<String> {
+    let holds = |bundle: &Value, part: &str| {
+        array(bundle, "includes")
+            .iter()
+            .any(|held| held.as_str() == Some(part))
+    };
+    let is_bundle = key.split_once('.').is_some_and(|(kind, _)| kind == BUNDLE);
+
+    listed
+        .iter()
+        .filter(|(other, listing)| {
+            if is_bundle {
+                holds(package, other)
+            } else {
+                holds(listing, key)
+            }
+        })
+        .map(|(other, _)| other.clone())
+        .collect()
+}
+
+fn listings_section(title: &str, keys: &[String], listed: &[(String, Value)]) -> Option<Section> {
+    let rows: Vec<Row> = keys
         .iter()
         .filter_map(|other| {
             let (_, package) = listed.iter().find(|(key, _)| key == other)?;
@@ -238,7 +262,16 @@ fn author_section(package: &Value, key: &str) -> Option<Section> {
         })
         .collect();
 
-    (!rows.is_empty()).then(|| section(tr("ASTRAL_LISTING_SAME_AUTHORS"), rows))
+    (!rows.is_empty()).then(|| section(title, rows))
+}
+
+pub(super) fn copy_link_row() -> Row {
+    row(
+        COPY_LINK,
+        tr("ASTRAL_COPY_LINK"),
+        "res://ic_mana_link",
+        ROW_ACTION,
+    )
 }
 
 fn website_section() -> Section {
@@ -253,7 +286,17 @@ fn website_section() -> Section {
 fn first_rows(card: &Card, kind: &str, identifier: &str) -> Vec<Row> {
     let mut rows = Vec::new();
 
-    if card.action_primary {
+    if !card.action_picture.is_empty() {
+        rows.push(
+            row(
+                "status",
+                tr("ASTRAL_GET"),
+                "res://ic_mana_download",
+                ROW_INFO,
+            )
+            .picture_button(&card.action_key, &card.action, &card.action_picture),
+        );
+    } else if card.action_primary {
         rows.push(row(GET, &card.action, "res://ic_mana_download", ROW_ACTION));
     } else {
         rows.push(row(
@@ -300,9 +343,36 @@ pub fn model(key: &str) -> Page {
         );
     };
 
+    if kind == PLUGIN && installed_version(identifier, kind).is_none() {
+        marketplace::fetch_ahead(&package);
+    }
+
     let card = listing_card(&package, kind);
-    let mut sections = vec![section("", first_rows(&card, kind, identifier))];
+    let mut first = first_rows(&card, kind, identifier);
+    first.extend(listing_details::has_page(&package).then(copy_link_row));
+
+    if ![PLUGIN, BUNDLE].contains(&kind) && installed_version(identifier, kind).is_some() {
+        first.push(row(
+            UNINSTALL,
+            tr("ASTRAL_UNINSTALL"),
+            "res://ic_mana_trash",
+            ROW_DANGER,
+        ));
+    }
+
+    let mut sections = vec![section("", first)];
     let mut shown = Vec::new();
+    let listed = market_listings();
+    let linked_title = if kind == BUNDLE {
+        "ASTRAL_BUNDLE_PARTS"
+    } else {
+        "ASTRAL_LISTING_IN_BUNDLES"
+    };
+    sections.extend(listings_section(
+        tr(linked_title),
+        &linked(&package, key, &listed),
+        &listed,
+    ));
 
     match details_of(key, &package) {
         State::Ready(details) => {
@@ -331,8 +401,13 @@ pub fn model(key: &str) -> Page {
         sections.push(permission_section(&package));
     }
 
-    sections.extend(author_section(&package, key));
+    sections.extend(listings_section(
+        tr("ASTRAL_LISTING_SAME_AUTHORS"),
+        &by_the_same_authors(&package, key, &listed),
+        &listed,
+    ));
     sections.extend(listing_details::has_page(&package).then(website_section));
+
     let mut result = page(&listing_texts::name(&package), sections);
     result.pictures = shown;
     result.header = Some(Card {
@@ -363,11 +438,23 @@ pub fn action(target: &str, key: &str, changed: Changed) -> Option<String> {
         return None;
     }
 
+    if key.starts_with(STOP) {
+        return page_action("marketplace", key, changed);
+    }
+
     match key {
         "installed" => Some(installed_route(kind, identifier)),
         "reviews" => Some(format!("{}{identifier}", super::reviews_page::ROUTE)),
         WEBSITE => {
             open_on_the_site(identifier);
+            None
+        }
+        COPY_LINK => {
+            copy_site_link(identifier);
+            None
+        }
+        UNINSTALL => {
+            ask_to_uninstall(&kind.replace('-', "_"), identifier);
             None
         }
         RETRY => {

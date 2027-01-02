@@ -14,6 +14,7 @@ import { tabOf } from './tabs';
 import type { Addon } from './types';
 import { AddonCard, AddonGlyph, Tag } from './card';
 import { installUrl } from './install-link';
+import { openInApp } from './open-in-app';
 import { resumeSend, send } from './send-to-phone';
 import { AddonSidebar } from './sidebar';
 import { AddonBody } from './previews';
@@ -57,6 +58,15 @@ function related(addon: Addon) {
 		.slice(0, 3);
 }
 
+const keyOf = (addon: Addon) => `${addon.kind}.${addon.id}`;
+
+/** What a bundle holds, or the bundles that hold an addon. */
+function linked(addon: Addon) {
+	return addon.kind === 'bundle'
+		? addons.filter((other) => addon.includes?.includes(keyOf(other)))
+		: addons.filter((other) => other.includes?.includes(keyOf(addon)));
+}
+
 /**
  * An addon's page: header, body, sidebar and related addons.
  * @param props The addon.
@@ -66,7 +76,10 @@ export function AddonPage(props: AddonPageProps) {
 	const addon = () => props.addon;
 	const tab = () => tabOf(addon().kind);
 
-	onSettled(() => resumeSend(props.addon));
+	onSettled(() => {
+		openInApp(props.addon.id);
+		resumeSend(props.addon);
+	});
 
 	return (
 		<div class='addon-page wrap'>
@@ -130,6 +143,19 @@ export function AddonPage(props: AddonPageProps) {
 				</div>
 				<AddonSidebar addon={addon()} />
 			</div>
+
+			<Show when={linked(addon()).length > 0}>
+				<section class='related' aria-labelledby='linked'>
+					<h2 id='linked'>
+						{addon().kind === 'bundle' ? 'In this bundle' : 'Included in these bundles'}
+					</h2>
+					<div class='addon-grid'>
+						<For each={linked(addon())}>
+							{(other, index) => <AddonCard addon={other} index={index()} />}
+						</For>
+					</div>
+				</section>
+			</Show>
 
 			<Show when={related(addon()).length > 0}>
 				<section class='related' aria-labelledby='related'>

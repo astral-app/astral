@@ -736,6 +736,8 @@ A bundle is one folder with a look that goes together: a theme, a shader and one
 
 Every part has the bundle's id, and a bundle needs at least one part. The bundle's `signature` covers them all. Its catalog entry goes under `[[bundles]]` with `base = "bundles/<id>/"`.
 
+Every part is also published as an addon of its own, with its own id, such as `campfire-theme`. The bundle's catalog entry names them in `includes = ["theme.campfire-theme", "sound-pack.chimes"]`, each as `<type>.<id>`. The marketplace and the website link the bundle and its parts to each other through that list. `astral lint` fails when a part is missing from it or differs from the addon it names; only the id, name, description, version and authors may.
+
 astral installs a bundle once, into `bundles/<id>`, and lists its theme and packs from there, so each can also be chosen on its own page. When an addon of a part's type is installed on its own with the same id, that one is used. Each part has the size limit of its type, 16 MiB for a pack, and emoji images are fetched when Discord first draws them. Versions of astral from before bundles skip `[[bundles]]`, and leave bundles out of backups, sync and setup links they read.
 
 ## Third-party repositories

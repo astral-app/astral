@@ -210,6 +210,7 @@ fn market_options() -> Value {
             fallback: "popular",
             options: vec![
                 ("popular", tr("ASTRAL_SORT_POPULAR").into(), None),
+                ("rating", tr("ASTRAL_SORT_RATING").into(), None),
                 ("name", tr("ASTRAL_SORT_NAME").into(), None),
                 ("newest", tr("ASTRAL_SORT_NEWEST").into(), None),
             ],

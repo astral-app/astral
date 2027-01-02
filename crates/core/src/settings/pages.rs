@@ -1516,6 +1516,7 @@ fn plugin_page(identifier: &str) -> Page {
 
     if !flag(&plugin, "internal") && catalog_package("plugin", identifier).is_some() {
         status.push(super::reviews_page::open_row(identifier));
+        status.push(super::listing_page::copy_link_row());
     }
 
     if !flag(&plugin, "internal") && capable("editText") && crate::app::dev_server::developer_mode()
@@ -2333,7 +2334,7 @@ fn design_page() -> Page {
 
 /// Asks before a theme or pack goes, since getting it back needs another download.
 #[optimize(size)]
-fn ask_to_uninstall(pack: &str, identifier: &str) {
+pub(super) fn ask_to_uninstall(pack: &str, identifier: &str) {
     let Some(kind) = DESIGN_KINDS.iter().find(|kind| kind.pack == pack) else {
         return;
     };
@@ -2377,6 +2378,15 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
         .strip_prefix("more.pack.")
         .and_then(|rest| rest.split_once('.'))
     {
+        let market = kind.replace('_', "-");
+
+        if catalog_package(&market, identifier).is_some() {
+            return Some(format!(
+                "{}{market}.{identifier}",
+                super::listing_page::ROUTE
+            ));
+        }
+
         ask_to_uninstall(kind, identifier);
         return None;
     }
@@ -2671,17 +2681,34 @@ fn install_status(identifier: &str) -> Option<InstallStatus> {
     serde_json::from_value(host("installStatus", &json!([identifier]))).unwrap_or_default()
 }
 
+pub(super) const STOP: &str = "stop.";
+
 #[optimize(size)]
 pub fn status_text(status: &InstallStatus) -> String {
     match status {
-        InstallStatus::Installing { percent: None } => tr("ASTRAL_INSTALLING").to_owned(),
-        InstallStatus::Installing {
-            percent: Some(percent),
-        } => tr_with(
-            "ASTRAL_INSTALLING_PERCENT",
-            &[("percent", percent.to_string())],
-        ),
+        InstallStatus::Installing { .. } => tr("ASTRAL_STOP_INSTALLING").to_owned(),
         InstallStatus::Failed { .. } => tr("ASTRAL_INSTALL_FAILED").to_owned(),
+    }
+}
+
+/// The ring that shows how far an install is, while one runs.
+#[optimize(size)]
+pub(super) fn progress_picture(status: &InstallStatus) -> Option<String> {
+    let InstallStatus::Installing { percent } = status else {
+        return None;
+    };
+    let picture = crate::render::progress_ring::png(*percent).to_vec();
+
+    Some(format!(
+        "res://{}",
+        crate::support::generated_images::register(picture)
+    ))
+}
+
+#[optimize(size)]
+fn stop_install(key: &str) {
+    if let Some((_, identifier)) = key.split_once('.') {
+        crate::plugins::marketplace::stop_install(identifier);
     }
 }
 
@@ -2804,8 +2831,14 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         "bundle" => bundles::ICON.to_owned(),
         _ => package_icon(package, &identifier),
     };
+    let action_picture = status
+        .as_ref()
+        .and_then(progress_picture)
+        .unwrap_or_default();
 
     Card {
+        action_key: format!("{STOP}{kind}.{identifier}"),
+        action_picture,
         key: format!("{kind}.{identifier}"),
         title: listing_texts::name(package),
         authors: author_names(package),
@@ -2896,12 +2929,19 @@ fn market_packages(packages: &Value, kind: &str, new: &BTreeSet<String>) -> Vec<
     match selected_option("market.sort", "popular").as_str() {
         "newest" => newest_first(&mut list, &following::first_seen(packages, kind), kind),
         "name" => list = by_name(list),
-        _ => {
+        sort => {
+            let by_rating = sort == "rating";
             list = by_name(list);
-            list.sort_by_key(|package| {
-                std::cmp::Reverse(crate::plugins::install_counts::installs(&string(
-                    package, "id",
-                )))
+            list.sort_by_cached_key(|package| {
+                let identifier = string(package, "id");
+                let rating = by_rating
+                    .then(|| crate::plugins::reviews::rating(&identifier))
+                    .flatten();
+
+                std::cmp::Reverse((
+                    rating.map(crate::plugins::reviews::standing),
+                    crate::plugins::install_counts::installs(&identifier),
+                ))
             });
         }
     }
@@ -3989,6 +4029,11 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
         return Some(format!("{}{identifier}", super::reviews_page::ROUTE));
     }
 
+    if key == super::listing_page::COPY_LINK {
+        crate::app::links::copy_site_link(identifier);
+        return None;
+    }
+
     if key == "switch.enabled" || key == "retry" {
         toggle_enabled(identifier, &plugin);
     } else if key == plugin_states::RESUME {
@@ -4742,6 +4787,11 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
     }
 
     if route == "marketplace" || route == "updates" {
+        if let Some(stopped) = key.strip_prefix(STOP) {
+            stop_install(stopped);
+            return None;
+        }
+
         install_from_key(
             key.strip_prefix(updates::UPDATE_BUTTON).unwrap_or(key),
             &changed,

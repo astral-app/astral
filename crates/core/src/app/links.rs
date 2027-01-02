@@ -45,6 +45,7 @@ const DEV_PAIR_ROUTE: &str = "dev/pair";
 const SETUP_ROUTE: &str = "setup";
 const SYNC_KEY_ROUTE: &str = "sync-key";
 const THEME_ROUTE: &str = "theme";
+const CARD_QUERY: &str = "?open=astral";
 const ADDON_ROUTE: &str = "addon/";
 const SITE_ADDONS: &str = "https://astral.llc/addons/";
 const SETUP_LISTED: usize = 6;
@@ -129,6 +130,15 @@ pub fn from_the_site(url: &str) -> Option<String> {
 /// Opens what another app sent here: an astral link, or the astral.llc page of an addon.
 pub fn open_from_outside(url: &str) -> bool {
     from_the_site(url).map_or_else(|| open(url), |link| open(&link))
+}
+
+/// The addon that **Open in astral** on a card in Discord asks for. Discord allows only web addresses there.
+pub fn from_card(url: &str) -> Option<String> {
+    from_the_site(url.strip_suffix(CARD_QUERY)?)
+}
+
+pub fn open_from_card(url: &str) -> bool {
+    from_card(url).is_some_and(|link| open(&link))
 }
 
 pub fn settings_routes(url: &str) -> Option<Vec<String>> {
@@ -881,6 +891,14 @@ pub fn open_on_the_site(identifier: &str) {
     host::request(host::Request::OpenUrl {
         url: &format!("{SITE_ADDONS}{identifier}"),
     });
+}
+
+/// Copies the link to an addon's page, which Discord shows as a card with a button that opens it in astral.
+pub fn copy_site_link(identifier: &str) {
+    host::request(host::Request::WriteClipboard {
+        value: &format!("{SITE_ADDONS}{identifier}"),
+    });
+    host::toast(tr("ASTRAL_LINK_COPIED"), "");
 }
 
 fn open_addon_page(identifier: &str) {

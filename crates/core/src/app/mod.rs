@@ -225,6 +225,7 @@ fn install_category() {
             button_key: core::ptr::null(),
             button_title: core::ptr::null(),
             button_destructive: 0,
+            button_picture: core::ptr::null(),
         });
         strings.extend([key, title, icon]);
     }
@@ -252,7 +253,7 @@ unsafe fn open_link(url: *const u8, length: usize) -> core::ffi::c_int {
     let url =
         String::from_utf8_lossy(unsafe { core::slice::from_raw_parts(url, length) }).into_owned();
 
-    core::ffi::c_int::from(crate::lua::host::events::open_link(&url))
+    core::ffi::c_int::from(links::open_from_card(&url) || crate::lua::host::events::open_link(&url))
 }
 
 unsafe fn silence_discord_sound(name: *const u8, length: usize) -> core::ffi::c_int {

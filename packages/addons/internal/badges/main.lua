@@ -2,7 +2,7 @@ local t = astral.i18n.t
 
 local API = "https://api.astral.llc/v1/users/"
 local ICON_FALLBACK = "https://api.astral.llc/v1/badges/"
-local ICON_VERSION = 2
+local ICON_VERSION = 3
 local ICON_PREFIX = "https://cdn.discordapp.com/badge-icons/astral-badge-"
 -- Numbers from here up are addons' badges. Discord drops a dragged badge in the wrong place when its number is large: 15000 works, 40000 doesn't.
 local ADDON_NUMBERS = 10000

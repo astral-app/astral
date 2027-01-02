@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{data_rollback, store};
+use crate::support::crypto::{hex, sha256};
 use crate::support::disk;
 use crate::support::files::{is_staging_name, read_text, write_atomically};
 use crate::support::toml_json;
@@ -11,6 +12,7 @@ const PREVIOUS_SUFFIX: &str = ".previous";
 const UNDONE_SUFFIX: &str = ".undone";
 const RESTORING_SUFFIX: &str = ".restoring";
 const INSTALLING_SUFFIX: &str = ".installing";
+const UNFLUSHED_SUFFIX: &str = ".unflushed";
 const UNDOING_SUFFIX: &str = ".undoing";
 const REPLACED_SUFFIX: &str = ".replaced";
 const MANIFEST: &str = "manifest.toml";
@@ -115,6 +117,43 @@ fn is_leftover(name: &str) -> bool {
         .any(|suffix| name.ends_with(suffix))
 }
 
+fn unflushed_path(root: &Path, identifier: &str) -> PathBuf {
+    root.join(format!(".{identifier}{UNFLUSHED_SUFFIX}"))
+}
+
+/// Notes that an addon's files may not be on the disk yet, so a start after a power cut checks them.
+pub fn expect_flush(root: &Path, identifier: &str) -> bool {
+    write_atomically(&unflushed_path(root, identifier), b"")
+}
+
+pub fn flush_installed(root: &Path, identifier: &str) {
+    let mut found = Vec::new();
+    store::files_of(&root.join(identifier), "", &mut found);
+
+    if found
+        .iter()
+        .all(|(_, path)| disk::flush_written(path).is_ok())
+    {
+        let _ = disk::remove_file(&unflushed_path(root, identifier));
+    }
+}
+
+fn matches_signature(folder: &Path) -> bool {
+    let Some(signature) = std::fs::read_to_string(folder.join("signature"))
+        .ok()
+        .and_then(|text| toml_json::parse(&text))
+    else {
+        return false;
+    };
+
+    signature["files"].as_object().is_some_and(|files| {
+        files.iter().all(|(relative, digest)| {
+            std::fs::read(folder.join(relative))
+                .is_ok_and(|contents| digest.as_str() == Some(&hex(&sha256(&contents))))
+        })
+    })
+}
+
 /// Brings back every addon whose replacement was cut off between moving the old version away and the new one in,
 /// and deletes what else a cut-off install left.
 pub fn finish_replacements(root: &Path) {
@@ -125,7 +164,15 @@ pub fn finish_replacements(root: &Path) {
             continue;
         };
 
-        if let Some(identifier) = name.strip_suffix(REPLACED_SUFFIX) {
+        if let Some(identifier) = name.strip_suffix(UNFLUSHED_SUFFIX) {
+            let target = root.join(identifier);
+
+            if target.exists() && !matches_signature(&target) {
+                let _ = disk::remove_dir_all(&target);
+            }
+
+            let _ = disk::remove_file(&entry.path());
+        } else if let Some(identifier) = name.strip_suffix(REPLACED_SUFFIX) {
             let target = root.join(identifier);
 
             if target.exists() {

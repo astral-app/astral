@@ -1,0 +1,21 @@
+id = "astral.permissions-viewer"
+name = "Permissions Viewer"
+description = "Shows what each role in a server may do, who a channel makes exceptions for, and which role gives someone a permission."
+version = "0.0.1"
+min_api_version = "0.25.0"
+icon = "UserSquareIcon"
+main = "main.lua"
+permissions = [
+	"discord.guilds",
+	"discord.members",
+	"discord.users",
+	"ui.clipboard",
+	"ui.composer",
+	"ui.dialogs",
+	"ui.message_actions",
+	"ui.toasts",
+]
+
+[[authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"

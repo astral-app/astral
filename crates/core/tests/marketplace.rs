@@ -6,14 +6,15 @@ use std::time::Duration;
 use astral_core::plugins::marketplace::{
     DiscordBuild, InstallStatus, astral_marketplace_catalog, astral_marketplace_configure,
     astral_marketplace_install, astral_marketplace_refresh, astral_marketplace_state,
-    catalog_sequence, counts_due, install_status, stop_list_reason, stop_reason, when_installed,
+    catalog_sequence, counts_due, install_status, stop_install, stop_list_reason, stop_reason,
+    when_installed,
 };
 
 use astral_core::plugins::signers;
 
 use astral_core::settings::store::{astral_settings_open, astral_settings_set};
 use astral_core::support::bridge::AstralRustString;
-use astral_core::support::chunking;
+use astral_core::support::{chunking, one_file};
 
 use crate::support::signing;
 
@@ -69,6 +70,10 @@ unsafe fn installed(context: *mut c_void, kind: c_int, identifier: *const c_char
 
 unsafe fn changed(_: *mut c_void) {}
 
+unsafe fn stops_the_plugin(_: *mut c_void) {
+    stop_install("astral.fix-gif-download");
+}
+
 unsafe fn print_log(
     _: *mut c_void,
     _: c_int,
@@ -107,6 +112,18 @@ fn end_of(identifier: &str) -> Option<String> {
     );
 
     receiver.recv_timeout(Duration::from_secs(10)).unwrap()
+}
+
+fn signed_names(signature: &[u8]) -> Vec<String> {
+    let text = std::str::from_utf8(signature).unwrap();
+    let signed = astral_core::support::toml_json::parse(text).unwrap();
+
+    signed["files"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect()
 }
 
 #[test]
@@ -299,6 +316,40 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
             .iter()
             .all(|identifier| install_status(identifier).is_none())
     });
+    let plugin_folder = state.join("plugins/astral.fix-gif-download");
+    std::fs::remove_dir_all(&plugin_folder).unwrap();
+
+    unsafe {
+        astral_marketplace_install(
+            plugin.as_ptr().cast(),
+            plugin.len(),
+            0,
+            Some(stops_the_plugin),
+            core::ptr::null_mut(),
+            None,
+        )
+    };
+    end_of("astral.fix-gif-download");
+    assert_eq!(install_status("astral.fix-gif-download"), None);
+    assert!(!plugin_folder.exists());
+    assert!(
+        !state
+            .join("plugins/.astral.fix-gif-download.installing")
+            .exists()
+    );
+
+    unsafe {
+        astral_marketplace_install(
+            plugin.as_ptr().cast(),
+            plugin.len(),
+            0,
+            Some(changed),
+            core::ptr::null_mut(),
+            None,
+        )
+    };
+    receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(end_of("astral.fix-gif-download"), None);
     let served_main = catalog.join("plugins/astral.fix-gif-download/main.lua");
     let installed_main = state.join("plugins/astral.fix-gif-download/main.lua");
     let original_main = std::fs::read(&installed_main).unwrap();
@@ -429,6 +480,49 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
             .is_file()
     );
     assert!(stop_list_reason(DiscordBuild::PhoenixImage("not-listed")).is_none());
+
+    let installed_plugin = state.join("plugins/astral.fix-gif-download");
+    let signature = std::fs::read(served_plugin.join("signature")).unwrap();
+    let names = signed_names(&signature);
+    std::fs::write(&served_main, &original_main).unwrap();
+    std::fs::write(&served_manifest, &original_manifest).unwrap();
+    let mut files: Vec<(String, Vec<u8>)> = names
+        .into_iter()
+        .map(|name| {
+            let contents = std::fs::read(served_plugin.join(&name)).unwrap();
+            (name, contents)
+        })
+        .collect();
+    files.push(("signature".to_owned(), signature));
+    let packed = one_file::pack(
+        files
+            .iter()
+            .map(|(name, contents)| (name.as_str(), contents.as_slice())),
+    )
+    .unwrap();
+    std::fs::remove_dir_all(&served_plugin).unwrap();
+    std::fs::create_dir_all(&served_plugin).unwrap();
+
+    for (served, expected) in [(&packed[..], true), (&packed[..packed.len() / 2], false)] {
+        std::fs::write(served_plugin.join(one_file::NAME), served).unwrap();
+        std::fs::remove_dir_all(&installed_plugin).unwrap_or_default();
+        std::fs::remove_dir_all(state.join("store")).unwrap_or_default();
+
+        unsafe {
+            astral_marketplace_install(
+                plugin.as_ptr().cast(),
+                plugin.len(),
+                0,
+                Some(changed),
+                core::ptr::null_mut(),
+                None,
+            )
+        };
+
+        assert_eq!(end_of("astral.fix-gif-download").is_none(), expected);
+        assert_eq!(installed_plugin.join("main.lua").is_file(), expected);
+    }
+
     std::fs::remove_dir_all(root).unwrap();
 }
 

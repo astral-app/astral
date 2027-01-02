@@ -461,7 +461,10 @@ impl Builder<'_> {
                 Variant::Secondary
             };
 
-            let pill = self.button(&button.key, &button.title, variant, Size::Small);
+            let pill = match &button.picture {
+                Some(picture) => self.picture_button(&button.key, &button.title, picture),
+                None => self.button(&button.key, &button.title, variant, Size::Small),
+            };
             let spaced = self.node(b"view", 1);
             self.out.prop_quad(properties.margin, [8.0, 0.0, 0.0, 0.0]);
             self.children(spaced, &[pill]);
@@ -766,7 +769,10 @@ impl Builder<'_> {
                 ));
             }
 
-            actions_children.push(self.button(&card.key, label, variant, Size::Small));
+            actions_children.push(match &card.action_picture {
+                Some((key, picture)) => self.picture_button(key, label, picture),
+                None => self.button(&card.key, label, variant, Size::Small),
+            });
         } else {
             if card.has_settings {
                 actions_children.push(self.icon_button(

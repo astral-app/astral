@@ -108,6 +108,7 @@ body:
         - No Reply Mention
         - No Typing Animation
         - One Ping Per DM
+        - Permissions Viewer
         - Picker Video Previews
         - Picture In Picture
         - Picture Links

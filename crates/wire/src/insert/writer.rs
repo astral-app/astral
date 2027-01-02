@@ -1,7 +1,8 @@
 use super::{
-    Arc, HashSet, Op, Out, PathBase, Span, State, TARGET_CHILDREN, Target, batch_avatar_user,
-    batch_of, c_int, evaluate, find_flag, find_string, follow_path, known_children, list_children,
-    path_steps, properties, remember_children, split_path, wire_creation,
+    Arc, HashSet, MOST_OTHER_WAYS, Op, Out, PathBase, Span, State, TARGET_CHILDREN, Target,
+    batch_avatar_user, batch_of, c_int, evaluate, find_flag, find_string, follow_path,
+    known_children, list_children, path_steps, properties, remember_children, split_path,
+    wire_creation,
 };
 
 pub(super) struct Writer<'a> {
@@ -44,9 +45,31 @@ pub(super) fn insert_at_paths(
 
         base.resolved = resolved;
 
+        let wildcard = split_path(prefix).is_some();
+        let (identifier, kind) = if wildcard {
+            (base.identifier.as_slice(), steps)
+        } else {
+            (prefix.as_slice(), b"view".as_slice())
+        };
+
         if let Some(target) = state.targets.get_mut(&resolved) {
             if !target.left_behind || target.identifier == base.identifier {
                 target.left_behind = false;
+
+                if target.is_reached_by(identifier, kind)
+                    || target.other_ways.len() >= MOST_OTHER_WAYS
+                {
+                    continue;
+                }
+
+                target.other_ways.push((identifier.to_vec(), kind.to_vec()));
+                let mut staged = Out::default();
+
+                if evaluate(&mut staged, &prefixes, resolved, target, true) {
+                    writer.append(&staged);
+                }
+
+                staged.discard();
                 continue;
             }
 
@@ -57,19 +80,9 @@ pub(super) fn insert_at_paths(
             continue;
         }
 
-        let wildcard = split_path(prefix).is_some();
-
         let mut target = Target {
-            identifier: if wildcard {
-                base.identifier.clone()
-            } else {
-                prefix.clone()
-            },
-            kind: if wildcard {
-                steps.to_vec()
-            } else {
-                b"view".to_vec()
-            },
+            identifier: identifier.to_vec(),
+            kind: kind.to_vec(),
             user: if base.user != 0 {
                 base.user
             } else {

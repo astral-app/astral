@@ -79,6 +79,7 @@ pub fn with_spec(model: &Page, body: impl FnOnce(&AstralPageSpec)) {
                 button_key: keep(button.and_then(|button| optional_text(&button.key))),
                 button_title: keep(button.and_then(|button| optional_text(&button.title))),
                 button_destructive: button.map_or(0, |button| flag(button.destructive)),
+                button_picture: keep(button.and_then(|button| optional_text(&button.picture))),
             });
         }
 
@@ -166,6 +167,8 @@ pub fn with_spec(model: &Page, body: impl FnOnce(&AstralPageSpec)) {
             has_settings: flag(card.has_settings),
             action: keep(optional_text(&card.action)),
             action_primary: flag(card.action_primary),
+            action_picture: keep(optional_text(&card.action_picture)),
+            action_key: keep(optional_text(&card.action_key)),
             menu: flag(card.menu),
             on: flag(card.on),
             failed: flag(card.failed),

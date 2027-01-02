@@ -1,8 +1,8 @@
 [astral]
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
-version = "0.102.1"
-published = "0.102.1"
-sequence = 268
+version = "0.104.0"
+published = "0.104.0"
+sequence = 276
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -48,7 +48,7 @@ permissions = ["media.save", "network", "discord.messages", "discord.messages.co
 [[plugins]]
 id = "astral.sticker-preview"
 name = "Sticker Preview"
-version = "0.0.19"
+version = "0.0.20"
 min_api_version = "0.31.0"
 description = "Displays a preview of a selected sticker instead of sending it immediately."
 icon = "StickerIcon"
@@ -64,7 +64,7 @@ permissions = [
 ]
 base = "plugins/astral.sticker-preview/"
 added = 1795595354
-updated = 1798377438
+updated = 1798867338
 
 [[plugins.authors]]
 name = "adrian"
@@ -3933,14 +3933,14 @@ id = "957164619061932045"
 [[plugins]]
 id = "astral.picture-links"
 name = "Picture Links"
-version = "0.0.1"
+version = "0.0.2"
 min_api_version = "0.27.0"
 description = "Tap a profile banner to open it, see avatars at full size, and save or share either."
 icon = "ImageIcon"
 permissions = ["discord.users", "media.offer", "net.discord", "ui.insert", "ui.patch", "ui.press", "ui.toasts"]
 base = "plugins/astral.picture-links/"
 added = 1798773494
-updated = 1798773494
+updated = 1798858825
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
@@ -3963,27 +3963,25 @@ name = "Mime | N0_.q3"
 id = "957164619061932045"
 
 [[plugins]]
-id = "astral.timezones"
-name = "Timezones"
+id = "astral.permissions-viewer"
+name = "Permissions Viewer"
 version = "0.0.1"
-min_api_version = "0.44.0"
-description = "Shows people's local time in their profile and beside their name in messages."
-icon = "GlobeEarthIcon"
+min_api_version = "0.25.0"
+description = "Shows what each role in a server may do, who a channel makes exceptions for, and which role gives someone a permission."
+icon = "UserSquareIcon"
 permissions = [
-	"discord.api",
 	"discord.guilds",
-	"network",
-	"secrets",
-	"storage",
+	"discord.members",
+	"discord.users",
+	"ui.clipboard",
+	"ui.composer",
 	"ui.dialogs",
-	"ui.insert",
 	"ui.message_actions",
 	"ui.toasts",
-	"ui.web_auth",
 ]
-base = "plugins/astral.timezones/"
-added = 1798840658
-updated = 1798840658
+base = "plugins/astral.permissions-viewer/"
+added = 1798858619
+updated = 1798858619
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
@@ -4029,6 +4027,76 @@ sha256 = "7c022b142479ea1b6e1eb3f64982666785896a3a164c5a0243aca1185eeaf88b"
 added = 1795315399
 updated = 1795383052
 
+[[themes]]
+id = "campfire-theme"
+name = "Campfire Theme"
+version = "0.0.1"
+description = "Warm amber accents."
+base = "themes/campfire-theme.toml"
+sha256 = "b74fe3b76a3e319e9788b57be299957aeafca1b257c413fe1da3366902240617"
+added = 1795314027
+updated = 1798135873
+
+[[themes.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[themes]]
+id = "fair-dinkum-theme"
+name = "Fair Dinkum Theme"
+version = "0.0.1"
+description = "Green and gold, mate, on red dirt with a cracker of a sunset out the back."
+base = "themes/fair-dinkum-theme.toml"
+sha256 = "c1ee916e1f68439f39bd06c25546b5fb7d20d45e1d19031b37814c350c44a298"
+added = 1798141794
+updated = 1798141794
+
+[[themes.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[themes]]
+id = "freedom-units-theme"
+name = "Freedom Units Theme"
+version = "0.0.1"
+description = "The flag on your wall, navy blue rooms, rocket-red buttons and gold stars."
+base = "themes/freedom-units-theme.toml"
+sha256 = "b0ef97e004d467bf20c557695dc152371d9993eeecb4630edec9e726ae714255"
+added = 1798867525
+updated = 1798867525
+
+[[themes.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[themes]]
+id = "hear-ye-theme"
+name = "Hear Ye Theme"
+version = "0.0.1"
+description = "Parchment, oak-gall ink, lapis and gold leaf. A fresh page by day in Discord's light theme, and read by candlelight in the dark one."
+base = "themes/hear-ye-theme.toml"
+sha256 = "ebef4df2c3081171cd36c37d31382322671315899b44f317569404802363475e"
+added = 1798166702
+updated = 1798166702
+
+[[themes.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[themes]]
+id = "save-point-theme"
+name = "Save Point Theme"
+version = "0.0.1"
+description = "Four shades of green on a backlit little screen, square corners and all, with red for danger and amber for low battery."
+base = "themes/save-point-theme.toml"
+sha256 = "ad7e158a6ccfc4191663c52018278ffceee78f84efb062a0480d22010908da6c"
+added = 1798169542
+updated = 1798169542
+
+[[themes.authors]]
+name = "adrian"
+id = "224617799434108928"
+
 [[icon-packs]]
 id = "liquid-glass"
 name = "Liquid Glass"
@@ -4045,6 +4113,58 @@ id = "263689920210534400"
 [[icon-packs.authors]]
 name = "dor4a"
 id = "455513497288310785"
+
+[[icon-packs]]
+id = "fair-dinkum-icons"
+name = "Fair Dinkum Icons"
+version = "0.0.1"
+description = "Snags for arrows, tongs for settings, a ute for sharing and corks for the dots. Every icon's had a few too many at the barbie."
+base = "icon-packs/fair-dinkum-icons/"
+added = 1798141794
+updated = 1798141794
+
+[[icon-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[icon-packs]]
+id = "freedom-units-icons"
+name = "Freedom Units Icons"
+version = "0.0.1"
+description = "Cowboy hats on everyone, a revolver cylinder for settings, rockets to send, red cups for the signal and a raccoon in the trash."
+base = "icon-packs/freedom-units-icons/"
+added = 1798867525
+updated = 1798867525
+
+[[icon-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[icon-packs]]
+id = "hear-ye-icons"
+name = "Hear Ye Icons"
+version = "0.0.1"
+description = "Arrows with fletching, seals with scalloped edges, a quill to write, a pigeon to send, a portcullis for locked channels and a dungeon for thy muted tongue."
+base = "icon-packs/hear-ye-icons/"
+added = 1798166702
+updated = 1798166702
+
+[[icon-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[icon-packs]]
+id = "save-point-icons"
+name = "Save Point Icons"
+version = "0.0.1"
+description = "Every icon redrawn on an 18-pixel grid: a castle for home, a starship for send, a handheld for the phone and a potion for food."
+base = "icon-packs/save-point-icons/"
+added = 1798169542
+updated = 1798169542
+
+[[icon-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
 
 [[emoji-packs]]
 id = "fluent"
@@ -4063,6 +4183,58 @@ id = "0"
 name = "adrian"
 id = "224617799434108928"
 
+[[emoji-packs]]
+id = "fair-dinkum-emoji"
+name = "Fair Dinkum Emoji"
+version = "0.0.1"
+description = "Drop bears, bin chickens, fairy bread and a goon bag. All ya favourite emoji, gone bush and come back sunburnt."
+base = "emoji-packs/fair-dinkum-emoji/"
+added = 1798141794
+updated = 1798141794
+
+[[emoji-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[emoji-packs]]
+id = "freedom-units-emoji"
+name = "Freedom Units Emoji"
+version = "0.0.1"
+description = "Bald eagles, monster trucks, triple cheeseburgers, a raccoon in the trash and the flag on a pole. Supersized."
+base = "emoji-packs/freedom-units-emoji/"
+added = 1798867525
+updated = 1798867525
+
+[[emoji-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[emoji-packs]]
+id = "hear-ye-emoji"
+name = "Hear Ye Emoji"
+version = "0.0.1"
+description = "Jesters, knights, dragons, a plague doctor and the snail every scribe drew in the margin. Thy favourite emoji, painted by monks with too much time."
+base = "emoji-packs/hear-ye-emoji/"
+added = 1798166702
+updated = 1798166702
+
+[[emoji-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[emoji-packs]]
+id = "save-point-emoji"
+name = "Save Point Emoji"
+version = "0.0.1"
+description = "Hearts, potions, swords, monsters and grinning faces as 16-pixel sprites. Coins spin, fire flickers and bombs blink."
+base = "emoji-packs/save-point-emoji/"
+added = 1798169542
+updated = 1798169542
+
+[[emoji-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
 [[font-packs]]
 id = "avenir-next"
 name = "Avenir Next"
@@ -4076,6 +4248,58 @@ updated = 1798206743
 name = "adrian"
 id = "224617799434108928"
 
+[[font-packs]]
+id = "fair-dinkum-font"
+name = "Fair Dinkum Font"
+version = "0.0.1"
+description = "A big bold larrikin of a font, scrawled like the specials board at the servo: Grandstander by Tyler Finck, SIL Open Font License."
+base = "font-packs/fair-dinkum-font/"
+added = 1798141794
+updated = 1798141794
+
+[[font-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[font-packs]]
+id = "freedom-units-font"
+name = "Freedom Units Font"
+version = "0.0.1"
+description = "Wanted-poster headings over sturdy newspaper slab: Rye by Sorkin Type and Zilla Slab by Mozilla, SIL Open Font License."
+base = "font-packs/freedom-units-font/"
+added = 1798867525
+updated = 1798867525
+
+[[font-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[font-packs]]
+id = "hear-ye-font"
+name = "Hear Ye Font"
+version = "0.0.1"
+description = "Blackletter for names and headings, a readable book hand for the rest: Grenze Gotisch and Grenze by Omnibus-Type, SIL Open Font License."
+base = "font-packs/hear-ye-font/"
+added = 1798166702
+updated = 1798166702
+
+[[font-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[font-packs]]
+id = "save-point-font"
+name = "Save Point Font"
+version = "0.0.1"
+description = "Save Point Pixel, a square pixel font drawn for Save Point, with Latin and Cyrillic letters in five weights. SIL Open Font License."
+base = "font-packs/save-point-font/"
+added = 1798169542
+updated = 1798169542
+
+[[font-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
 [[sound-packs]]
 id = "chimes"
 name = "Chimes"
@@ -4084,6 +4308,58 @@ description = "Soft bell chimes for messages, mute, deafen, push to talk, voice 
 base = "sound-packs/chimes/"
 added = 1797768550
 updated = 1797768550
+
+[[sound-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[sound-packs]]
+id = "fair-dinkum-sounds"
+name = "Fair Dinkum Sounds"
+version = "0.0.1"
+description = "A tinnie for ya messages, the esky lid for mute, a blowfly on the way out and a kookaburra laughin' at ya when the phone rings."
+base = "sound-packs/fair-dinkum-sounds/"
+added = 1798141794
+updated = 1798141794
+
+[[sound-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[sound-packs]]
+id = "freedom-units-sounds"
+name = "Freedom Units Sounds"
+version = "0.0.1"
+description = "A gunshot for messages, a pump-action for mute, an eagle when someone joins, a pickup when they leave and the anthem on electric guitar when the phone rings."
+base = "sound-packs/freedom-units-sounds/"
+added = 1798867525
+updated = 1798867525
+
+[[sound-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[sound-packs]]
+id = "hear-ye-sounds"
+name = "Hear Ye Sounds"
+version = "0.0.1"
+description = "A town bell for thy messages, an iron door for mute, a helm's visor for deafen, hoofbeats down the hall and heralds with trumpets when someone calls."
+base = "sound-packs/hear-ye-sounds/"
+added = 1798166702
+updated = 1798166702
+
+[[sound-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[sound-packs]]
+id = "save-point-sounds"
+name = "Save Point Sounds"
+version = "0.0.1"
+description = "Square waves and static: a level-up for messages, a coin when someone joins, a menu blip for mute and a boss battle for calls."
+base = "sound-packs/save-point-sounds/"
+added = 1798169542
+updated = 1798169542
 
 [[sound-packs.authors]]
 name = "adrian"
@@ -4134,6 +4410,7 @@ name = "Campfire"
 version = "0.0.2"
 description = "Warm amber colours, Avenir Next text and soft bell chimes, together in one tap."
 base = "bundles/campfire/"
+includes = ["theme.campfire-theme", "font-pack.avenir-next", "sound-pack.chimes"]
 added = 1798135873
 updated = 1798206743
 
@@ -4147,8 +4424,35 @@ name = "Fair Dinkum"
 version = "0.0.4"
 description = "The whole flamin' lot, mate: green and gold, a kookaburra on the blower, snags for arrows, drop bears in ya emoji and a larrikin font. Too easy."
 base = "bundles/fair-dinkum/"
+includes = [
+	"theme.fair-dinkum-theme",
+	"icon-pack.fair-dinkum-icons",
+	"emoji-pack.fair-dinkum-emoji",
+	"font-pack.fair-dinkum-font",
+	"sound-pack.fair-dinkum-sounds",
+]
 added = 1798141794
 updated = 1798206743
+
+[[bundles.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[bundles]]
+id = "freedom-units"
+name = "Freedom Units"
+version = "0.0.1"
+description = "God bless this mess: the flag behind every chat, gunfire for messages, bald eagles at the door, cowboy hats on everyone and a triple cheeseburger in the emoji. Measured in football fields."
+base = "bundles/freedom-units/"
+includes = [
+	"theme.freedom-units-theme",
+	"icon-pack.freedom-units-icons",
+	"emoji-pack.freedom-units-emoji",
+	"font-pack.freedom-units-font",
+	"sound-pack.freedom-units-sounds",
+]
+added = 1798867525
+updated = 1798867525
 
 [[bundles.authors]]
 name = "adrian"
@@ -4160,6 +4464,13 @@ name = "Hear Ye"
 version = "0.0.2"
 description = "Discord as a medieval manuscript: parchment and ink, gold-leaf headings, a pigeon to carry thy messages, a portcullis on locked channels, a dungeon for the muted and heralds for thy callers."
 base = "bundles/hear-ye/"
+includes = [
+	"theme.hear-ye-theme",
+	"icon-pack.hear-ye-icons",
+	"emoji-pack.hear-ye-emoji",
+	"font-pack.hear-ye-font",
+	"sound-pack.hear-ye-sounds",
+]
 added = 1798166702
 updated = 1798206743
 
@@ -4173,6 +4484,13 @@ name = "Save Point"
 version = "0.0.2"
 description = "Discord on an 8-bit handheld: four shades of green, pixel icons and emoji, a chunky pixel font, a level-up jingle for messages and a boss battle when the phone rings."
 base = "bundles/save-point/"
+includes = [
+	"theme.save-point-theme",
+	"icon-pack.save-point-icons",
+	"emoji-pack.save-point-emoji",
+	"font-pack.save-point-font",
+	"sound-pack.save-point-sounds",
+]
 added = 1798169542
 updated = 1798206743
 

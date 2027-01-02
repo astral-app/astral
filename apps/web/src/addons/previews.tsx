@@ -1,6 +1,7 @@
 // The main card of an addon's page: what a plugin offers and asks for, or a preview of a theme or pack.
 import type { JSX } from '@solidjs/web';
-import { createSignal, For, Show } from 'solid-js';
+import { ClientOnly } from '@tanstack/solid-router';
+import { createSignal, For, lazy, Loading, Show } from 'solid-js';
 
 import { Button } from '~/ui';
 import {
@@ -15,12 +16,14 @@ import {
 	SpeakerIcon,
 } from '~/ui/icons';
 
-import { ShaderView } from '~/studio/sim/shader-view';
-
 import { areaNames, areaOf } from './describe';
 import type { Addon } from './types';
 import { soundLabel } from './discord-sounds';
 import { permissionWords } from './permissions';
+
+const ShaderView = lazy(() =>
+	import('~/studio/sim/shader-view').then((module) => ({ default: module.ShaderView })),
+);
 
 const CLOCK_NUMBERS = 4;
 const COLOR_NUMBERS = 4;
@@ -374,18 +377,22 @@ function ShaderSample(props: ShaderSampleProps) {
 				'--to': color(props.shader.inputs[COLOR_COUNT] > 1 ? 1 : 0),
 			}}
 		>
-			<ShaderView
-				node={{
-					kind: 'phoenix-runtime-shader',
-					props: {
-						shaderSource: props.shader.source,
-						uniforms: props.shader.inputs,
-					},
-					children: [],
-				}}
-				backdrop='#111214'
-				opacity={props.shader.opacity}
-			/>
+			<ClientOnly>
+				<Loading>
+					<ShaderView
+						node={{
+							kind: 'phoenix-runtime-shader',
+							props: {
+								shaderSource: props.shader.source,
+								uniforms: props.shader.inputs,
+							},
+							children: [],
+						}}
+						backdrop='#111214'
+						opacity={props.shader.opacity}
+					/>
+				</Loading>
+			</ClientOnly>
 		</div>
 	);
 }
