@@ -1,0 +1,5 @@
+VIEW_BANNER = "Vezi bannerul"
+SAVE = "Salvează"
+SHARE = "Distribuie"
+FAILED = "Imaginea nu a putut fi deschisă. Încearcă din nou."
+SAVE_FAILED = "Imaginea nu a putut fi salvată. Încearcă din nou."

@@ -1,0 +1,4 @@
+DOMAIN = "Ufaj każdemu linkowi"
+DOMAIN_SUBTITLE = "Otwiera linki do nieznanych stron bez pytania"
+FILE = "Ufaj każdemu pobieraniu"
+FILE_SUBTITLE = "Pobiera pliki oznaczone przez Discorda bez ostrzeżenia"

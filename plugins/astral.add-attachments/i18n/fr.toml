@@ -1,0 +1,7 @@
+ADD = "Ajouter une pièce jointe"
+ATTACHMENTS_ADDED = "Pièce jointe ajoutée !"
+LIMIT_REACHED = "Vous ne pouvez plus ajouter de pièces jointes à ce message."
+NOT_ADDED = "Les pièces jointes n'ont pas pu être ajoutées."
+PICKER_FAILED = "Le sélecteur de médias a échoué."
+UPLOADING = "Envoi en cours, cela peut prendre un moment..."
+UPLOAD_FAILED = "Une pièce jointe n'a pas pu être envoyée."

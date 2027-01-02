@@ -1,0 +1,8 @@
+LIGHTNESS = "明るさ"
+SATURATION = "彩度"
+SEED = "シード"
+SEED_SUBTITLE = "ここに文字を入れると、全員の色が新しく割り当てられます。"
+ONLY_WITHOUT_COLOR = "ロールの色がないユーザーのみ"
+ONLY_WITHOUT_COLOR_SUBTITLE = "色付きのロールを持つメンバーはその色のままです。"
+ONLY_IN_DMS = "DMのみ"
+ONLY_IN_DMS_SUBTITLE = "サーバーのユーザー名は変えません。"

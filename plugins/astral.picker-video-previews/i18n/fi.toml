@@ -1,0 +1,4 @@
+DOWNLOADING = "Ladataan…"
+PLAYBACK = "Toisto"
+SOUND = "Toista ääni"
+SOUND_SUBTITLE = "Esikatselut toistetaan äänen kanssa eikä mykistettyinä."

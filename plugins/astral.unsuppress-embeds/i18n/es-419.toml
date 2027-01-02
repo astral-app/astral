@@ -1,0 +1,3 @@
+CHANGE_FAILED = "Error en «{action}»: {reason}"
+CHANGE_REFUSED = "Discord rechazó el cambio."
+UNSUPPRESS_EMBEDS = "Mostrar inserciones"

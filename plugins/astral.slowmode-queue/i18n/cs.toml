@@ -1,0 +1,3 @@
+CANCEL = "Zrušit"
+WAITING = "Odešle se za {seconds} s, až skončí pomalý režim"
+TOO_LONG = "Pomalý režim končí {time}. Pak zprávu odešli znovu."

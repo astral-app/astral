@@ -1,0 +1,6 @@
+KEEP_DOT = "Conservar el punto de estado"
+KEEP_DOT_SUBTITLE = "Muestra el punto de Discord además del anillo."
+THICKNESS = "Grosor del anillo"
+THICKNESS_SUBTITLE = "El ancho del anillo alrededor de los avatares, en puntos."
+OFFLINE = "Anillo para usuarios desconectados"
+OFFLINE_SUBTITLE = "También les pone un anillo gris a los usuarios desconectados e invisibles."

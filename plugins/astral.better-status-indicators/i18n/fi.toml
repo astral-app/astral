@@ -1,0 +1,6 @@
+KEEP_DOT = "Säilytä tilapiste"
+KEEP_DOT_SUBTITLE = "Näyttää Discordin pisteen renkaan lisäksi."
+THICKNESS = "Renkaan paksuus"
+THICKNESS_SUBTITLE = "Avatarien ympärillä olevan renkaan leveys pisteinä."
+OFFLINE = "Rengas offline-käyttäjille"
+OFFLINE_SUBTITLE = "Antaa harmaan renkaan myös offline-tilassa oleville ja näkymättömille käyttäjille."

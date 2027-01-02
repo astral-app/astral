@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Favoriler düğmesi"
+SHOW_FAVORITES_SUBTITLE = "Sen çubuğunda favori kanallarını açan bir yıldız."
+SHOW_SETTINGS = "Ayarlar düğmesi"
+SHOW_SETTINGS_SUBTITLE = "Sen çubuğunda Kullanıcı Ayarları'nı açan bir dişli."
+FAVORITES = "Favoriler"
+SETTINGS = "Ayarlar"

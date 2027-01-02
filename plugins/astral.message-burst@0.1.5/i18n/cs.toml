@@ -1,0 +1,6 @@
+ATTACHMENTS = "Slučovat se zprávami s přílohami"
+BURST = "Slučování"
+SPACE = "Spojit mezerou"
+SPACE_SUBTITLE = "Místo nového řádku"
+WINDOW = "Doba slučování"
+WINDOW_SUBTITLE = "Sekundy po tvé poslední zprávě, kdy se s ní nové ještě slučují"

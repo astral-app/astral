@@ -1,0 +1,6 @@
+PREVIEW_FILE = "Hiện các tệp trong {name}"
+LOADING = "Đang tải…"
+LOAD_FAILED = "Không thể tải tệp này."
+NOT_A_ZIP = "Tệp này không phải là kho lưu trữ ZIP đọc được."
+EMPTY_ZIP = "Kho lưu trữ này trống."
+FILE_COUNT = "{count, plural, other {# tệp}}"

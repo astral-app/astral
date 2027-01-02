@@ -1,0 +1,4 @@
+EMOJIS = "Ẩn emoji không dùng được"
+EMOJIS_SUBTITLE = "Bỏ các emoji bạn không gửi được khỏi bảng chọn emoji."
+STICKERS = "Ẩn nhãn dán không dùng được"
+STICKERS_SUBTITLE = "Bỏ các nhãn dán bạn không gửi được trong kênh này khỏi bảng chọn nhãn dán."

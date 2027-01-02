@@ -1,0 +1,7 @@
+ADD = "添加附件"
+ATTACHMENTS_ADDED = "附件已添加！"
+LIMIT_REACHED = "无法再向此消息添加附件。"
+NOT_ADDED = "无法添加附件。"
+PICKER_FAILED = "媒体选择器出错。"
+UPLOADING = "正在上传，可能需要一些时间..."
+UPLOAD_FAILED = "有一个附件无法上传。"

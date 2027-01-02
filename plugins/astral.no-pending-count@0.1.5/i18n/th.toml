@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "ซ่อนจำนวนคำขอเป็นเพื่อน"
+FRIEND_REQUESTS_SUBTITLE = "คำขอเป็นเพื่อนที่เข้ามาจะไม่เพิ่มตัวเลขสีแดง"
+MESSAGE_REQUESTS = "ซ่อนจำนวนคำขอส่งข้อความ"
+MESSAGE_REQUESTS_SUBTITLE = "คำขอส่งข้อความและสแปมจะไม่เพิ่มตัวเลขสีแดง"

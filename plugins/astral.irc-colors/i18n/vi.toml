@@ -1,0 +1,8 @@
+LIGHTNESS = "Độ sáng"
+SATURATION = "Độ bão hòa"
+SEED = "Giá trị gốc"
+SEED_SUBTITLE = "Nhập bất kỳ nội dung nào ở đây sẽ xáo lại màu của mọi người."
+ONLY_WITHOUT_COLOR = "Chỉ người dùng không có màu vai trò"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Thành viên có vai trò màu giữ nguyên màu đó."
+ONLY_IN_DMS = "Chỉ trong tin nhắn trực tiếp"
+ONLY_IN_DMS_SUBTITLE = "Giữ nguyên tên người dùng trong máy chủ."

@@ -1,0 +1,3 @@
+CHANGE_FAILED = "{action} a eșuat: {reason}"
+CHANGE_REFUSED = "Discord a refuzat modificarea."
+UNSUPPRESS_EMBEDS = "Afișează încorporările"

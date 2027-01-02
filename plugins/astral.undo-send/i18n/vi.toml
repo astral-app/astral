@@ -1,0 +1,6 @@
+SECONDS = "Số giây chờ"
+SECONDS_SUBTITLE = "Mỗi tin nhắn chờ bao lâu trước khi được gửi. Trong lúc đó bạn có thể hoàn tác."
+SENDING = "Gửi sau {seconds} giây"
+UNDO = "Hoàn tác"
+COPIED_INSTEAD = "Văn bản không thể quay lại cuộc trò chuyện của nó nên đã được sao chép."
+FILES_AGAIN = "Hãy đính kèm lại các tệp. Hoàn tác chỉ khôi phục văn bản."

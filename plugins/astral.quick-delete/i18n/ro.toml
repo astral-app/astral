@@ -1,0 +1,4 @@
+MESSAGES = "Mesaje"
+MESSAGES_SUBTITLE = "Șterge mesajele fără confirmare."
+EMBEDS = "Conținut încorporat"
+EMBEDS_SUBTITLE = "Șterge conținutul încorporat fără confirmare."

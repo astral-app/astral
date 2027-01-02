@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Личные сообщения"
+DIRECT_MESSAGES_SUBTITLE = "Вибрирует и при каждом новом личном или групповом сообщении."
+OPEN_CHANNEL = "В открытом канале"
+OPEN_CHANNEL_SUBTITLE = "Вибрирует и при сообщениях в канале, который вы смотрите."
+STRENGTH = "Сила"
+STRENGTH_HEAVY = "Сильная"
+STRENGTH_LIGHT = "Слабая"
+STRENGTH_MEDIUM = "Средняя"

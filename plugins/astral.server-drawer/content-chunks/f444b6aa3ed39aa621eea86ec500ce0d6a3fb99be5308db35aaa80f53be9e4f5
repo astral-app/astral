@@ -1,0 +1,207 @@
+entifier]
+	if not index then
+		return false
+	end
+	return astral.ui.send_event(list.id, event, { index = index, epoch = 0 })
+end
+
+local fn failed(key)
+	haptic()
+	astral.toasts.error(t(key))
+end
+
+-- Where the person was last in a server, or its first text channel.
+local fn channel_in(server_id)
+	local known = kept("channels")[server_id]
+	if known and astral.discord.stored("channels", $"{server_id}:{known}") then
+		return known
+	end
+	local first
+	for astral.discord.stored_scan("channels", server_id, 200) as row do
+		local channel = row.value
+		if channel.type == 0 and (channel.flags or 0) & HIDDEN_CHANNEL == 0 and (not first or channel.position < first.position) then
+			first = channel
+		end
+	end
+	return first?.id
+end
+
+-- Folders come after the divider and have no id. They are in the order the drawer has them in.
+local fn folder_place(server_id)
+	local wanted, count = nil, 0
+	for nodes.servers as item do
+		if item.kind == FOLDER then
+			count += 1
+			for item.children as child do
+				wanted = child.id == server_id and count or wanted
+			end
+		end
+	end
+	local list = rail_rows()
+	local is_past, seen = false, 0
+	for place, id in ipairs(wanted and list?.children or {}) do
+		local node = astral.ui.node(id)
+		if node?.type == astral.PatchNodeType.View then
+			is_past = true
+		elseif is_past and node and not node.identifier then
+			seen += 1
+			if seen == wanted then
+				return list, place - 1
+			end
+		end
+	end
+	return nil
+end
+
+-- A server in a closed folder has no row, so the folder opens for it, out of sight, and closes again.
+local fn in_open_folder(id, act)
+	local list, place = folder_place(id)
+	if not list or not astral.ui.send_event(list.id, "rowPress", { index = place, epoch = 0 }) then
+		return false
+	end
+	local row = astral.ui.wait_for(SERVER_ROW .. id, { within = 1000 })
+	local is_done = row != nil and act()
+	astral.ui.send_event(list.id, "rowPress", { index = place, epoch = 0 })
+	return is_done
+end
+
+local fn open_server(id)
+	selected = { server = id }
+	if send_row("rowPress", SERVER_ROW .. id) then
+		return set_open(false)
+	end
+	set_open(false)
+	astral.async(fn()
+		if in_open_folder(id, || -> send_row("rowPress", SERVER_ROW .. id)) then
+			return
+		end
+		local channel = channel_in(id)
+		if not channel or not astral.ui.open_channel(channel) then
+			failed("OPEN_FAILED")
+		end
+	end)
+end
+
+local fn open_message(id)
+	if not astral.ui.open_channel(id) then
+		return failed("OPEN_FAILED")
+	end
+	selected = { channel = id }
+	set_open(false)
+end
+
+local fn open_item(kind, id)
+	if kind == GUILD then
+		return open_server(id)
+	end
+	if kind == DM then
+		return open_message(id)
+	end
+	ui.view = SERVERS
+	turn_page(ui.expanded)
+	show_folder(id)
+	if not ui.expanded then
+		set_open(true)
+	end
+end
+
+-- The menu of a held item, over everything else blurred and dimmed. Its rows are what Discord's own list offers.
+local focus
+local MENUS = {
+	[GUILD] = {
+		{ name = "mark-as-read", icon = "ic_mana_envelope", key = "MARK_READ" },
+		{ name = "notifications", icon = "ic_mana_bell", key = "NOTIFICATIONS" },
+		{ name = "more-options", icon = "ic_mana_settings", key = "MORE_OPTIONS" },
+	},
+	[FOLDER] = {
+		{ name = "mark-as-read", icon = "ic_mana_envelope", key = "MARK_READ" },
+		{ name = "folder-settings", icon = "ic_mana_settings", key = "FOLDER_SETTINGS" },
+	},
+}
+
+local fn held_in_dock(index, item)
+	local size = nodes.size
+	local dock = size.dock
+	local step = dock.item + DOCK_GAP
+	local left = (index - 1) * step
+	if has_carousel(dock, nodes.servers) then
+		left = (offset + index * step) % carousel_length() - step
+	end
+	local face = artwork(item, dock.item)
+	local mark = badge(item, dock.item, true)
+	return {
+		left = size.left + DOCK_PADDING / 2 + left,
+		top = size.top + size.room - size.rest + HANDLE_HEIGHT,
+		height = dock.item,
+		face = { width = dock.item, height = dock.item, children = { face, mark } },
+	}
+end
+
+local fn held_in_drawer(index, item)
+	local size, place = nodes.size, placing(nodes.size, layout_of(ui.view))
+	local left, top = place_of(index, place)
+	local lists_top = size.top + size.room - size.drawer + HANDLE_HEIGHT + HEADER_HEIGHT + SEARCH_HEIGHT
+	return {
+		left = size.left + left,
+		top = lists_top + top - math.max(0, scrolls[ui.folder or ui.view] or 0),
+		height = place.height,
+		face = item_face(item, place, false),
+	}
+end
+
+local fn held_place(id)
+	local folder = ui.expanded and folder_of(nodes.servers, ui.folder)
+	local items = ui.expanded and filtered(folder?.children or nodes.servers) or nodes.servers
+	for index, item in ipairs(items) do
+		if item.id == id then
+			return item, (ui.expanded and held_in_drawer or held_in_dock)(index, item)
+		end
+	end
+	return nil
+end
+
+local fn menu_row(item, row, is_last)
+	return phoenix({ borderWidth = is_last and 0 or 1, borderSides = { 0, 0, 1, 0 }, borderColor = MENU_BORDER }, {
+		row = true,
+		align = astral.Align.Center,
+		width = MENU_WIDTH,
+		height = MENU_ROW,
+		padding = { 12, 0, 12, 0 },
+		action = astral.names.make("act", row.name, item.id),
+		label = t(row.key),
+		children = {
+			icon(row.icon, 18, tokens.TEXT_DEFAULT),
+			view({ width = 8, height = 1, fixed = true }),
+			words(t(row.key), 16, tokens.TEXT_DEFAULT, { weight = 500 }),
+		},
+	})
+end
+
+local fn focus_tree(item, held)
+	local screen, rows = nodes.size.screen, MENUS[item.kind]
+	local height = MENU_TITLE + MENU_RULE + MENU_ROW * #rows
+	local below = held.top + held.height + MENU_GAP
+	local is_below = below + height <= screen.height - screen.insets.bottom - MENU_EDGE
+	local face = held.face
+	face.absolute = true
+	face.margin = { held.left, held.top, 0, 0 }
+	local children = {
+		words(item.name or t("FOLDER"), 16, tokens.TEXT_DEFAULT, { weight = 600, height = MENU_TITLE, padding = { 12, 12, 12, 12 } }),
+		view({ width = MENU_WIDTH, height = MENU_RULE, background = MENU_BORDER }),
+	}
+	for index, row in ipairs(rows) do
+		with(children, menu_row(item, row, index == #rows))
+	end
+	return phoenix({ opacity = 0 }, {
+		key = "focus",
+		absolute = true,
+		width = screen.width,
+		height = screen.height,
+		children = {
+			phoenix({ blur = { style = "ultraThin", theme = "default", amount = BLUR_AMOUNT, tint = DIM } }, {
+				absolute = true,
+				width = screen.width,
+				height = screen.height,
+				action = "unfocus",
+				label = t("CLOSE_MENU"),
+		

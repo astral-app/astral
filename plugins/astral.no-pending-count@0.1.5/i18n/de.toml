@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Anzahl der Freundschaftsanfragen ausblenden"
+FRIEND_REQUESTS_SUBTITLE = "Eingehende Freundschaftsanfragen erhöhen die rote Zahl nicht."
+MESSAGE_REQUESTS = "Anzahl der Nachrichtenanfragen ausblenden"
+MESSAGE_REQUESTS_SUBTITLE = "Nachrichten- und Spam-Anfragen erhöhen die rote Zahl nicht."

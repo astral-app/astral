@@ -1,0 +1,3 @@
+MENTIONS = "Zmínky"
+SHOW_AT_SYMBOL = "Zobrazit znak @"
+SHOW_AT_SYMBOL_SUBTITLE = "Ponechá @ před jménem uživatele vedle avataru."

@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "最愛按鈕"
+SHOW_FAVORITES_SUBTITLE = "「你」列中的星星，可開啟你最愛的頻道。"
+SHOW_SETTINGS = "設定按鈕"
+SHOW_SETTINGS_SUBTITLE = "「你」列中的齒輪，可開啟使用者設定。"
+FAVORITES = "最愛"
+SETTINGS = "設定"

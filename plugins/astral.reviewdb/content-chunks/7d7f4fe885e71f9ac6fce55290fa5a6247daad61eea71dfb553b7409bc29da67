@@ -1,0 +1,204 @@
+th_votes(reviews, votes)
+	local by_review = {}
+	for _, vote in ipairs(votes or {}) do
+		by_review[vote.reviewID] = vote.isUpvote
+	end
+	for _, review in ipairs(reviews) do
+		review.userVote = by_review[review.id]
+	end
+	return reviews
+end
+
+local fn load(state, offset)
+	state.loading = true
+	local path = $"/users/{state.target}/reviews?offset={offset}&limit={PAGE_SIZE}"
+	astral.net.request(
+		{ url = API_URL .. path, headers = { Accept = "application/json" }, timeout_ms = 15000 },
+		fn(response)
+			local body = response?.ok and response.json
+			if type(body) != "table" then
+				state.loading = false
+				toast(response and response.status == 429 and t("RATE_LIMITED") or t("FETCH_REVIEWS_FAILED"))
+				refresh(state)
+				return
+			end
+			local fn finish(votes)
+				local fetched = with_votes(type(body.reviews) == "table" and body.reviews or {}, votes)
+				if offset == 0 then
+					state.reviews = {}
+				end
+				for _, review in ipairs(fetched) do
+					state.reviews[#state.reviews + 1] = review
+				end
+				state.count = tonumber(body.reviewCount)
+				state.has_next = body.hasNextPage == true
+				state.loading = false
+				refresh(state)
+			end
+			if not token() then
+				finish({})
+				return
+			end
+			request($"/users/{state.target}/reviews/votes", "GET", nil, fn(votes)
+				finish(type(votes) == "table" and votes.votes or {})
+			end)
+		end
+	)
+end
+
+local fn show_badge(review, index)
+	local sender = review and type(review.sender) == "table" and review.sender
+	local badge = sender and type(sender.badges) == "table" and sender.badges[index]
+	if type(badge) != "table" then
+		return
+	end
+	local description = tostring(badge.description or "")
+	astral.ui.toast(tostring(badge.name or t("REVIEWDB")), description != "" and description or nil)
+end
+
+local fn find_review(state, id)
+	for _, review in ipairs(state.reviews) do
+		if tostring(review.id) == tostring(id) then
+			return review
+		end
+	end
+	return nil
+end
+
+local fn vote(state, review, is_upvote)
+	if type(review.sender) == "table" and review.sender.discordID == my_id then
+		toast(t("OWN_REVIEW_VOTE"))
+		return
+	end
+	if not token() then
+		toast(t("AUTHORIZE_TO_VOTE"))
+		return
+	end
+	local next_vote, delta = change_vote(review.userVote, is_upvote)
+	local method = next_vote == nil and "DELETE" or "POST"
+	local body = next_vote != nil and { isUpvote = next_vote } or nil
+	request($"/reviews/{review.id}/vote", method, body, fn(result)
+		if result == nil then
+			return
+		end
+		review.userVote = next_vote
+		review.score = (tonumber(review.score) or 0) + delta
+		refresh(state)
+	end)
+end
+
+local sign_in
+
+local fn delete_review(state, review)
+	astral.ui.confirm({
+		title = t("DELETE_REVIEW"),
+		message = t("DELETE_REVIEW_BODY"),
+		confirm = t("DELETE_REVIEW"),
+		destructive = true,
+	}, fn(accepted)
+		if not accepted then
+			return
+		end
+		request($"/users/{review.id}/reviews", "DELETE", { reviewid = review.id }, fn(result)
+			if type(result) == "table" and type(result.message) == "string" and result.message != "" then
+				toast(result.message)
+			end
+			load(state, 0)
+		end)
+	end)
+end
+
+local fn set_blocked(user_id, block, done)
+	request("/blocks", "PATCH", { action = block and "block" or "unblock", discordId = user_id }, fn(result)
+		if result == nil then
+			return
+		end
+		toast(block and t("USER_BLOCKED") or t("USER_UNBLOCKED"))
+		if reviewdb_user then
+			local list = {}
+			for _, id in ipairs(reviewdb_user.blockedUsers or {}) do
+				if id != user_id then
+					list[#list + 1] = id
+				end
+			end
+			if block then
+				list[#list + 1] = user_id
+			end
+			reviewdb_user.blockedUsers = list
+		end
+		if done then
+			done()
+		end
+	end)
+end
+
+local fn review_actions(state, review)
+	local allowed = permissions_for(review, state.target)
+	local sender = type(review.sender) == "table" and review.sender or {}
+	local author_blocked = blocked(sender.discordID)
+	local buttons = {}
+	if allowed.report then
+		buttons[#buttons + 1] = { label = t("REPORT"), action = "report" }
+	end
+	if allowed.block then
+		buttons[#buttons + 1] = { label = author_blocked and t("UNBLOCK_USER") or t("BLOCK_USER"), action = "block" }
+	end
+	if allowed.delete then
+		buttons[#buttons + 1] = { label = t("DELETE_REVIEW"), action = "delete", style = astral.ButtonStyle.Danger }
+	end
+	if #buttons == 0 then
+		return
+	end
+	local menu
+	menu = astral.ui.sheet({
+		title = tostring(sender.username or t("USER")),
+		items = { { type = astral.SheetItemType.Buttons, direction = astral.Direction.Column, buttons = buttons } },
+	}, fn(action)
+		if action == "closed" then
+			return
+		end
+		menu:close()
+		if action == "report" then
+			request("/reports", "PUT", { reviewid = review.id }, fn(result)
+				if type(result) == "table" and type(result.message) == "string" then
+					toast(result.message)
+				end
+			end)
+		elseif action == "block" then
+			set_blocked(sender.discordID, not author_blocked, fn()
+				refresh(state)
+			end)
+		elseif action == "delete" then
+			delete_review(state, review)
+		end
+	end)
+end
+
+local fn submit(state, comment)
+	if not token() then
+		toast(t("AUTHORIZE_TO_REVIEW"))
+		return
+	end
+	request(
+		$"/users/{state.target}/reviews",
+		"PUT",
+		{ userid = state.target, comment = comment },
+		fn(result)
+			if type(result) == "table" and type(result.message) == "string" and result.message != "" then
+				toast(result.message)
+			end
+			if result != nil then
+				load(state, 0)
+			end
+		end
+	)
+end
+
+local fn open_reviews(target, name, server)
+	local state = { target = target, name = name, server = server, reviews = {}, expanded = {}, loading = true }
+	state.sheet = astral.ui.sheet(render(state), fn(action, value)
+		if action == "closed" then
+			state.sheet = nil
+			return
+		end
+		local badge_review, badge_index = action:match("^badge:(%-?%d+):(%d+)$")

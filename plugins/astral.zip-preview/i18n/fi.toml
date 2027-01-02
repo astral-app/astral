@@ -1,0 +1,6 @@
+PREVIEW_FILE = "Näytä tiedoston {name} sisältö"
+LOADING = "Ladataan…"
+LOAD_FAILED = "Tätä tiedostoa ei voitu ladata."
+NOT_A_ZIP = "Tämä tiedosto ei ole luettava zip-arkisto."
+EMPTY_ZIP = "Tämä arkisto on tyhjä."
+FILE_COUNT = "{count, plural, one {# tiedosto} other {# tiedostoa}}"

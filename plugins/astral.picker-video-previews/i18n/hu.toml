@@ -1,0 +1,4 @@
+DOWNLOADING = "Letöltés…"
+PLAYBACK = "Lejátszás"
+SOUND = "Hang lejátszása"
+SOUND_SUBTITLE = "Az előnézetek hanggal játszódnak le némítás helyett."

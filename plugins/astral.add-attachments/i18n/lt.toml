@@ -1,0 +1,7 @@
+ADD = "Pridėti priedą"
+ATTACHMENTS_ADDED = "Priedas pridėtas!"
+LIMIT_REACHED = "Prie šios žinutės daugiau priedų pridėti negali."
+NOT_ADDED = "Nepavyko pridėti priedų."
+PICKER_FAILED = "Medijos parinkiklis nesuveikė."
+UPLOADING = "Įkeliama, tai gali užtrukti..."
+UPLOAD_FAILED = "Nepavyko įkelti priedo."

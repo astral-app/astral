@@ -1,0 +1,3 @@
+SCALE = "Üzenetek szövegmérete"
+SCALE_SUBTITLE = "A Discord méretének százalékában. A már látható üzenetek akkor változnak, amikor újra kirajzolódnak."
+TEXT = "Szöveg"

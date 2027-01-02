@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Προσωπικά μηνύματα"
+DIRECT_MESSAGES_SUBTITLE = "Δονείται και σε κάθε νέο προσωπικό ή ομαδικό μήνυμα."
+OPEN_CHANNEL = "Στο ανοιχτό κανάλι"
+OPEN_CHANNEL_SUBTITLE = "Δονείται και για μηνύματα στο κανάλι που βλέπεις."
+STRENGTH = "Ένταση"
+STRENGTH_HEAVY = "Δυνατή"
+STRENGTH_LIGHT = "Ελαφριά"
+STRENGTH_MEDIUM = "Μέτρια"

@@ -1,0 +1,8 @@
+LIGHTNESS = "Šviesumas"
+SATURATION = "Sodrumas"
+SEED = "Pradinė reikšmė"
+SEED_SUBTITLE = "Bet koks tekstas čia iš naujo sumaišo visų spalvas."
+ONLY_WITHOUT_COLOR = "Tik naudotojai be vaidmens spalvos"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Nariai su spalvotu vaidmeniu išlaiko jo spalvą."
+ONLY_IN_DMS = "Tik asmeninėse žinutėse"
+ONLY_IN_DMS_SUBTITLE = "Nekeičia naudotojų vardų serveriuose."

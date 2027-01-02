@@ -1,0 +1,4 @@
+DOMAIN = "Luota kaikkiin linkkeihin"
+DOMAIN_SUBTITLE = "Avaa linkit tuntemattomille sivustoille kysymättä ensin"
+FILE = "Luota kaikkiin latauksiin"
+FILE_SUBTITLE = "Lataa Discordin merkitsemät tiedostot ilman varoitusta"

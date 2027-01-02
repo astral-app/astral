@@ -1,0 +1,7 @@
+ADD = "Bijlage toevoegen"
+ATTACHMENTS_ADDED = "Bijlage toegevoegd!"
+LIMIT_REACHED = "Je kunt geen bijlagen meer aan dit bericht toevoegen."
+NOT_ADDED = "De bijlagen konden niet worden toegevoegd."
+PICKER_FAILED = "De mediakiezer werkte niet."
+UPLOADING = "Uploaden, dit kan even duren..."
+UPLOAD_FAILED = "Een bijlage kon niet worden geüpload."

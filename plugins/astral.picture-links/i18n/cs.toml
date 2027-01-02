@@ -1,0 +1,5 @@
+VIEW_BANNER = "Zobrazit banner"
+SAVE = "Uložit"
+SHARE = "Sdílet"
+FAILED = "Obrázek se nepodařilo otevřít. Zkus to znovu."
+SAVE_FAILED = "Obrázek se nepodařilo uložit. Zkus to znovu."

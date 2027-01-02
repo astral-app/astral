@@ -1,0 +1,4 @@
+DOWNLOADING = "Wird heruntergeladen …"
+PLAYBACK = "Wiedergabe"
+SOUND = "Ton abspielen"
+SOUND_SUBTITLE = "Vorschauen laufen mit Ton statt stumm."

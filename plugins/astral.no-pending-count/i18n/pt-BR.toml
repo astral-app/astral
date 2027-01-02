@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Ocultar o número de pedidos de amizade"
+FRIEND_REQUESTS_SUBTITLE = "Pedidos de amizade recebidos não somam no contador vermelho."
+MESSAGE_REQUESTS = "Ocultar o número de solicitações de mensagem"
+MESSAGE_REQUESTS_SUBTITLE = "Solicitações de mensagem e de spam não somam no contador vermelho."

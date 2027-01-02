@@ -1,0 +1,4 @@
+EMOJIS = "Skjul emojis, du ikke kan bruge"
+EMOJIS_SUBTITLE = "Udelader emojis, du ikke kan sende, fra emojivælgeren."
+STICKERS = "Skjul klistermærker, du ikke kan bruge"
+STICKERS_SUBTITLE = "Udelader klistermærker, du ikke kan sende i denne kanal, fra vælgeren."

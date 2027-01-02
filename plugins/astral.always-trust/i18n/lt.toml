@@ -1,0 +1,4 @@
+DOMAIN = "Pasitikėti visomis nuorodomis"
+DOMAIN_SUBTITLE = "Atidaro nuorodas į nežinomas svetaines neklausdamas"
+FILE = "Pasitikėti visais atsisiuntimais"
+FILE_SUBTITLE = "Atsisiunčia „Discord“ pažymėtus failus be įspėjimo"

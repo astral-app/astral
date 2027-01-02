@@ -1,0 +1,118 @@
+local t = astral.i18n.t
+local build = astral.ui.build
+local values = astral.settings.values
+
+local ROW = "dm.row:"
+local DIRECT_MESSAGES = "direct"
+-- Without pins, a key no DM has keeps the first row drawn, and with it the header above it.
+local ALL_ROWS = { "none" }
+local HEADER_HEIGHT = 40
+local ROW_HEIGHT = 53
+local ROW_MARGIN = { 8, 4, 8, 1 }
+local ROW_LAYERS = { "^>", "^>+", "^>++", "^>+++" }
+local HEADER_PADDING = { 16, 0, 22, 0 }
+local HEADER_TEXT_SIZE = 13
+local HEADER_WEIGHT = 600
+local ARROW_SIZE = 16
+local DRAGGED_BACKGROUND = 0x33808080
+-- How much of a neighbour the finger crosses before they swap, and the most rows of it that count.
+local CROSSED = 0.6
+local COUNTED_ROWS = 2
+local SETTLE_MS = 300
+local SHEET_CLOSES_WITHIN_MS = 400
+local OPAQUE = 0xFF000000
+local DEFAULT_COLOR = "#99aab5"
+local SWATCH_SIZE = 26
+local SWATCHES_PER_ROW = 10
+local SWATCHES = {
+	"#1abc9c", "#2ecc71", "#3498db", "#9b59b6", "#e91e63", "#f1c40f", "#e67e22", "#e74c3c", "#95a5a6", "#607d8b",
+	"#11806a", "#1f8b4c", "#206694", "#71368a", "#ad1457", "#c27c0e", "#a84300", "#992d22", "#979c9f", "#546e7a",
+}
+
+-- Where each DM is drawn: { above = sections headed over it, below = sections headed under it, hidden }.
+local places = {}
+local headers = {}
+local is_due = false
+local close_sheet
+local dragged
+
+local fn index_of(items, wanted)
+	for index, item in ipairs(items) do
+		if item == wanted then
+			return index
+		end
+	end
+	return nil
+end
+
+local fn mapped(items, change)
+	local results = {}
+	for index, item in ipairs(items) do
+		results[index] = change(item)
+	end
+	return results
+end
+
+local fn matching(items, matches)
+	local results = {}
+	for items as item do
+		if matches(item) then
+			results[#results + 1] = item
+		end
+	end
+	return results
+end
+
+-- Discord draws the DMs it remembers before it signs in, so the last account's categories go with them.
+local fn account()
+	return astral.discord.me() or astral.storage.get("account", "")
+end
+
+local fn categories()
+	return astral.storage.get($"categories:{account()}", {})
+end
+
+local fn is_collapsed()
+	return astral.storage.get($"collapsed:{account()}", false)
+end
+
+local fn find(list, id)
+	for index, category in ipairs(list) do
+		if category.id == id then
+			return category, index
+		end
+	end
+	return nil
+end
+
+local fn category_of(list, channel)
+	for list as category do
+		local index = index_of(category.channels, channel)
+		if index then
+			return category, index
+		end
+	end
+	return nil
+end
+
+local fn sorted(category, positions)
+	local channels = table.move(category.channels, 1, #category.channels, 1, {})
+	if values.order == "recent" then
+		table.sort(channels, |a, b| -> (positions[a] or math.huge) < (positions[b] or math.huge))
+	end
+	return channels
+end
+
+local fn positions_of(keys)
+	local positions = {}
+	for index, key in ipairs(keys) do
+		positions[key] = index
+	end
+	return positions
+end
+
+local fn sections_of(keys)
+	local positions, pinned, sections = positions_of(keys), {}, {}
+	for categories() as category do
+		local channels = sorted(category, positions)
+		for channels as ch

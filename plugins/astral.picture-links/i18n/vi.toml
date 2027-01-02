@@ -1,0 +1,5 @@
+VIEW_BANNER = "Xem ảnh bìa"
+SAVE = "Lưu"
+SHARE = "Chia sẻ"
+FAILED = "Không mở được ảnh. Hãy thử lại."
+SAVE_FAILED = "Không lưu được ảnh. Hãy thử lại."

@@ -1,0 +1,6 @@
+KEEP_DOT = "Garder la pastille de statut"
+KEEP_DOT_SUBTITLE = "Affiche la pastille de Discord en plus de l'anneau."
+THICKNESS = "Épaisseur de l'anneau"
+THICKNESS_SUBTITLE = "La largeur de l'anneau autour des avatars, en points."
+OFFLINE = "Anneau pour les utilisateurs hors ligne"
+OFFLINE_SUBTITLE = "Donne aussi un anneau gris aux utilisateurs hors ligne et invisibles."

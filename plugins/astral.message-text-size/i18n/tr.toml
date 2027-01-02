@@ -1,0 +1,3 @@
+SCALE = "Mesaj metni boyutu"
+SCALE_SUBTITLE = "Discord'un boyutunun yüzdesi olarak. Ekrandaki mesajlar yeniden çizildikçe değişir."
+TEXT = "Metin"

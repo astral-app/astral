@@ -1,0 +1,7 @@
+SERVICE = "Mở nhạc bằng"
+SERVICE_SUBTITLE = "Liên kết bài hát và album từ dịch vụ khác sẽ mở tìm kiếm cùng bản nhạc đó tại đây."
+SPOTIFY = "Spotify"
+APPLE_MUSIC = "Apple Music"
+YOUTUBE_MUSIC = "YouTube Music"
+DEEZER = "Deezer"
+TIDAL = "Tidal"

@@ -1,0 +1,16 @@
+id = "astral.better-you-bar"
+name = "Better You Bar"
+description = "Adds Favorites, Direct Messages and Settings buttons to the You bar, hides the bell and changes the bar's background."
+version = "0.1.4"
+min_api_version = "0.37.0"
+icon = "StarIcon"
+main = "main.lua"
+permissions = ["discord.guilds", "ui.insert", "ui.navigate", "ui.patch", "ui.press"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"

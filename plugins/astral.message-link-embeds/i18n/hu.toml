@@ -1,0 +1,3 @@
+APP = "APP"
+TODAY_AT = "Ma {time}"
+YESTERDAY_AT = "Tegnap {time}"

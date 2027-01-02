@@ -1,0 +1,4 @@
+MESSAGES = "Meddelanden"
+MESSAGES_SUBTITLE = "Raderar meddelanden utan bekräftelse."
+EMBEDS = "Inbäddningar"
+EMBEDS_SUBTITLE = "Raderar inbäddningar utan bekräftelse."

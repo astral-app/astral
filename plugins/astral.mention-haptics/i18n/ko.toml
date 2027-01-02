@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "다이렉트 메시지"
+DIRECT_MESSAGES_SUBTITLE = "DM이나 그룹 DM에 새 메시지가 올 때마다 진동해요."
+OPEN_CHANNEL = "열려 있는 채널"
+OPEN_CHANNEL_SUBTITLE = "보고 있는 채널의 메시지에도 진동해요."
+STRENGTH = "세기"
+STRENGTH_HEAVY = "강하게"
+STRENGTH_LIGHT = "약하게"
+STRENGTH_MEDIUM = "중간"

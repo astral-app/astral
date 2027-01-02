@@ -1,0 +1,6 @@
+ATTACHMENTS = "Yhdistä viesteihin, joissa on liitteitä"
+BURST = "Yhdistäminen"
+SPACE = "Yhdistä välilyönnillä"
+SPACE_SUBTITLE = "Rivinvaihdon sijaan"
+WINDOW = "Yhdistämisaika"
+WINDOW_SUBTITLE = "Sekunteja viimeisimmän viestisi jälkeen, jolloin uudet vielä yhdistetään siihen"

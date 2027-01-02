@@ -1,0 +1,7 @@
+ADD = "Añadir archivo adjunto"
+ATTACHMENTS_ADDED = "¡Archivo adjunto añadido!"
+LIMIT_REACHED = "No puedes añadir más archivos adjuntos a este mensaje."
+NOT_ADDED = "No se han podido añadir los archivos adjuntos."
+PICKER_FAILED = "El selector multimedia ha fallado."
+UPLOADING = "Subiendo, esto puede tardar un poco..."
+UPLOAD_FAILED = "No se ha podido subir un archivo adjunto."

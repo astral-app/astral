@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Messages privés"
+DIRECT_MESSAGES_SUBTITLE = "Vibre aussi à chaque nouveau message dans un MP ou un MP de groupe."
+OPEN_CHANNEL = "Dans le salon ouvert"
+OPEN_CHANNEL_SUBTITLE = "Vibre aussi pour les messages du salon que vous regardez."
+STRENGTH = "Intensité"
+STRENGTH_HEAVY = "Forte"
+STRENGTH_LIGHT = "Légère"
+STRENGTH_MEDIUM = "Moyenne"

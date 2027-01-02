@@ -1,0 +1,6 @@
+SECONDS = "Detik menunggu"
+SECONDS_SUBTITLE = "Berapa lama setiap pesan menunggu sebelum dikirim. Sampai saat itu kamu bisa mengurungkannya."
+SENDING = "Mengirim dalam {seconds} dtk"
+UNDO = "Urungkan"
+COPIED_INSTEAD = "Teksnya tidak bisa kembali ke chat asalnya, jadi disalin."
+FILES_AGAIN = "Lampirkan lagi filenya. Urungkan hanya mengembalikan teks."

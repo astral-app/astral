@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Skjul antal venneanmodninger"
+FRIEND_REQUESTS_SUBTITLE = "Indgående venneanmodninger øger ikke det røde tal."
+MESSAGE_REQUESTS = "Skjul antal beskedanmodninger"
+MESSAGE_REQUESTS_SUBTITLE = "Besked- og spamanmodninger øger ikke det røde tal."

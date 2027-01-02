@@ -1,0 +1,239 @@
+
+		if badge_review then
+			show_badge(find_review(state, badge_review), tonumber(badge_index))
+			return
+		end
+		local kind, id = action:match("^(%a+):(%-?%d+)$")
+		local review = id and find_review(state, id)
+		if kind == "expand" and review then
+			state.expanded[review.id] = not state.expanded[review.id]
+			refresh(state)
+		elseif (kind == "up" or kind == "down") and review then
+			vote(state, review, kind == "up")
+		elseif kind == "actions" and review then
+			review_actions(state, review)
+		elseif action == "load_more" then
+			load(state, #state.reviews)
+		elseif action == "submit" then
+			submit(state, value)
+		elseif action == "sign_in" then
+			sign_in(fn()
+				refresh(state)
+			end)
+		end
+	end)
+	load(state, 0)
+end
+
+local fn user_name(user_id)
+	local user = astral.discord.user(user_id)
+	return user and (user.global_name or user.username) or t("USER")
+end
+
+local fn register_account_buttons()
+	local account = astral.settings.section(t("ACCOUNT"))
+	local signed_in = token() != nil
+	account:button("authorize", signed_in and t("REAUTHORIZE") or t("AUTHORIZE"), fn()
+		sign_in()
+	end, { subtitle = signed_in and t("REAUTHORIZE_SUBTITLE") or t("AUTHORIZE_SUBTITLE") })
+	account:button("view_my_reviews", t("VIEW_MY_REVIEWS"), fn()
+		if my_id then
+			open_reviews(my_id, user_name(my_id), false)
+		end
+	end)
+	account:button("manage_blocked_users", t("MANAGE_BLOCKED_USERS"), fn()
+		if not token() then
+			toast(t("AUTHORIZE_TO_REVIEW"))
+			return
+		end
+		request("/blocks", "GET", nil, fn(users)
+			local items = {}
+			for _, user in ipairs(type(users) == "table" and users or {}) do
+				items[#items + 1] = {
+					type = astral.SheetItemType.Row,
+					spacing = 12,
+					items = {
+						{
+							type = astral.SheetItemType.Image,
+							url = tostring(user.profilePhoto or ""),
+							size = 32,
+							round = true,
+						},
+						{ type = astral.SheetItemType.Text, text = tostring(user.username or ""), bold = true },
+						{
+							type = astral.SheetItemType.Buttons,
+							buttons = { { label = t("UNBLOCK"), action = $"unblock:{tostring(user.discordID)}" } },
+						},
+					},
+				}
+			end
+			if #items == 0 then
+				items[1] = {
+					type = astral.SheetItemType.Text,
+					text = t("NO_BLOCKED_USERS"),
+					color = astral.SheetColor.Muted,
+					align = astral.SheetAlign.Center,
+				}
+			end
+			local blocked_sheet
+			blocked_sheet = astral.ui.sheet({ title = t("BLOCKED_USERS"), items = items }, fn(action)
+				local user_id = action:match("^unblock:(%d+)$")
+				if user_id then
+					set_blocked(user_id, false, fn()
+						blocked_sheet:close()
+					end)
+				end
+			end)
+		end)
+	end, { subtitle = t("MANAGE_BLOCKED_USERS_SUBTITLE") })
+end
+
+local fn finish_sign_in(location, done)
+	astral.net.request({
+		url = $"{location}&clientMod=enmity",
+		headers = { Accept = "application/json" },
+		timeout_ms = 15000,
+	}, fn(response)
+		local body = response and response.json
+		if not (response and response.ok) then
+			toast(server_message(response, t("LOGIN_FAILED")))
+			return
+		end
+		if type(body) != "table" or type(body.token) != "string" then
+			toast(t("LOGIN_INVALID_PAYLOAD"))
+			return
+		end
+		astral.secrets.set("token", body.token)
+		toast(t("LOGIN_SUCCESS"))
+		register_account_buttons()
+		fetch_current_user(fn()
+			if done then
+				done()
+			end
+		end)
+	end)
+end
+
+local fn encoded(text)
+	return (text:gsub("[^%w%-%._~]", |character| -> string.format("%%%02X", character:byte())))
+end
+
+local fn authorize_url()
+	return $"client_id={CLIENT_ID}&response_type=code&scope=identify&redirect_uri={encoded(AUTH_REDIRECT_URI)}"
+end
+
+local fn sign_in_in_browser(done)
+	local url = $"https://discord.com/oauth2/authorize?{authorize_url()}"
+	astral.ui.web_auth(url, AUTH_REDIRECT_URI, fn(location, _, error)
+		if type(location) != "string" or location:sub(1, #AUTH_REDIRECT_URI) != AUTH_REDIRECT_URI then
+			if error and error != "cancelled" then
+				toast(t("AUTHORIZATION_FAILED"))
+			end
+			return
+		end
+		if location:find("[?&]error=") then
+			return
+		end
+		finish_sign_in(location, done)
+	end)
+end
+
+fn sign_in(done)
+	astral.ui.confirm({
+		title = t("AUTHORIZE"),
+		icon = "StarIcon",
+		subtitle = "manti.vendicated.dev",
+		message = t("AUTHORIZE_CONFIRM"),
+		details = {
+			{ icon = "UserIcon", text = t("AUTHORIZE_DETAIL_IDENTITY") },
+			{ icon = "LinkIcon", text = t("AUTHORIZE_DETAIL_APP") },
+			{ icon = "LockIcon", text = t("AUTHORIZE_DETAIL_TOKEN") },
+		},
+		confirm = t("AUTHORIZE_CONFIRM_BUTTON"),
+	}, fn(accepted)
+		if not accepted then
+			return
+		end
+		astral.discord.request({
+			method = "POST",
+			path = $"/oauth2/authorize?{authorize_url()}",
+			body = { permissions = "0", authorize = true, integration_type = 0 },
+		}, fn(response)
+			local location = response and response.ok and type(response.json) == "table" and response.json.location
+			if type(location) == "string" and location:sub(1, #AUTH_REDIRECT_URI) == AUTH_REDIRECT_URI then
+				finish_sign_in(location, done)
+				return
+			end
+			sign_in_in_browser(done)
+		end)
+	end)
+end
+
+local preferences = astral.settings.section(t("PREFERENCES"))
+preferences:switch("notify_reviews", t("NOTIFY_REVIEWS"), true, { subtitle = t("NOTIFY_REVIEWS_SUBTITLE") })
+preferences:switch("hide_timestamps", t("HIDE_TIMESTAMPS"), false)
+preferences:switch(
+	"hide_system_reviews",
+	t("HIDE_SYSTEM_REVIEWS"),
+	false,
+	{ subtitle = t("HIDE_SYSTEM_REVIEWS_SUBTITLE") }
+)
+preferences:switch("hide_blocked_users", t("HIDE_BLOCKED_USERS"), true, { subtitle = t("HIDE_BLOCKED_USERS_SUBTITLE") })
+register_account_buttons()
+local links = astral.settings.section(t("LINKS"))
+links:button("website", t("WEBSITE"), fn()
+	astral.ui.open(WEBSITE_URL)
+end)
+links:button("support_server", t("SUPPORT_SERVER"), fn()
+	astral.ui.open(SUPPORT_SERVER_URL)
+end)
+
+astral.ui.insert({ id = "Note^>" }, fn(node)
+	if not node.author_id then
+		return nil
+	end
+	return {
+		type = astral.InsertNodeType.View,
+		children = {
+			{ type = astral.InsertNodeType.Text, text = t("REVIEWS_TITLE"), size = 16, weight = 500, color = "text" },
+			{
+				type = astral.InsertNodeType.View,
+				row = true,
+				margin = { 0, 8, 0, 0 },
+				action = $"open_{node.author_id}",
+				children = {
+					{
+						type = astral.InsertNodeType.Image,
+						icon = "res://ic_mana_star",
+						width = 16,
+						height = 16,
+						margin = { 0, 0, 8, 0 },
+						color = "text",
+					},
+					{ type = astral.InsertNodeType.Text, text = t("VIEW_REVIEWS"), size = 16, color = "text" },
+				},
+			},
+		},
+	}
+end, fn(_, action)
+	local user_id = action:match("^open_(%d+)$")
+	if user_id then
+		open_reviews(user_id, user_name(user_id), false)
+	end
+end)
+
+astral.ui.menu_action(t("SERVER_REVIEWS"), fn(menu)
+	open_reviews(menu.guild_id, menu.title, true)
+end, {
+	icon = "res://ic_mana_star",
+	when = |menu| -> menu.guild_id != nil and menu.channel_id == nil,
+})
+
+astral.events.on(astral.Event.Gateway, fn(event)
+	if type(event.data) == "table" and type(event.data.user) == "table" then
+		my_id = event.data.user.id
+	end
+	return nil
+end, { astral.DispatchType.Ready })
+
+notify_new_reviews()

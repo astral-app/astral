@@ -1,0 +1,6 @@
+KEEP_DOT = "Ponechat tečku stavu"
+KEEP_DOT_SUBTITLE = "Ukazuje kromě kroužku i tečku Discordu."
+THICKNESS = "Tloušťka kroužku"
+THICKNESS_SUBTITLE = "Šířka kroužku kolem avatarů v bodech."
+OFFLINE = "Kroužek u offline uživatelů"
+OFFLINE_SUBTITLE = "Dá šedý kroužek i offline a neviditelným uživatelům."

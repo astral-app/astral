@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "お気に入りボタン"
+SHOW_FAVORITES_SUBTITLE = "お気に入りのチャンネルを開く、「あなた」バーの星です。"
+SHOW_SETTINGS = "設定ボタン"
+SHOW_SETTINGS_SUBTITLE = "ユーザー設定を開く、「あなた」バーの歯車です。"
+FAVORITES = "お気に入り"
+SETTINGS = "設定"

@@ -1,0 +1,4 @@
+DOWNLOADING = "Download in corso…"
+PLAYBACK = "Riproduzione"
+SOUND = "Riproduci l'audio"
+SOUND_SUBTITLE = "Le anteprime vengono riprodotte con l'audio invece che mute."

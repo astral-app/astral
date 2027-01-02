@@ -1,0 +1,3 @@
+CHANGE_FAILED = "{action} nije uspjelo: {reason}"
+CHANGE_REFUSED = "Discord je odbio promjenu."
+UNSUPPRESS_EMBEDS = "Vrati ugrađeni sadržaj"

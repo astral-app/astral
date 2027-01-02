@@ -1,0 +1,244 @@
+heetItemType.Text, text = text != "" and text or t("EMPTY_MESSAGE") }
+	end
+	local current = astral.discord.message(node.channel_id, node.message_id)
+	local text = current and tostring(current.content or "") or ""
+	items[#items + 1] = { type = astral.SheetItemType.Heading, text = t("CURRENT_VERSION") }
+	items[#items + 1] = { type = astral.SheetItemType.Text, text = text != "" and text or t("EMPTY_MESSAGE") }
+	return items
+end
+
+local fn view_history(node)
+	astral.ui.sheet({ title = t("HISTORY_TITLE"), expanded = true, items = history_items(node) }, fn() end)
+end
+
+astral.ui.message_action(t("DISMISS_MESSAGE"), dismiss, {
+	icon = "res://ic_mana_trash",
+	when = |node| -> node.message_id != nil and log.deleted[node.message_id] == true,
+})
+
+astral.ui.message_action(t("VIEW_EDIT_HISTORY"), view_history, {
+	icon = "res://ic_mana_clock",
+	when = |node| -> node.message_id != nil and log.edits[node.message_id] != nil,
+})
+
+astral.ui.message_action(t("CLEAR_MESSAGE_HISTORY"), clear_history, {
+	icon = "res://ic_mana_trash",
+	when = fn(node)
+		return node.message_id != nil
+			and not log.deleted[node.message_id]
+			and (log.edits[node.message_id] != nil or log.attachments[node.message_id] != nil)
+	end,
+})
+
+local fn count_form(count)
+	local language = (astral.i18n.locale or ""):match("^%a+")
+	local last, last_two = count % 10, count % 100
+	if language == "ru" or language == "uk" or language == "hr" then
+		if last == 1 and last_two != 11 then
+			return "one"
+		end
+		return last >= 2 and last <= 4 and (last_two < 12 or last_two > 14) and "few" or "many"
+	elseif language == "pl" and count != 1 then
+		return last >= 2 and last <= 4 and (last_two < 12 or last_two > 14) and "few" or "many"
+	elseif language == "cs" and count >= 2 and count <= 4 then
+		return "few"
+	elseif language == "ro" and (count == 0 or (last_two > 0 and last_two < 20 and count != 1)) then
+		return "few"
+	elseif language == "lt" then
+		if last_two >= 11 and last_two <= 19 then
+			return "other"
+		end
+		return last == 1 and "one" or (last >= 2 and "few" or "other")
+	elseif (language == "fr" or language == "hi" or astral.i18n.locale == "pt-BR") and count == 0 then
+		return "one"
+	end
+	return count == 1 and "one" or "other"
+end
+
+local fn cleared_text(count)
+	return (
+		t("LOG_CLEARED"):gsub("%b{}", fn(token)
+			local forms = token:match("^{count, plural, (.*)}$")
+			if not forms then
+				return token
+			end
+			local options = {}
+			for form, body in forms:gmatch("(%a+)%s+{([^}]+)}") do
+				options[form] = body
+			end
+			return (options[count_form(count)] or options.other or ""):gsub("#", tostring(count))
+		end)
+	)
+end
+
+local fn clear_log()
+	local count = #log.order
+	log, evicted = empty_log(), {}
+	log_store.clear()
+	astral.ui.refresh()
+	astral.ui.toast(cleared_text(count))
+end
+
+local fn deleted_records(channel)
+	local records = {}
+	for _, id in ipairs(log.order) do
+		local record = log.deleted[id] and log.messages[id]
+		if record and (not channel or record.channel_id == channel) then
+			records[#records + 1] = record
+		end
+	end
+	return records
+end
+
+astral.net.intercept({
+	method = "GET",
+	path = "^/api/v%d+/channels/%d+/messages$",
+	response = fn(request, response)
+		if response.status != 200 or not setting("logDeletes", true) then
+			return nil
+		end
+		local records = deleted_records(request.path:match("/channels/(%d+)/"))
+		local page = #records > 0 and astral.json.decode(response.body or "")
+		if type(page) != "table" then
+			return nil
+		end
+		local is_changed = kept_messages.restore(request.url, page, records, t("DELETED_ATTACHMENT_PREFIX"))
+		return is_changed and { body = astral.json.encode(page) } or nil
+	end,
+})
+
+local fn place_and_time(record)
+	local sent = astral.time.iso((kept_messages.id_number(record.id) >> 22) + DISCORD_EPOCH_MS, { local_time = true })
+	local channel = pickers.channel_name(record.channel_id)
+	return channel != record.channel_id and $"{channel} · {sent}" or sent
+end
+
+local fn deleted_message_item(record)
+	return {
+		type = astral.SheetItemType.Column,
+		spacing = 2,
+		items = {
+			{
+				type = astral.SheetItemType.Text,
+				text = record.author.global_name or record.author.username or record.author.id,
+				bold = true,
+			},
+			{
+				type = astral.SheetItemType.Text,
+				text = place_and_time(record),
+				size = 12,
+				color = astral.SheetColor.Muted,
+			},
+			{
+				type = astral.SheetItemType.Text,
+				text = kept_messages.text(record, t("DELETED_ATTACHMENT_PREFIX")),
+			},
+		},
+	}
+end
+
+local fn show_deleted_messages()
+	local records = deleted_records()
+	local items = {}
+	for index = #records, math.max(1, #records - LISTED_MESSAGES + 1), -1 do
+		items[#items + 1] = deleted_message_item(records[index])
+	end
+	if #items == 0 then
+		items[1] = { type = astral.SheetItemType.Text, text = t("NO_DELETED_MESSAGES") }
+	end
+	local sheet
+	sheet = astral.ui.sheet({
+		title = t("DELETED_MESSAGES"),
+		expanded = true,
+		items = items,
+		header = {
+			{
+				type = astral.SheetItemType.Buttons,
+				buttons = {
+					{ label = t("CLEAR_MESSAGE_LOG"), action = "clear", style = astral.ButtonStyle.Danger },
+				},
+			},
+		},
+	}, fn(action)
+		if action == "clear" then
+			clear_log()
+			sheet:close()
+		end
+	end)
+end
+
+local fn channel_label(entry)
+	if entry.thread and entry.parent then
+		return t("DELETED_THREAD_IN", { channel = entry.parent })
+	end
+	return $"#{entry.name}"
+end
+
+local fn show_deleted_channels()
+	local items = {
+		{
+			type = astral.SheetItemType.Text,
+			text = t("DELETED_CHANNELS_DESCRIPTION"),
+			size = 13,
+			color = astral.SheetColor.Muted,
+		},
+	}
+	if #deleted_channels == 0 then
+		items[#items + 1] = { type = astral.SheetItemType.Text, text = t("NO_DELETED_CHANNELS") }
+	end
+	for _, entry in ipairs(deleted_channels) do
+		items[#items + 1] = {
+			type = astral.SheetItemType.Column,
+			spacing = 2,
+			items = {
+				{
+					type = astral.SheetItemType.Text,
+					text = entry.thread and entry.name or channel_label(entry),
+					bold = true,
+				},
+				{
+					type = astral.SheetItemType.Text,
+					text = (entry.thread and ($"{channel_label(entry)} · ") or "")
+						.. t("DELETED_CHANNEL_AT", { time = astral.time.iso(entry.at, { local_time = true }) }),
+					size = 12,
+					color = astral.SheetColor.Muted,
+				},
+			},
+		}
+	end
+	local sheet
+	sheet = astral.ui.sheet({
+		title = t("DELETED_CHANNELS"),
+		expanded = true,
+		items = items,
+		header = {
+			{
+				type = astral.SheetItemType.Buttons,
+				buttons = {
+					{ label = t("CLEAR_DELETED_CHANNELS"), action = "clear", style = astral.ButtonStyle.Danger },
+				},
+			},
+		},
+	}, fn(action)
+		if action == "clear" then
+			deleted_channels = {}
+			astral.storage.set("deleted_channels", deleted_channels)
+			sheet:close()
+		end
+	end)
+end
+
+logging:button("deletedMessages", t("DELETED_MESSAGES"), show_deleted_messages)
+logging:button("deletedChannels", t("DELETED_CHANNELS"), show_deleted_channels)
+local manage = astral.settings.section(t("ABOUT_MESSAGE_LOGGER"))
+manage:button("clearLog", t("CLEAR_MESSAGE_LOG"), clear_log)
+
+astral.settings.on_change("persistLog", fn()
+	if setting("persistLog", true) then
+		save(log.order)
+	else
+		log_store.clear()
+	end
+end)
+
+load()

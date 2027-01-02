@@ -1,0 +1,4 @@
+MESSAGES = "Nachrichten"
+MESSAGES_SUBTITLE = "Löscht Nachrichten ohne Bestätigung."
+EMBEDS = "Einbettungen"
+EMBEDS_SUBTITLE = "Löscht Einbettungen ohne Bestätigung."

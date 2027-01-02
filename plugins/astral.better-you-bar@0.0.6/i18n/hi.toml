@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "पसंदीदा बटन"
+SHOW_FAVORITES_SUBTITLE = "\"आप\" बार में एक तारा जो आपके पसंदीदा चैनल खोलता है।"
+SHOW_SETTINGS = "सेटिंग्स बटन"
+SHOW_SETTINGS_SUBTITLE = "\"आप\" बार में एक गियर जो यूज़र सेटिंग्स खोलता है।"
+FAVORITES = "पसंदीदा"
+SETTINGS = "सेटिंग्स"

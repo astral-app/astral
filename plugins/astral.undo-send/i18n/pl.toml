@@ -1,0 +1,6 @@
+SECONDS = "Czas oczekiwania w sekundach"
+SECONDS_SUBTITLE = "Ile każda wiadomość czeka przed wysłaniem. Do tego momentu możesz ją cofnąć."
+SENDING = "Wysyłanie za {seconds} s"
+UNDO = "Cofnij"
+COPIED_INSTEAD = "Tekst nie mógł wrócić do swojego czatu, więc został skopiowany."
+FILES_AGAIN = "Załącz pliki ponownie. Cofnięcie przywraca tylko tekst."

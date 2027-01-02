@@ -1,0 +1,2 @@
+CANCEL = "Cancelar"
+WAITING = "Enviando em {seconds} s, quando o modo lento acabar"

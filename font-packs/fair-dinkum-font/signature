@@ -1,0 +1,9 @@
+signature = "AEwZaWrFL7mOxJjmLwTf3r0x0rGEL+JXNPLfcGxCAzPsR8A+Kpu+mrEkbeVx+yTufn8XU65dpDyvI/scTPMdCg=="
+
+[files]
+"fonts/Grandstander-Black.ttf" = "cc3ff07ec92113ebfa67fd50e8a6a17024996d836ea3c0dd36ae2b436f33db33"
+"fonts/Grandstander-Bold.ttf" = "72b041a7425c21e03f0bb186dd83e7c47d4f8d7cd91f4a2025b45ab6393f0d34"
+"fonts/Grandstander-ExtraBold.ttf" = "fe39df404de9298fb81dc49cf3a4aa7602c159c701216f6952d61cb29ed16cac"
+"fonts/Grandstander-Medium.ttf" = "65820371db37fa73cc00e59961e0fb184fcdb9e4c6cb520e8c48c4f47103c4fb"
+"fonts/Grandstander-SemiBold.ttf" = "70dc92cb5dd5cf4ed0ec5ee2a45f75c61b4046f14a67a93d0645484ade0664e3"
+"manifest.toml" = "7338ae8862e578a3ead42679cfeb95e85ab3dcb74b8317373556cd51aad74920"

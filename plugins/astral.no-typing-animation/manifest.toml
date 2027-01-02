@@ -1,0 +1,11 @@
+id = "astral.no-typing-animation"
+name = "No Typing Animation"
+description = "Stops the typing dots from animating, so they sit still while someone is typing."
+version = "0.1.1"
+min_api_version = "0.12.0"
+icon = "ChatDotsIcon"
+main = "main.lua"
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

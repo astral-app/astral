@@ -1,0 +1,4 @@
+DOMAIN = "Vjeruj svakoj poveznici"
+DOMAIN_SUBTITLE = "Otvara poveznice na nepoznate stranice bez pitanja"
+FILE = "Vjeruj svakom preuzimanju"
+FILE_SUBTITLE = "Preuzima datoteke koje Discord označi bez upozorenja"

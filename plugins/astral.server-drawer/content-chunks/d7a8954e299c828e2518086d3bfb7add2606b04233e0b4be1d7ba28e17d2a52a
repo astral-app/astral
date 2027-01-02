@@ -1,0 +1,236 @@
+	}),
+			phoenix({ pointerEvents = "none" }, face),
+			phoenix({ borderWidth = 1, borderColor = MENU_BORDER, clip = true }, {
+				key = "menu",
+				absolute = true,
+				margin = {
+					clamp(held.left, MENU_EDGE, screen.width - MENU_EDGE - MENU_WIDTH),
+					is_below and below or held.top - MENU_GAP - height,
+					0,
+					0,
+				},
+				width = MENU_WIDTH,
+				radius = 16,
+				background = tokens.BACKGROUND_SURFACE_HIGHEST,
+				children = children,
+			}),
+		},
+	})
+end
+
+local fn unfocus(is_now)
+	local closing = focus
+	if not closing then
+		return
+	end
+	focus = nil
+	local node = closing.region:node("focus")
+	if is_now or not node then
+		return closing.region:remove()
+	end
+	astral.ui.animate(node, { opacity = 0 }, QUICK)
+	astral.time.after(FADE_MS, || -> closing.region:remove())
+end
+
+local fn show_focus(shown, attempt)
+	if focus != shown then
+		return
+	end
+	local node = shown.region:node("focus")
+	if node and astral.ui.animate(node, { opacity = 1 }, QUICK, { opacity = 0 }) then
+		return
+	end
+	if attempt < MOST_TRIES then
+		astral.time.after(SETTLE_MS, || -> show_focus(shown, attempt + 1))
+	else
+		unfocus(true)
+	end
+end
+
+local fn open_menu(kind, id)
+	local item, held = held_place(id)
+	if not item or not MENUS[kind] then
+		return
+	end
+	unfocus(true)
+	haptic()
+	focus = { region = astral.ui.region(SCREEN, focus_tree(item, held), { on_press = |action, value| -> pressed(action, value) }) }
+	show_focus(focus, 1)
+end
+
+local fn act(name, id)
+	unfocus()
+	local payload = { name = name }
+	local folder = folder_of(nodes.servers, id)
+	if folder then
+		local list, place = folder_place(folder.children[1].id)
+		if not list or not astral.ui.send_event(list.children[place + 1], "accessibilityAction", payload) then
+			failed("OPEN_FAILED")
+		end
+		return
+	end
+	local send = || -> astral.ui.send_event(SERVER_ROW .. id, "accessibilityAction", payload)
+	if not send() then
+		astral.async(fn()
+			if not in_open_folder(id, send) then
+				failed("OPEN_FAILED")
+			end
+		end)
+	end
+end
+
+local fn create()
+	if ui.view == SERVERS then
+		if not send_row("rowPress", ADD_SERVER_ROW) then
+			return failed("OPEN_FAILED")
+		end
+		return set_open(false)
+	end
+	set_open(false)
+	send_row("rowPress", MESSAGES_ROW)
+	astral.async(fn()
+		if not astral.ui.wait_for(|| -> astral.ui.press(NEW_MESSAGE)) then
+			failed("OPEN_FAILED")
+		end
+	end)
+end
+
+-- Folders, which Discord keeps with the account.
+local fn plain(value)
+	return type(value) == "table" and value.value or value
+end
+
+local fn read_folders(synced)
+	local found = {}
+	for synced?.folders or {} as entry do
+		found[#found + 1] = {
+			id = plain(entry.id),
+			name = plain(entry.name),
+			color = plain(entry.color),
+			guild_ids = table.clone(entry.guild_ids or {}),
+		}
+	end
+	return found
+end
+
+local fn load_folders()
+	astral.discord.synced_settings("preferences", fn(synced)
+		if synced then
+			folders = read_folders(synced.guild_folders)
+			keep("folders", folders)
+			changed()
+		end
+	end)
+end
+
+local fn change_folders(change)
+	local is_found = false
+	local before = folders
+	folders = table.clone(folders, 4)
+	is_found = change(folders)
+	if not is_found then
+		folders = before
+		return failed("MOVE_FAILED")
+	end
+	draw()
+	astral.discord.change_synced_settings("preferences", fn(synced)
+		local entries = synced.guild_folders?.folders
+		return entries != nil and change(entries)
+	end, fn(_, problem)
+		if problem then
+			folders = before
+			failed("MOVE_FAILED")
+			load_folders()
+		end
+	end)
+end
+
+local fn is_entry(entry, id)
+	local folder = plain(entry.id)
+	if folder then
+		return tostring(folder) == id
+	end
+	return entry.guild_ids[1] == id
+end
+
+local fn entry_of(entries, id)
+	for index, entry in ipairs(entries) do
+		if is_entry(entry, id) then
+			return index, entry
+		end
+	end
+	return nil
+end
+
+local fn holder_of(entries, id)
+	for index, entry in ipairs(entries) do
+		if plain(entry.id) and index_of(entry.guild_ids, id) then
+			return index, entry
+		end
+	end
+	return nil
+end
+
+local fn take_out(entries, id)
+	local index, folder = holder_of(entries, id)
+	if folder then
+		table.remove(folder.guild_ids, index_of(folder.guild_ids, id))
+		if #folder.guild_ids == 0 then
+			table.remove(entries, index)
+		end
+		return true
+	end
+	index = entry_of(entries, id)
+	if index then
+		table.remove(entries, index)
+	end
+	return index != nil
+end
+
+-- A server Discord has no place for yet is in none of the entries, so it gets one first.
+local fn ensure(entries, id)
+	if servers:get(id) and not entry_of(entries, id) and not holder_of(entries, id) then
+		table.insert(entries, 1, { guild_ids = { id } })
+	end
+end
+
+local fn move_entry(entries, source, target)
+	ensure(entries, target)
+	ensure(entries, source)
+	local _, folder = holder_of(entries, source)
+	if folder then
+		local from, to = index_of(folder.guild_ids, source), index_of(folder.guild_ids, target)
+		if not to then
+			return false
+		end
+		table.insert(folder.guild_ids, to, table.remove(folder.guild_ids, from))
+		return true
+	end
+	local from, to = entry_of(entries, source), entry_of(entries, target)
+	if not from or not to then
+		return false
+	end
+	table.insert(entries, to, (table.remove(entries, from)))
+	return true
+end
+
+local fn merge_entry(entries, source, target, new_id)
+	ensure(entries, target)
+	ensure(entries, source)
+	local _, goal = entry_of(entries, target)
+	if not goal or not take_out(entries, source) then
+		return false
+	end
+	goal.id = goal.id or new_id
+	goal.guild_ids[#goal.guild_ids + 1] = source
+	return true
+end
+
+local fn exit_entry(entries, source)
+	local index, folder = holder_of(entries, source)
+	if not folder then
+		return false
+	end
+	local place = #folder.guild_ids > 1 and index + 1 or index
+	take_out(entries, source)
+	table.insert(entries, place, 

@@ -1,0 +1,8 @@
+LIGHTNESS = "亮度"
+SATURATION = "飽和度"
+SEED = "種子"
+SEED_SUBTITLE = "在這裡輸入任何文字，就會重新打亂所有人的顏色。"
+ONLY_WITHOUT_COLOR = "僅限沒有身分組顏色的使用者"
+ONLY_WITHOUT_COLOR_SUBTITLE = "擁有彩色身分組的成員會保留其顏色。"
+ONLY_IN_DMS = "僅在私人訊息中"
+ONLY_IN_DMS_SUBTITLE = "不變更伺服器中的使用者名稱。"

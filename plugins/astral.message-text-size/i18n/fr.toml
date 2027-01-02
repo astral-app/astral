@@ -1,0 +1,3 @@
+SCALE = "Taille du texte des messages"
+SCALE_SUBTITLE = "En pourcentage de la taille de Discord. Les messages déjà affichés changent quand ils sont redessinés."
+TEXT = "Texte"

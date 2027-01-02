@@ -1,0 +1,392 @@
+st, id)
+	if category then
+		category.channels[#category.channels + 1] = channel
+	end
+end
+
+local fn new_id(list)
+	local number = #list + 1
+	while find(list, $"pin-{number}") do
+		number += 1
+	end
+	return $"pin-{number}"
+end
+
+local fn close()
+	if close_sheet then
+		close_sheet()
+		close_sheet = nil
+	end
+end
+
+-- `open` shows a sheet and returns how to close it. Discord shows one at a time.
+local fn present(open)
+	if not close_sheet then
+		close_sheet = open()
+		return
+	end
+	close()
+	astral.time.after(SHEET_CLOSES_WITHIN_MS, || -> present(open))
+end
+
+local fn present_view(render, actions)
+	actions.closed = fn()
+		close_sheet = nil
+	end
+	present(fn()
+		local view = astral.ui.mount(render, {}, actions)
+		return || -> view.close()
+	end)
+end
+
+local fn button(label, action, style, disabled)
+	return build.button(label, action, { style = style or astral.ButtonStyle.Secondary, disabled = disabled })
+end
+
+local fn input(key, value, change_action)
+	return { type = astral.SheetItemType.Input, key = key, value = value, change_action = change_action }
+end
+
+local fn is_color(text)
+	return text:match("^#%x%x%x%x%x%x$") != nil
+end
+
+local fn swatches(chosen)
+	local rows = {}
+	for index, color in ipairs(SWATCHES) do
+		if index % SWATCHES_PER_ROW == 1 then
+			rows[#rows + 1] = {}
+		end
+		local row = rows[#rows]
+		row[#row + 1] = build.column({
+			action = color,
+			label = t("COLOR_LABEL", { color = color }),
+			background = color,
+			border = color == chosen and "#ffffff" or color,
+			border_width = 3,
+			padding = 0,
+			radius = SWATCH_SIZE / 2,
+		}, { build.row({ build.spacer(SWATCH_SIZE) }) })
+	end
+	return mapped(rows, |row| -> build.row({ spacing = 8 }, row))
+end
+
+local fn save_category(id, channel, name, color)
+	change(fn(list)
+		local category = find(list, id)
+		if not category then
+			category = { id = new_id(list), collapsed = false, channels = {} }
+			list[#list + 1] = category
+		end
+		category.name = name
+		category.color = color
+		if channel then
+			pin(list, channel, category.id)
+		end
+	end)
+end
+
+local fn delete_category(id)
+	change(fn(list)
+		local _, index = find(list, id)
+		if index then
+			table.remove(list, index)
+		end
+	end)
+end
+
+local fn edit_category(id, channel)
+	local list = categories()
+	local category = find(list, id)
+	local name = category?.name or t("DEFAULT_NAME", { number = #list + 1 })
+	local color = category?.color or DEFAULT_COLOR
+	local picked = 0
+
+	local fn spec()
+		local items = { build.heading(t("NAME")), input("name", name, "name"), build.heading(t("COLOR")) }
+		items[#items + 1] = input($"color {picked}", color, "color")
+		for swatches(color) as row do
+			items[#items + 1] = row
+		end
+		items[#items + 1] = button(t("SAVE"), "save", astral.ButtonStyle.Primary)
+		if id then
+			items[#items + 1] = button(t("DELETE_CATEGORY"), "delete", astral.ButtonStyle.Danger)
+		end
+		return { title = t(id and "EDIT_CATEGORY" or "NEW_CATEGORY"), expanded = true, items = items }
+	end
+
+	local fn save()
+		local trimmed = name:strip()
+		if trimmed == "" or not is_color(color) then
+			astral.ui.toast(t(trimmed == "" and "ENTER_NAME" or "ENTER_COLOR"))
+			return
+		end
+		close()
+		save_category(id, channel, trimmed, color)
+	end
+
+	present(fn()
+		local sheet
+		sheet = astral.ui.sheet(spec(), fn(action, value)
+			-- Drawing the sheet again would take the keyboard away, so typing only remembers the text.
+			if action == "name" then
+				name = value
+			elseif action == "color" then
+				color = value:strip():lower()
+			elseif action == "save" then
+				save()
+			elseif action == "delete" then
+				close()
+				delete_category(id)
+			elseif action == "closed" then
+				close_sheet = nil
+			else
+				color = action
+				picked += 1
+				sheet:update(spec())
+			end
+		end)
+		return || -> sheet:close()
+	end)
+end
+
+local fn open_category(id)
+	local fn move(step)
+		change(fn(list)
+			local _, index = find(list, id)
+			shift(list, index, step)
+		end)
+		return {}
+	end
+	present_view(fn()
+		local list = categories()
+		local category, index = find(list, id)
+		if not category then
+			return { title = t("CATEGORIES"), compact = true, items = {} }
+		end
+		return {
+			title = category.name,
+			compact = true,
+			items = {
+				button(t("EDIT_CATEGORY"), "edit", astral.ButtonStyle.Primary),
+				button(t(category.collapsed and "EXPAND" or "COLLAPSE"), "toggle"),
+				button(t("MOVE_UP"), "up", nil, index == 1),
+				button(t("MOVE_DOWN"), "down", nil, index == #list),
+				button(t("DELETE_CATEGORY"), "delete", astral.ButtonStyle.Danger),
+			},
+		}
+	end, {
+		edit = || -> edit_category(id),
+		toggle = fn()
+			toggle(id)
+			return {}
+		end,
+		up = || -> move(-1),
+		down = || -> move(1),
+		delete = fn()
+			close()
+			delete_category(id)
+		end,
+	})
+end
+
+local fn open_channel(channel, name)
+	local fn move(step)
+		change(fn(list)
+			local category, index = category_of(list, channel)
+			if category then
+				shift(category.channels, index, step)
+			end
+		end)
+		return {}
+	end
+	present_view(fn()
+		local list = categories()
+		local category, index = category_of(list, channel)
+		local items = {}
+		if category then
+			items[#items + 1] = button(t("UNPIN"), "unpin", astral.ButtonStyle.Primary)
+			items[#items + 1] = button(t("EDIT_NAMED", { name = category.name }), "edit")
+			if values.order == "custom" then
+				items[#items + 1] = button(t("MOVE_UP"), "up", nil, index == 1)
+				items[#items + 1] = button(t("MOVE_DOWN"), "down", nil, index == #category.channels)
+			end
+		end
+		for list as other do
+			if other != category then
+				items[#items + 1] = button(t("PIN_IN", { name = other.name }), $"pin:{other.id}")
+			end
+		end
+		items[#items + 1] = button(t("NEW_CATEGORY"), "new")
+		return { title = name, compact = true, items = items }
+	end, {
+		unpin = fn()
+			close()
+			change(|list| -> unpin(list, channel))
+		end,
+		edit = fn()
+			local category = category_of(categories(), channel)
+			if category then
+				edit_category(category.id)
+			end
+		end,
+		up = || -> move(-1),
+		down = || -> move(1),
+		pin = fn(_state, _value, id)
+			close()
+			change(|list| -> pin(list, channel, id))
+		end,
+		new = || -> edit_category(nil, channel),
+	})
+end
+
+local fn open_categories()
+	present_view(fn()
+		local items = mapped(categories(), |category| -> button(category.name, $"open:{category.id}"))
+		items[#items + 1] = button(t("NEW_CATEGORY"), "new", astral.ButtonStyle.Primary)
+		return { title = t("CATEGORIES"), compact = true, items = items }
+	end, {
+		open = |_state, _value, id| -> open_category(id),
+		new = || -> edit_category(),
+	})
+end
+
+astral.settings.choice("order", t("ORDER"), {
+	astral.settings.option("recent", t("ORDER_RECENT")),
+	astral.settings.option("custom", t("ORDER_CUSTOM")),
+}, "recent")
+astral.settings.button("categories", t("CATEGORIES"), open_categories, { subtitle = t("CATEGORIES_SUBTITLE") })
+astral.settings.on_change("order", arrange)
+
+local fn header(id)
+	local section = headers[id]
+	return {
+		type = astral.InsertNodeType.View,
+		row = true,
+		fill = true,
+		height = HEADER_HEIGHT,
+		padding = HEADER_PADDING,
+		align = astral.Align.Center,
+		action = $"toggle {id}",
+		long_action = id != DIRECT_MESSAGES and $"open {id}" or nil,
+		drag_action = id != DIRECT_MESSAGES and $"drag {id}" or nil,
+		background = dragged?.id == id and DRAGGED_BACKGROUND or nil,
+		label = section.name,
+		children = {
+			{
+				type = astral.InsertNodeType.View,
+				fill = true,
+				children = {
+					{
+						type = astral.InsertNodeType.Text,
+						text = section.name:upper(),
+						size = HEADER_TEXT_SIZE,
+						weight = HEADER_WEIGHT,
+						color = section.color and OPAQUE | tonumber(section.color:sub(2), 16) or "text",
+					},
+				},
+			},
+			{
+				type = astral.InsertNodeType.Image,
+				icon = section.collapsed and "res://ic_mana_chevron_small_right" or "res://ic_mana_chevron_small_down",
+				width = ARROW_SIZE,
+				height = ARROW_SIZE,
+				fixed = true,
+				color = "text",
+			},
+		},
+	}
+end
+
+local fn header_stack(ids, is_under)
+	return {
+		type = astral.InsertNodeType.View,
+		absolute = true,
+		fill = true,
+		fill_height = is_under,
+		justify = is_under and astral.Justify.End or nil,
+		children = mapped(ids, header),
+	}
+end
+
+local fn heights(spot)
+	return #spot.above * HEADER_HEIGHT, spot.hidden and 0 or ROW_HEIGHT, #spot.below * HEADER_HEIGHT
+end
+
+astral.ui.patch({ id = ROW, path = "^" }, fn(row)
+	local spot = places[row.key]
+	if not spot then
+		return nil
+	end
+	local above, own, below = heights(spot)
+	local height = above + own + below
+	return height == 0 and { hidden = true } or { props = { height = height } }
+end)
+
+for ROW_LAYERS as layer do
+	astral.ui.patch({ id = ROW, path = layer }, fn(row)
+		local spot = places[row.key]
+		if not spot then
+			return nil
+		end
+		if spot.hidden then
+			return { hidden = true }
+		end
+		local above, _own, below = heights(spot)
+		local left, top, right, bottom = table.unpack(ROW_MARGIN)
+		return { props = { margin = { left, top + above, right, bottom + below } } }
+	end)
+end
+
+astral.ui.insert({ id = ROW, path = "^" }, fn(row)
+	local spot = places[row.key]
+	if not spot then
+		arrange_soon(0)
+		return nil
+	end
+	local stacks = {}
+	if #spot.below > 0 then
+		stacks[1] = header_stack(spot.below, true)
+	end
+	if #spot.above > 0 then
+		stacks[#stacks + 1] = header_stack(spot.above, false)
+	end
+	return #stacks > 0 and stacks or nil
+end, fn(_row, pressed, drag)
+	local action, id = pressed:match("^(%a+) (.+)$")
+	if action == "toggle" then
+		toggle(id)
+	elseif action == "drag" then
+		drag_category(id, drag)
+	else
+		open_category(id)
+	end
+end)
+
+astral.ui.menu_action(t("PIN_DMS"), fn(menu)
+	open_channel(menu.channel_id, menu.title == "" and t("PIN_DMS") or menu.title)
+end, {
+	icon = "res://ic_mana_pin",
+	after = "res://ic_mana_pin",
+	menus = { "channel", "user", "menu" },
+	when = fn(menu)
+		return menu.channel_id != nil and menu.guild_id == nil
+	end,
+})
+
+-- Discord moves a DM to the top once its message is there, and tells nobody.
+astral.events.on(astral.Event.Gateway, fn(event)
+	if event.type == astral.DispatchType.Ready then
+		close()
+		places = {}
+		astral.storage.set("account", astral.discord.me())
+	end
+	if event.data?.guild_id == nil then
+		arrange_soon(SETTLE_MS)
+	end
+end, {
+	astral.DispatchType.Ready,
+	astral.DispatchType.MessageCreate,
+	astral.DispatchType.ChannelCreate,
+	astral.DispatchType.ChannelDelete,
+})

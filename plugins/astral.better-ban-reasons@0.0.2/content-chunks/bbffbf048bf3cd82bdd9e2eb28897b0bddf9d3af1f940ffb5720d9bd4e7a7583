@@ -1,0 +1,176 @@
+th) .. (node.type or "?")
+		.. " id=" .. tostring(node.identifier or "")
+		.. " label=" .. tostring(node.label or "")
+		.. " text=" .. tostring(node.text or "")
+		.. " children=" .. #(node.children or {})
+end
+
+local MAX_DUMP_LINES = 300
+local MAX_DUMP_DEPTH = 12
+local DUMP_LEVELS_UP = 6
+local screen_dump = ""
+
+local fn dump(id, depth, lines)
+	if #lines >= MAX_DUMP_LINES or depth > MAX_DUMP_DEPTH then
+		return
+	end
+	local node = astral.ui.node(id)
+	if not node then
+		return
+	end
+	lines[#lines + 1] = describe(node, depth)
+	for _, child in ipairs(node.children or {}) do
+		dump(child, depth + 1, lines)
+	end
+end
+
+-- The ban screen's layout from a few levels above "Reason for Ban", so the radio rows and
+-- the Ban button are in it too; shown in the diagnostics sheet for copying.
+local fn capture_screen(label_id)
+	local top = label_id
+	for _ = 1, DUMP_LEVELS_UP do
+		local node = astral.ui.node(top)
+		if not node or not node.parent or not astral.ui.node(node.parent) then
+			break
+		end
+		top = node.parent
+	end
+	local lines = {}
+	dump(top, 0, lines)
+	screen_dump = table.concat(lines, "\n")
+end
+
+-- From the label's container, walk up to the first ancestor with an accessibility id and
+-- spell the way back down as an insert path: ">" to a first child, "+" per later sibling.
+local fn discover(label_id)
+	capture_screen(label_id)
+	local label = astral.ui.node(label_id)
+	local container = label?.parent and astral.ui.node(label.parent)
+	if not container then
+		discovery_log = t("DIAG_NO_PARENT")
+		return
+	end
+	local lines = { describe(label, 0) }
+	local steps = {}
+	local current = container
+	for depth = 1, MAX_ANCHOR_DEPTH do
+		lines[#lines + 1] = describe(current, depth)
+		if type(current.identifier) == "string" and current.identifier ~= "" then
+			local path = {}
+			for _, position in ipairs(steps) do
+				path[#path + 1] = ">" .. string.rep("+", position - 1)
+			end
+			local anchor = { id = current.identifier, path = table.concat(path) }
+			lines[#lines + 1] = "anchor: " .. anchor.id .. " path: " .. (anchor.path ~= "" and anchor.path or "(none)")
+			discovery_log = table.concat(lines, "\n")
+			astral.storage.set(ANCHOR_KEY, anchor)
+			register_anchor(anchor)
+			astral.ui.refresh()
+			return
+		end
+		local parent = current.parent and astral.ui.node(current.parent)
+		local position = parent and child_position(parent, current.id)
+		if not position then
+			break
+		end
+		table.insert(steps, 1, position)
+		current = parent
+	end
+	lines[#lines + 1] = t("DIAG_NO_ANCHOR")
+	discovery_log = table.concat(lines, "\n")
+end
+
+for _, text in ipairs(LABEL_TEXTS) do
+	astral.ui.patch({ text_suffix = text }, fn(target)
+		local id = type(target) == "table" and target.node or nil
+		if id and id ~= label_node then
+			label_node = id
+			-- Registering inserts or refreshing from inside a patch callback is unsafe; defer.
+			astral.time.after(50, fn()
+				if label_node == id then
+					discover(id)
+					astral.ui.refresh()
+				end
+			end)
+		end
+		return nil
+	end)
+end
+
+register_anchor(astral.storage.get(ANCHOR_KEY, nil))
+
+local fn open_diagnostics()
+	local anchor = astral.storage.get(ANCHOR_KEY, nil)
+	local summary = type(anchor) == "table" and t("DIAG_SAVED", { id = tostring(anchor.id), path = tostring(anchor.path ~= "" and anchor.path or "-") })
+		or t("DIAG_NONE")
+	local sheet
+	sheet = astral.ui.sheet({
+		title = t("DIAG_TITLE"),
+		expanded = true,
+		items = {
+			build.text(t("DIAG_ABOUT"), { color = astral.SheetColor.Muted }),
+			build.text(summary, { bold = true }),
+			build.code(discovery_log),
+			build.heading(t("DIAG_SCREEN")),
+			build.code(screen_dump ~= "" and screen_dump or t("DIAG_NOT_SEEN"), { fill = true }),
+			build.buttons({
+				{ label = t("DIAG_COPY"), action = "copy", style = astral.ButtonStyle.Secondary },
+				{ label = t("DIAG_RESET"), action = "reset", style = astral.ButtonStyle.Danger },
+			}),
+		},
+	}, fn(action)
+		if action == "copy" then
+			-- astral.ui.copy takes up to 16 KiB.
+			astral.ui.copy((summary .. "\n" .. discovery_log .. "\n\n" .. screen_dump):sub(1, 16000))
+		elseif action == "reset" then
+			astral.storage.remove(ANCHOR_KEY)
+			label_node = nil
+			sheet:close()
+		end
+	end)
+end
+
+section:switch("askWhenEmpty", t("ASK_WHEN_EMPTY"), true, { subtitle = t("ASK_WHEN_EMPTY_SUBTITLE") })
+section:button("diagnostics", t("DIAG_TITLE"), open_diagnostics, { subtitle = t("DIAG_SUBTITLE") })
+
+local fn hold_ban(request)
+	local chosen = picked_reason()
+	if chosen then
+		picked = nil
+		astral.time.after(50, astral.ui.refresh)
+		return ban_changes(request, chosen.text, chosen.delete_seconds)
+	end
+	if discord_reason(request) or astral.settings.get("askWhenEmpty", true) ~= true then
+		return nil
+	end
+	local reasons = filled_reasons()
+	local text_first = astral.settings.get("isTextInputDefault", false) == true
+	if #reasons == 0 and not text_first then
+		return nil
+	end
+
+	local done = false
+	local draft = ""
+	local original = discord_reason(request)
+	local label = target_label(request)
+	local sheet
+
+	local fn finish(changes)
+		if done then
+			return
+		end
+		done = true
+		astral.net.release(request.id, changes)
+		if sheet then
+			sheet:close()
+		end
+	end
+
+	local fn render()
+		local items = {}
+		if label then
+			items[#items + 1] = build.text(label, { color = astral.SheetColor.Muted })
+		end
+		if text_first then
+			for _, item in ipairs(custom_input_items(draft)) do
+				items[#items + 1] = item

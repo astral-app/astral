@@ -1,0 +1,3 @@
+APP = "APP"
+TODAY_AT = "Idag kl. {time}"
+YESTERDAY_AT = "Igår kl. {time}"

@@ -1,0 +1,4 @@
+EMOJIS = "Nascondi le emoji inutilizzabili"
+EMOJIS_SUBTITLE = "Toglie dal selettore le emoji che non puoi inviare."
+STICKERS = "Nascondi gli adesivi inutilizzabili"
+STICKERS_SUBTITLE = "Toglie dal selettore gli adesivi che non puoi inviare in questo canale."

@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Favorittknapp"
+SHOW_FAVORITES_SUBTITLE = "En stjerne i Deg-linjen som åpner favorittkanalene dine."
+SHOW_SETTINGS = "Innstillingsknapp"
+SHOW_SETTINGS_SUBTITLE = "Et tannhjul i Deg-linjen som åpner brukerinnstillingene."
+FAVORITES = "Favoritter"
+SETTINGS = "Innstillinger"

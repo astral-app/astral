@@ -1,0 +1,8 @@
+signature = "qS8Q5tl8/cKYE43sBFJS7Em6MupB2q36+BAJV6xhWhUQewffpwUit9gtvEH9sK2H+lYQyWkSAMFlNxT08riwAw=="
+
+[files]
+"lib/emoji.lua" = "bf728f9dbf2bf465bc82488dbfee3c834ee71fac6b04709e9c99764b4b4cbd1d"
+"lib/emoji.luac" = "26fe31b201ff894ddd4cb5e4ed03c65c54a051e7dfc8d9f7ec384e42d3b46441"
+"main.lua" = "c5b0d0c5b9aadaf4499f711ef04b14e5352bf2b499d8fe7b63d5a2ca18ce43b8"
+"main.luac" = "9208d3e5c6bf88bdfdfe25fb06a513ae6c786ac0a47ed6c63df5c18bf2ceef99"
+"manifest.toml" = "128be991ddc6fae6b87dfe564475ae2162e1d1c4a9388eb40771485d63e45055"

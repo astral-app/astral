@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Favoriten-Button"
+SHOW_FAVORITES_SUBTITLE = "Ein Stern in der Du-Leiste, der deine Lieblingskanäle öffnet."
+SHOW_SETTINGS = "Einstellungen-Button"
+SHOW_SETTINGS_SUBTITLE = "Ein Zahnrad in der Du-Leiste, das die Benutzereinstellungen öffnet."
+FAVORITES = "Favoriten"
+SETTINGS = "Einstellungen"

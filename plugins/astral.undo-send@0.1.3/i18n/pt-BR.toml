@@ -1,0 +1,6 @@
+SECONDS = "Segundos de espera"
+SECONDS_SUBTITLE = "Quanto tempo cada mensagem espera antes de ser enviada. Até lá, dá para desfazer."
+SENDING = "Enviando em {seconds} s"
+UNDO = "Desfazer"
+COPIED_INSTEAD = "O texto não pôde voltar ao chat dele, então foi copiado."
+FILES_AGAIN = "Anexe os arquivos de novo. Desfazer só recupera o texto."

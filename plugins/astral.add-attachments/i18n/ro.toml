@@ -1,0 +1,7 @@
+ADD = "Adaugă atașament"
+ATTACHMENTS_ADDED = "Atașament adăugat!"
+LIMIT_REACHED = "Nu mai poți adăuga atașamente la acest mesaj."
+NOT_ADDED = "Atașamentele nu au putut fi adăugate."
+PICKER_FAILED = "Selectorul media nu a funcționat."
+UPLOADING = "Se încarcă, poate dura puțin..."
+UPLOAD_FAILED = "Un atașament nu a putut fi încărcat."

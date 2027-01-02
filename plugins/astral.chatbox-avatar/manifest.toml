@@ -1,0 +1,21 @@
+id = "astral.chatbox-avatar"
+name = "Chatbox Avatar"
+description = "Shows your avatar in the chat input. Tap it to open your profile, or hold it to change your status."
+version = "0.0.5"
+min_api_version = "0.37.0"
+icon = "UserCircleIcon"
+main = "main.lua"
+permissions = [
+	"discord.guilds",
+	"discord.members",
+	"discord.users",
+	"events.gateway",
+	"ui.composer",
+	"ui.insert",
+	"ui.navigate",
+	"ui.press",
+]
+
+[[authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"

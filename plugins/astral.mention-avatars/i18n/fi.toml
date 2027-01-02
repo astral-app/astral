@@ -1,0 +1,3 @@
+MENTIONS = "Maininnat"
+SHOW_AT_SYMBOL = "Näytä @-merkki"
+SHOW_AT_SYMBOL_SUBTITLE = "Säilyttää @-merkin käyttäjän nimen edessä avatarin vieressä."

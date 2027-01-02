@@ -1,0 +1,7 @@
+SERVICE = "Zene megnyitása itt:"
+SERVICE_SUBTITLE = "Más szolgáltatások dal- és albumlinkjei itt nyitnak keresést ugyanarra a zenére."
+SPOTIFY = "Spotify"
+APPLE_MUSIC = "Apple Music"
+YOUTUBE_MUSIC = "YouTube Music"
+DEEZER = "Deezer"
+TIDAL = "Tidal"

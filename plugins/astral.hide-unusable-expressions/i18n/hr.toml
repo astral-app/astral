@@ -1,0 +1,4 @@
+EMOJIS = "Sakrij neupotrebljive emojije"
+EMOJIS_SUBTITLE = "Izostavlja iz izbornika emojije koje ne možeš poslati."
+STICKERS = "Sakrij neupotrebljive naljepnice"
+STICKERS_SUBTITLE = "Izostavlja iz izbornika naljepnice koje ne možeš poslati u ovom kanalu."

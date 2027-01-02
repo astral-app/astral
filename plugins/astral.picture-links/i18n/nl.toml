@@ -1,0 +1,5 @@
+VIEW_BANNER = "Banner bekijken"
+SAVE = "Opslaan"
+SHARE = "Delen"
+FAILED = "De afbeelding kon niet worden geopend. Probeer het opnieuw."
+SAVE_FAILED = "De afbeelding kon niet worden opgeslagen. Probeer het opnieuw."

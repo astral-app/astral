@@ -1,0 +1,8 @@
+LIGHTNESS = "Luminosité"
+SATURATION = "Saturation"
+SEED = "Graine"
+SEED_SUBTITLE = "Tout texte saisi ici redistribue les couleurs de tout le monde."
+ONLY_WITHOUT_COLOR = "Seulement les utilisateurs sans couleur de rôle"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Les membres qui ont un rôle coloré gardent leur couleur."
+ONLY_IN_DMS = "Seulement en MP"
+ONLY_IN_DMS_SUBTITLE = "Ne change pas les noms d'utilisateur sur les serveurs."

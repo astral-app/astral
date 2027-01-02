@@ -1,0 +1,6 @@
+PREVIEW_FILE = "Prikaži datoteke u {name}"
+LOADING = "Učitavanje…"
+LOAD_FAILED = "Ovu datoteku nije moguće učitati."
+NOT_A_ZIP = "Ova datoteka nije čitljiva ZIP arhiva."
+EMPTY_ZIP = "Ova arhiva je prazna."
+FILE_COUNT = "{count, plural, one {# datoteka} few {# datoteke} other {# datoteka}}"

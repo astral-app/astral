@@ -1,0 +1,8 @@
+id = "save-point"
+name = "Save Point"
+description = "Every icon redrawn on an 18-pixel grid: a castle for home, a starship for send, a handheld for the phone and a potion for food."
+version = "0.0.1"
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

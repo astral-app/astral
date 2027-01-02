@@ -1,0 +1,21 @@
+id = "astral.pin-dms"
+name = "Pin DMs"
+description = "Pin direct messages into colored, collapsible categories at the top of your DM list."
+version = "0.0.1"
+min_api_version = "0.41.0"
+icon = "StarIcon"
+main = "main.lua"
+permissions = [
+	"events.gateway",
+	"storage",
+	"ui.dialogs",
+	"ui.haptics",
+	"ui.insert",
+	"ui.message_actions",
+	"ui.patch",
+	"ui.toasts",
+]
+
+[[authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"

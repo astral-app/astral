@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "ปุ่มรายการโปรด"
+SHOW_FAVORITES_SUBTITLE = "ดาวในแถบคุณที่เปิดช่องโปรดของคุณ"
+SHOW_SETTINGS = "ปุ่มการตั้งค่า"
+SHOW_SETTINGS_SUBTITLE = "รูปเฟืองในแถบคุณที่เปิดการตั้งค่าผู้ใช้"
+FAVORITES = "รายการโปรด"
+SETTINGS = "การตั้งค่า"

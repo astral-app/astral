@@ -1,0 +1,22 @@
+id = "soft"
+name = "Soft"
+version = "0.0.2"
+description = "Rounder corners and slightly larger text."
+
+[colors]
+FF5865F2 = "FF7C83F7"
+
+[radius]
+scale = 1.6
+
+[font]
+scale = 1.06
+
+[tint]
+color = "#7C83F7"
+saturation = 0.2
+neutral = 0.3
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

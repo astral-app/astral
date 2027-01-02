@@ -1,0 +1,3 @@
+MENTIONS = "提及"
+SHOW_AT_SYMBOL = "顯示 @ 符號"
+SHOW_AT_SYMBOL_SUBTITLE = "在頭像旁保留使用者名稱前的 @。"

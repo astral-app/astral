@@ -1,0 +1,4 @@
+DOWNLOADING = "Preuzimanje…"
+PLAYBACK = "Reprodukcija"
+SOUND = "Pusti zvuk"
+SOUND_SUBTITLE = "Pretpregledi se reproduciraju sa zvukom umjesto utišani."

@@ -1,0 +1,28 @@
+id = "astral.message-logger"
+name = "Message Logger"
+description = "Keeps deleted and edited messages in the chat, and lists deleted server channels."
+version = "0.1.3"
+min_api_version = "0.31.0"
+icon = "EyeSlashIcon"
+main = "main.lua"
+permissions = [
+	"events.gateway",
+	"discord.guilds",
+	"discord.relationships",
+	"discord.users",
+	"discord.messages",
+	"discord.messages.content",
+	"messages.local",
+	"net.discord",
+	"ui.text",
+	"ui.message_actions",
+	"storage",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.patch",
+	"ui.toasts",
+]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

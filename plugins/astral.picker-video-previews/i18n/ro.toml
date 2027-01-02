@@ -1,0 +1,4 @@
+DOWNLOADING = "Se descarcă…"
+PLAYBACK = "Redare"
+SOUND = "Redă sunetul"
+SOUND_SUBTITLE = "Previzualizările se redau cu sunet, nu fără."

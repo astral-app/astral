@@ -1,0 +1,414 @@
+local API_URL = "https://manti.vendicated.dev/api/reviewdb"
+local AUTH_REDIRECT_URI = $"{API_URL}/auth"
+local CLIENT_ID = "915703782174752809"
+local WEBSITE_URL = "https://reviewdb.mantikafasi.dev"
+local SUPPORT_SERVER_URL = "https://discord.gg/eWPBSbvznt"
+local PAGE_SIZE = 50
+local COMMENT_PREVIEW_LENGTH = 200
+local SYSTEM_REVIEW = 3
+local ADMIN = 1
+local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+
+local my_id = astral.discord.me()
+local reviewdb_user
+
+local fn t(key, variables)
+	local text = astral.i18n.t(key)
+	for name, value in variables or {} do
+		text = text:gsub($"\{{name}}", || -> tostring(value))
+	end
+	return text
+end
+
+local fn plural_category(count, forms)
+	if forms.few or forms.many then
+		local tens, hundreds = count % 10, count % 100
+		if tens == 1 and hundreds != 11 then
+			return "one"
+		elseif tens >= 2 and tens <= 4 and (hundreds < 12 or hundreds > 14) then
+			return "few"
+		end
+		return forms.many and "many" or "other"
+	end
+	return count == 1 and "one" or "other"
+end
+
+local fn count_text(count)
+	local pattern = astral.i18n.t("REVIEW_COUNT")
+	local forms = {}
+	for name, form in pattern:gmatch("(%a+) {([^}]*)}") do
+		forms[name] = form
+	end
+	local chosen = forms[plural_category(count, forms)] or forms.other or pattern
+	return (chosen:gsub("#", tostring(count)))
+end
+
+local fn date_text(seconds)
+	local days = seconds // 86400
+	local era_days = days + 719468
+	local era = era_days // 146097
+	local day_of_era = era_days - era * 146097
+	local year_of_era = (day_of_era - day_of_era // 1460 + day_of_era // 36524 - day_of_era // 146096) // 365
+	local day_of_year = day_of_era - (365 * year_of_era + year_of_era // 4 - year_of_era // 100)
+	local month_index = (5 * day_of_year + 2) // 153
+	local day = day_of_year - (153 * month_index + 2) // 5 + 1
+	local month = month_index < 10 and month_index + 3 or month_index - 9
+	local year = year_of_era + era * 400 + (month <= 2 and 1 or 0)
+	return string.format("%s %d, %d", MONTHS[month], day, year)
+end
+
+local fn token()
+	local value = astral.secrets.get("token")
+	return type(value) == "string" and value != "" and value or nil
+end
+
+local fn toast(text)
+	astral.ui.toast(t("REVIEWDB"), text)
+end
+
+local fn server_message(response, fallback)
+	local body = response?.json
+	if type(body) == "table" and type(body.message) == "string" and body.message != "" then
+		return body.message
+	end
+	if response and response.status == 429 then
+		return t("RATE_LIMITED")
+	end
+	if not response or not response.status then
+		return t("NETWORK_ERROR")
+	end
+	return fallback or t("REQUEST_FAILED", { status = response.status })
+end
+
+local fn request(path, method, body, callback)
+	local headers = { Accept = "application/json" }
+	if body then
+		headers["Content-Type"] = "application/json"
+	end
+	local signed_in = token()
+	if signed_in then
+		headers.Authorization = signed_in
+	end
+	astral.net.request({
+		url = API_URL .. path,
+		method = method or "GET",
+		headers = headers,
+		body = body and astral.json.encode(body) or nil,
+		timeout_ms = 15000,
+	}, fn(response)
+		local ok = response?.ok
+		if not ok then
+			toast(server_message(response))
+		end
+		callback(ok and response.json or nil, response)
+	end)
+end
+
+local fn is_admin()
+	return reviewdb_user and reviewdb_user.type == ADMIN
+end
+
+local fn blocked(user_id)
+	for _, id in ipairs(reviewdb_user?.blockedUsers or {}) do
+		if id == user_id then
+			return true
+		end
+	end
+	return false
+end
+
+local fn permissions_for(review, profile_id)
+	local vote = review.id != 0
+	if not my_id then
+		return { vote = vote }
+	end
+	local sender = type(review.sender) == "table" and review.sender.discordID
+	local is_author = sender == my_id
+	local own_profile = profile_id == my_id
+	return {
+		vote = vote,
+		delete = own_profile or is_author or is_admin(),
+		report = not is_author,
+		block = own_profile and not is_author,
+	}
+end
+
+local fn change_vote(current, is_upvote)
+	local step = is_upvote and 1 or -1
+	if current == is_upvote then
+		return nil, -step
+	end
+	return is_upvote, current == nil and step or step * 2
+end
+
+local fn fetch_current_user(callback)
+	if not token() then
+		if callback then
+			callback(nil)
+		end
+		return
+	end
+	request("/users", "POST", nil, fn(user)
+		if type(user) == "table" then
+			reviewdb_user = user
+			my_id = my_id or user.discordID
+		end
+		if callback then
+			callback(user)
+		end
+	end)
+end
+
+local fn notify_new_reviews()
+	fetch_current_user(fn(user)
+		if type(user) != "table" or not astral.settings.get("notify_reviews", true) then
+			return
+		end
+		local last = tonumber(astral.storage.get("last_review_id")) or 0
+		local latest = tonumber(user.lastReviewID) or 0
+		if last > 0 and last < latest then
+			toast(t("NEW_REVIEWS"))
+		end
+		astral.storage.set("last_review_id", latest)
+	end)
+end
+
+local fn badge_icon(badge)
+	local icon = type(badge) == "table" and badge.icon
+	return type(icon) == "string" and icon:sub(1, 8) == "https://" and icon or nil
+end
+
+local fn review_item(state, review)
+	local sender = type(review.sender) == "table" and review.sender or {}
+	local comment = tostring(review.comment or "")
+	local long = astral.text.length(comment) > COMMENT_PREVIEW_LENGTH
+	local expanded = state.expanded[review.id]
+	if long and not expanded then
+		comment = astral.text.truncate(comment, COMMENT_PREVIEW_LENGTH)
+	end
+	local author_blocked = blocked(sender.discordID)
+	local header = {
+		{
+			type = astral.SheetItemType.Text,
+			text = tostring(sender.username or t("USER")),
+			bold = true,
+			size = 16,
+			lines = 1,
+		},
+	}
+	for index, badge in ipairs(type(sender.badges) == "table" and sender.badges or {}) do
+		local icon = badge_icon(badge)
+		if icon then
+			header[#header + 1] = {
+				type = astral.SheetItemType.Image,
+				url = icon,
+				size = 16,
+				fit = "contain",
+				action = $"badge:{review.id}:{index}",
+			}
+		end
+	end
+	if author_blocked then
+		header[#header + 1] = {
+			type = astral.SheetItemType.Text,
+			text = t("BLOCKED"),
+			bold = true,
+			size = 10,
+			color = "#FFFFFF",
+			background = "#F23F43",
+			padding = 4,
+			radius = 4,
+		}
+	end
+	if not astral.settings.get("hide_timestamps", false) and tonumber(review.timestamp) then
+		header[#header + 1] = {
+			type = astral.SheetItemType.Text,
+			text = date_text(math.floor(review.timestamp)),
+			size = 12,
+			color = astral.SheetColor.Muted,
+		}
+	end
+	local body = {
+		{ type = astral.SheetItemType.Row, spacing = 6, items = header },
+		{ type = astral.SheetItemType.Text, text = comment },
+	}
+	if long then
+		body[#body + 1] = {
+			type = astral.SheetItemType.Text,
+			text = expanded and t("SHOW_LESS") or t("READ_MORE"),
+			bold = true,
+			size = 14,
+			color = astral.SheetColor.Link,
+			action = $"expand:{review.id}",
+		}
+	end
+	if permissions_for(review, state.target).vote then
+		local vote = review.userVote
+		body[#body + 1] = {
+			type = astral.SheetItemType.Row,
+			spacing = 6,
+			items = {
+				{
+					type = astral.SheetItemType.Icon,
+					name = "thumbs_up",
+					size = 14,
+					color = vote == true and "positive" or "muted",
+					action = $"up:{review.id}",
+				},
+				{
+					type = astral.SheetItemType.Text,
+					text = tostring(review.score or 0),
+					bold = true,
+					size = 14,
+					color = vote == true and "positive" or "muted",
+					action = $"up:{review.id}",
+				},
+				{
+					type = astral.SheetItemType.Icon,
+					name = "thumbs_down",
+					size = 14,
+					color = vote == false and "danger" or "muted",
+					action = $"down:{review.id}",
+				},
+			},
+		}
+	end
+	return {
+		type = astral.SheetItemType.Row,
+		align = astral.SheetAlign.Top,
+		spacing = 12,
+		long_action = $"actions:{review.id}",
+		items = {
+			{ type = astral.SheetItemType.Image, url = tostring(sender.profilePhoto or ""), size = 40, round = true },
+			{ type = astral.SheetItemType.Column, spacing = 4, items = body },
+		},
+	}
+end
+
+local fn visible_reviews(state)
+	local system, users = {}, {}
+	local hide_blocked = astral.settings.get("hide_blocked_users", true)
+	for _, review in ipairs(state.reviews) do
+		if review.type == SYSTEM_REVIEW then
+			if not astral.settings.get("hide_system_reviews", false) then
+				system[#system + 1] = review
+			end
+		elseif not (hide_blocked and type(review.sender) == "table" and blocked(review.sender.discordID)) then
+			users[#users + 1] = review
+		end
+	end
+	return system, users
+end
+
+local fn banned()
+	return type(reviewdb_user) == "table" and type(reviewdb_user.banInfo) == "table"
+end
+
+local fn composer_items(state, users)
+	local items = {}
+	if state.target == my_id or state.server or banned() then
+		return items
+	end
+	if not token() then
+		items[1] = {
+			type = astral.SheetItemType.Buttons,
+			buttons = { { label = t("SIGN_IN_TO_REVIEW"), action = "sign_in" } },
+		}
+		return items
+	end
+	local has_own = false
+	for _, review in ipairs(users) do
+		has_own = has_own or (type(review.sender) == "table" and review.sender.discordID == my_id)
+	end
+	items[#items + 1] =
+		{ type = astral.SheetItemType.Heading, text = has_own and t("UPDATE_YOUR_REVIEW") or t("LEAVE_A_REVIEW") }
+	if has_own then
+		items[#items + 1] = {
+			type = astral.SheetItemType.Text,
+			text = t("UPDATE_REPLACES"),
+			size = 13,
+			color = astral.SheetColor.Muted,
+		}
+	end
+	items[#items + 1] = {
+		type = astral.SheetItemType.Input,
+		placeholder = has_own and t("UPDATE_PLACEHOLDER", { name = state.name })
+			or t("REVIEW_PLACEHOLDER", { name = state.name }),
+		submit_label = has_own and t("UPDATE_REVIEW") or t("SUBMIT_REVIEW"),
+		action = "submit",
+	}
+	return items
+end
+
+local fn render(state)
+	local system, users = visible_reviews(state)
+	local items = {}
+	for _, review in ipairs(system) do
+		items[#items + 1] = {
+			type = astral.SheetItemType.Row,
+			align = astral.SheetAlign.Top,
+			spacing = 10,
+			background = "#265865F2",
+			items = {
+				{ type = astral.SheetItemType.Icon, name = "info", size = 16, color = astral.SheetColor.Link },
+				{
+					type = astral.SheetItemType.Column,
+					spacing = 2,
+					items = {
+						{
+							type = astral.SheetItemType.Text,
+							text = tostring(review.sender?.username or ""),
+							bold = true,
+							size = 14,
+						},
+						{ type = astral.SheetItemType.Text, text = tostring(review.comment or ""), size = 14 },
+					},
+				},
+			},
+		}
+	end
+	if not state.loading and #users == 0 then
+		items[#items + 1] = { type = astral.SheetItemType.Spacer, size = 12 }
+		items[#items + 1] = {
+			type = astral.SheetItemType.Text,
+			text = t("NO_REVIEWS"),
+			bold = true,
+			size = 17,
+			align = astral.SheetAlign.Center,
+		}
+		items[#items + 1] = {
+			type = astral.SheetItemType.Text,
+			text = t("NO_REVIEWS_SUBTITLE"),
+			size = 14,
+			color = astral.SheetColor.Muted,
+			align = astral.SheetAlign.Center,
+		}
+	end
+	for _, review in ipairs(users) do
+		items[#items + 1] = review_item(state, review)
+	end
+	if state.has_next and not state.loading then
+		items[#items + 1] =
+			{ type = astral.SheetItemType.Buttons, buttons = { { label = t("LOAD_MORE"), action = "load_more" } } }
+	end
+	local title = state.server and t("SERVER_REVIEWS_FOR", { name = state.name })
+		or t("REVIEWS_FOR", { name = state.name })
+	return {
+		title = title,
+		subtitle = count_text(state.count or #users),
+		expanded = true,
+		footer = composer_items(state, users),
+		items = items,
+	}
+end
+
+local fn refresh(state)
+	if state.sheet then
+		state.sheet:update(render(state))
+	end
+	if state.on_refresh then
+		state.on_refresh()
+	end
+end
+
+local fn wi

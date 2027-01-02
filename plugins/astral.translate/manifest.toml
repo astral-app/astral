@@ -1,0 +1,25 @@
+id = "astral.translate"
+name = "Translate"
+description = "Translate messages."
+version = "0.0.17"
+min_api_version = "0.13.0"
+icon = "LanguageIcon"
+main = "main.lua"
+start = "idle"
+permissions = [
+	"secrets",
+	"discord.messages",
+	"discord.messages.content",
+	"network",
+	"storage",
+	"ui.clipboard",
+	"messages.display",
+	"ui.message_actions",
+	"ui.toasts",
+	"ui.web_auth",
+]
+network_hosts = ["api.mymemory.translated.net", "clients5.google.com", "translate.unbound.rip"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

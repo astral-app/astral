@@ -1,0 +1,4 @@
+DOWNLOADING = "Descargando…"
+PLAYBACK = "Reproducción"
+SOUND = "Reproducir sonido"
+SOUND_SUBTITLE = "Las vistas previas se reproducen con sonido en lugar de silenciadas."

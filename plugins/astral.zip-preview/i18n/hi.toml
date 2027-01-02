@@ -1,0 +1,6 @@
+PREVIEW_FILE = "{name} की फ़ाइलें दिखाएं"
+LOADING = "लोड हो रहा है…"
+LOAD_FAILED = "यह फ़ाइल लोड नहीं हो सकी।"
+NOT_A_ZIP = "यह फ़ाइल पढ़ने लायक ZIP आर्काइव नहीं है।"
+EMPTY_ZIP = "यह आर्काइव खाली है।"
+FILE_COUNT = "{count, plural, one {# फ़ाइल} other {# फ़ाइलें}}"

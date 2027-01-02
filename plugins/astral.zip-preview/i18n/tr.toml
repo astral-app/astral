@@ -1,0 +1,6 @@
+PREVIEW_FILE = "{name} içindeki dosyaları göster"
+LOADING = "Yükleniyor…"
+LOAD_FAILED = "Bu dosya yüklenemedi."
+NOT_A_ZIP = "Bu dosya okunabilir bir ZIP arşivi değil."
+EMPTY_ZIP = "Bu arşiv boş."
+FILE_COUNT = "{count, plural, one {# dosya} other {# dosya}}"

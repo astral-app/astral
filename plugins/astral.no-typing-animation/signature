@@ -1,0 +1,6 @@
+signature = "go3036+S13+q1VX0iO1vCAOAhvJEeM91ay5T3psh6LxC4e/Nq2EKbd3ZhR0dj4ktbXvQbNp+6BpbRff8eWvdAA=="
+
+[files]
+"main.lua" = "7b7d4532453846d699c8b7d49b571d5c8481e66b976811f09615a8516022fe9b"
+"main.luac" = "12d503a24b00f90778ff55606bd103f1ec422a13e0812589e1703e89ed9f0fa5"
+"manifest.toml" = "d6da667cb9b8d4db31c442637807d7fd0932a113650a9b4b03578cb59d8d66f9"

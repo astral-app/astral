@@ -1,0 +1,3 @@
+CANCEL = "取消"
+WAITING = "低速模式結束後傳送，還剩 {seconds} 秒"
+TOO_LONG = "低速模式將於 {time} 結束，請在那之後重新傳送訊息。"

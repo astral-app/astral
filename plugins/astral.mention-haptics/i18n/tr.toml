@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Direkt mesajlar"
+DIRECT_MESSAGES_SUBTITLE = "DM veya grup DM'sindeki her yeni mesajda da titreşir."
+OPEN_CHANNEL = "Açık kanalda"
+OPEN_CHANNEL_SUBTITLE = "Baktığın kanaldaki mesajlarda da titreşir."
+STRENGTH = "Güç"
+STRENGTH_HEAVY = "Güçlü"
+STRENGTH_LIGHT = "Hafif"
+STRENGTH_MEDIUM = "Orta"

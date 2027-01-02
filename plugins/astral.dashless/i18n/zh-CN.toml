@@ -1,0 +1,2 @@
+ENABLED = "将连字符替换为空格"
+ENABLED_SUBTITLE = "将 general-chat 这样的频道名称显示为 general chat。"

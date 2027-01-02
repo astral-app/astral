@@ -1,0 +1,2 @@
+CANCEL = "취소"
+WAITING = "슬로우 모드가 끝나면 {seconds}초 후 전송"

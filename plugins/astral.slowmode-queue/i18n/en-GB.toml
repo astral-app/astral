@@ -1,0 +1,3 @@
+CANCEL = "Cancel"
+WAITING = "Sends in {seconds} s, when slowmode ends"
+TOO_LONG = "Slowmode ends on {time}. Send your message again after that."

@@ -1,0 +1,123 @@
+ },
+				{ label = t("CHANGE_DURATION"), action = "duration", style = astral.ButtonStyle.Secondary },
+				{ label = t("REMOVE"), action = "remove", style = astral.ButtonStyle.Danger },
+			}, { direction = astral.Direction.Column }),
+		},
+	}, fn(action)
+		if action == "edit" or action == "duration" or action == "remove" then
+			options:close()
+			on_choice(action)
+		end
+	end)
+end
+
+local fn open_reasons_editor()
+	local reasons = filled_reasons()
+	local draft = ""
+	-- A new key gives the "new reason" input a fresh, empty box after each add.
+	local added = 0
+	local editor
+
+	local fn render()
+		local items = {}
+		if #reasons == 0 then
+			items[1] = build.text(t("NO_REASONS"), { color = astral.SheetColor.Muted })
+		end
+		for index, reason in ipairs(reasons) do
+			items[#items + 1] = reason_card(index, reason)
+		end
+		return {
+			title = t("REASONS_TITLE"),
+			expanded = true,
+			items = items,
+			footer = {
+				build.input("add", {
+					key = "new:" .. added,
+					placeholder = t("NEW_REASON_PLACEHOLDER"),
+					change_action = "draft",
+				}),
+				build.button(t("ADD_REASON"), "add_button", {
+					style = astral.ButtonStyle.Primary,
+					disabled = #reasons >= MAX_REASONS,
+				}),
+			},
+		}
+	end
+
+	local fn commit()
+		save_reasons(reasons)
+		editor:update(render())
+	end
+
+	editor = astral.ui.sheet(render(), fn(action, value)
+		local kind, index = split_action(action)
+		if action == "draft" then
+			draft = tostring(value or "")
+		elseif action == "add" or action == "add_button" then
+			local text = trim(action == "add" and tostring(value or "") or draft)
+			if text ~= "" and #reasons < MAX_REASONS then
+				reasons[#reasons + 1] = { text = text:sub(1, MAX_REASON_LENGTH) }
+				draft = ""
+				added = added + 1
+				commit()
+			end
+		elseif kind == "reason" and reasons[index] then
+			local reason = reasons[index]
+			open_reason_options(reason, fn(choice)
+				if choice == "edit" then
+					open_rename(reason, fn(text)
+						reason.text = text
+						commit()
+					end)
+				elseif choice == "duration" then
+					open_duration_picker(reason.delete_seconds, fn(seconds)
+						reason.delete_seconds = seconds
+						commit()
+					end)
+				else
+					for position, entry in ipairs(reasons) do
+						if entry == reason then
+							table.remove(reasons, position)
+							break
+						end
+					end
+					commit()
+				end
+			end)
+		end
+	end)
+end
+
+local section = astral.settings.section(t("SECTION"))
+section:button("reasons", t("REASONS_TITLE"), open_reasons_editor, { subtitle = t("REASONS_SUBTITLE") })
+section:switch("isTextInputDefault", t("TEXT_INPUT_DEFAULT"), false, { subtitle = t("TEXT_INPUT_DEFAULT_SUBTITLE") })
+astral.settings.notice("about", t("ABOUT_TITLE"), { subtitle = t("ABOUT") })
+
+-- Ban requests: hold, ask, release
+
+local fn url_encode(text)
+	return (text:gsub("[^%w%-%._~]", fn(char)
+		return string.format("%%%02X", char:byte())
+	end))
+end
+
+local fn url_decode(text)
+	return (text:gsub("%%(%x%x)", fn(hex)
+		return string.char(tonumber(hex, 16))
+	end))
+end
+
+local fn decode_body(body)
+	if type(body) ~= "string" or body == "" then
+		return {}
+	end
+	local ok, decoded = pcall(astral.json.decode, body)
+	if ok and type(decoded) == "table" then
+		return decoded
+	end
+	return nil
+end
+
+-- What to release the held request with. `reason` replaces the audit log reason;
+-- `delete_seconds` replaces how much message history Discord deletes.
+local fn ban_changes(request, reason, de

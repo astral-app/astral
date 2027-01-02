@@ -1,0 +1,45 @@
+local t = astral.i18n.t
+
+astral.settings.choice("strength", t("STRENGTH"), {
+	astral.settings.option("light", t("STRENGTH_LIGHT")),
+	astral.settings.option("medium", t("STRENGTH_MEDIUM")),
+	astral.settings.option("heavy", t("STRENGTH_HEAVY")),
+}, "medium")
+astral.settings.switch("directMessages", t("DIRECT_MESSAGES"), true, { subtitle = t("DIRECT_MESSAGES_SUBTITLE") })
+astral.settings.switch("openChannel", t("OPEN_CHANNEL"), false, { subtitle = t("OPEN_CHANNEL_SUBTITLE") })
+
+astral.settings.on_change("strength", fn(strength)
+	astral.ui.haptic(strength)
+end)
+
+local REMEMBERED_MESSAGES = 256
+local seen = astral.cache.lru(REMEMBERED_MESSAGES)
+
+local fn remember(message_id)
+	if not message_id then
+		return true
+	end
+	if seen:has(message_id) then
+		return false
+	end
+	seen:set(message_id, true)
+	return true
+end
+
+local fn pings_me(message, values)
+	return message.mentioned or message.everyone or message.role_mentioned or (message.direct and values.directMessages)
+end
+
+astral.events.on(astral.Event.MessageCreate, fn(message)
+	local values = astral.settings.values
+	if not message or message.from_me or (message.open and not values.openChannel) then
+		return
+	end
+	if not pings_me(message, values) or astral.discord.muted(message.channel_id) then
+		return
+	end
+	if astral.discord.ignored(message.author_id) or not remember(message.message_id) then
+		return
+	end
+	astral.ui.haptic(values.strength or "medium")
+end)

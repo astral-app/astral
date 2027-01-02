@@ -1,0 +1,6 @@
+ATTACHMENTS = "Gabungkan dengan pesan yang berisi lampiran"
+BURST = "Penggabungan"
+SPACE = "Gabungkan dengan spasi"
+SPACE_SUBTITLE = "Sebagai ganti baris baru"
+WINDOW = "Waktu untuk menggabungkan"
+WINDOW_SUBTITLE = "Detik setelah pesan terakhirmu saat pesan baru masih digabungkan dengannya"

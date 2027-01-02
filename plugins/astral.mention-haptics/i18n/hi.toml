@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "डायरेक्ट मैसेज"
+DIRECT_MESSAGES_SUBTITLE = "DM या ग्रुप DM के हर नए मैसेज पर भी वाइब्रेट करता है।"
+OPEN_CHANNEL = "खुले हुए चैनल में"
+OPEN_CHANNEL_SUBTITLE = "आप जो चैनल देख रहे हैं, उसके मैसेज पर भी वाइब्रेट करता है।"
+STRENGTH = "तीव्रता"
+STRENGTH_HEAVY = "तेज़"
+STRENGTH_LIGHT = "हल्की"
+STRENGTH_MEDIUM = "मध्यम"

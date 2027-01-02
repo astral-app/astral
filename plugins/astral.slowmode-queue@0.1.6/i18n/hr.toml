@@ -1,0 +1,2 @@
+CANCEL = "Odustani"
+WAITING = "Slanje za {seconds} s, kad završi spori način"

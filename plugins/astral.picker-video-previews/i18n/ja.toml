@@ -1,0 +1,4 @@
+DOWNLOADING = "ダウンロード中…"
+PLAYBACK = "再生"
+SOUND = "音を出す"
+SOUND_SUBTITLE = "プレビューをミュートせずに音声付きで再生します。"

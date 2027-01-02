@@ -1,0 +1,3 @@
+SCALE = "Tekststørrelse i beskeder"
+SCALE_SUBTITLE = "I procent af Discords størrelse. Beskeder, der allerede er på skærmen, ændrer sig, når de tegnes igen."
+TEXT = "Tekst"

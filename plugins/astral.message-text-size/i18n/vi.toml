@@ -1,0 +1,3 @@
+SCALE = "Cỡ chữ tin nhắn"
+SCALE_SUBTITLE = "Tính theo phần trăm cỡ chữ của Discord. Tin nhắn đang hiện trên màn hình sẽ đổi khi được vẽ lại."
+TEXT = "Văn bản"

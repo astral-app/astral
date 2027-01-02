@@ -1,0 +1,3 @@
+SCALE = "Viestien tekstikoko"
+SCALE_SUBTITLE = "Prosentteina Discordin koosta. Näkyvissä olevat viestit muuttuvat, kun ne piirretään uudelleen."
+TEXT = "Teksti"

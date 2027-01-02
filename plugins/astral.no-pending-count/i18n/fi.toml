@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Piilota kaveripyyntöjen määrä"
+FRIEND_REQUESTS_SUBTITLE = "Saapuvat kaveripyynnöt eivät kasvata punaista lukua."
+MESSAGE_REQUESTS = "Piilota viestipyyntöjen määrä"
+MESSAGE_REQUESTS_SUBTITLE = "Viesti- ja roskapostipyynnöt eivät kasvata punaista lukua."

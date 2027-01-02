@@ -1,0 +1,6 @@
+ATTACHMENTS = "Fusionner avec les messages contenant des pièces jointes"
+BURST = "Fusion"
+SPACE = "Joindre avec une espace"
+SPACE_SUBTITLE = "Au lieu d'un retour à la ligne"
+WINDOW = "Durée de fusion"
+WINDOW_SUBTITLE = "Secondes après votre dernier message pendant lesquelles les suivants fusionnent avec lui"

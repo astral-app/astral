@@ -1,0 +1,6 @@
+PREVIEW_FILE = "{name}のファイルを表示"
+LOADING = "読み込み中…"
+LOAD_FAILED = "このファイルを読み込めませんでした。"
+NOT_A_ZIP = "このファイルは読み取れるZIPアーカイブではありません。"
+EMPTY_ZIP = "このアーカイブは空です。"
+FILE_COUNT = "{count, plural, other {#個のファイル}}"

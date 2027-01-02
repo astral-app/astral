@@ -1,0 +1,4 @@
+DOWNLOADING = "Stahování…"
+PLAYBACK = "Přehrávání"
+SOUND = "Přehrávat zvuk"
+SOUND_SUBTITLE = "Náhledy se přehrávají se zvukem místo ztlumení."

@@ -1,0 +1,6 @@
+ATTACHMENTS = "Összevonás mellékletes üzenetekkel is"
+BURST = "Összevonás"
+SPACE = "Összefűzés szóközzel"
+SPACE_SUBTITLE = "Sortörés helyett"
+WINDOW = "Összevonási idő"
+WINDOW_SUBTITLE = "Ennyi másodpercig vonódnak össze az új üzenetek az utolsó üzeneteddel"

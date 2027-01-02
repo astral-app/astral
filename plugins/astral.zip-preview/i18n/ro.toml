@@ -1,0 +1,6 @@
+PREVIEW_FILE = "Arată fișierele din {name}"
+LOADING = "Se încarcă…"
+LOAD_FAILED = "Acest fișier nu a putut fi încărcat."
+NOT_A_ZIP = "Acest fișier nu este o arhivă ZIP care poate fi citită."
+EMPTY_ZIP = "Această arhivă este goală."
+FILE_COUNT = "{count, plural, one {# fișier} few {# fișiere} other {# de fișiere}}"

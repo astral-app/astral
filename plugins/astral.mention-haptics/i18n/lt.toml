@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Asmeninės žinutės"
+DIRECT_MESSAGES_SUBTITLE = "Vibruoja ir gavus kiekvieną naują asmeninę ar grupės žinutę."
+OPEN_CHANNEL = "Atidarytame kanale"
+OPEN_CHANNEL_SUBTITLE = "Vibruoja ir dėl žinučių kanale, kurį žiūri."
+STRENGTH = "Stiprumas"
+STRENGTH_HEAVY = "Stipri"
+STRENGTH_LIGHT = "Silpna"
+STRENGTH_MEDIUM = "Vidutinė"

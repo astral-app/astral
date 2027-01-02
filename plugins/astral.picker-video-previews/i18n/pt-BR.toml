@@ -1,0 +1,4 @@
+DOWNLOADING = "Baixando…"
+PLAYBACK = "Reprodução"
+SOUND = "Tocar som"
+SOUND_SUBTITLE = "As prévias tocam com som em vez de mudas."

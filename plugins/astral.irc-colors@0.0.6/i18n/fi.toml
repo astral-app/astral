@@ -1,0 +1,8 @@
+LIGHTNESS = "Vaaleus"
+SATURATION = "Kylläisyys"
+SEED = "Siemen"
+SEED_SUBTITLE = "Mikä tahansa teksti tässä sekoittaa kaikkien värit uudelleen."
+ONLY_WITHOUT_COLOR = "Vain käyttäjät ilman roolin väriä"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Jäsenet, joilla on värillinen rooli, säilyttävät sen värin."
+ONLY_IN_DMS = "Vain yksityisviesteissä"
+ONLY_IN_DMS_SUBTITLE = "Jättää palvelinten käyttäjänimet ennalleen."

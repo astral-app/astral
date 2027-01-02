@@ -1,0 +1,6 @@
+ATTACHMENTS = "Slå ihop med meddelanden som har bilagor"
+BURST = "Sammanslagning"
+SPACE = "Foga samman med ett mellanslag"
+SPACE_SUBTITLE = "I stället för en radbrytning"
+WINDOW = "Tid för sammanslagning"
+WINDOW_SUBTITLE = "Sekunder efter ditt senaste meddelande då nya fortfarande slås ihop med det"

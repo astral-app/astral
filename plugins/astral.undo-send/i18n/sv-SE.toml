@@ -1,0 +1,6 @@
+SECONDS = "Väntetid i sekunder"
+SECONDS_SUBTITLE = "Hur länge varje meddelande väntar innan det skickas. Du kan ångra fram till dess."
+SENDING = "Skickas om {seconds} s"
+UNDO = "Ångra"
+COPIED_INSTEAD = "Texten kunde inte komma tillbaka till sin chatt, så den kopierades."
+FILES_AGAIN = "Bifoga filerna igen. Ångra hämtar bara tillbaka texten."

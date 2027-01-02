@@ -1,0 +1,3 @@
+MENTIONS = "Αναφορές"
+SHOW_AT_SYMBOL = "Εμφάνιση του συμβόλου @"
+SHOW_AT_SYMBOL_SUBTITLE = "Κρατά το @ πριν από το όνομα ενός χρήστη, δίπλα στο avatar του."

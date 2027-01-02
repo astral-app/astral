@@ -1,0 +1,7 @@
+SERVICE = "Otvaraj glazbu u"
+SERVICE_SUBTITLE = "Poveznice na pjesme i albume iz drugih servisa ovdje otvaraju pretragu iste glazbe."
+SPOTIFY = "Spotify"
+APPLE_MUSIC = "Apple Music"
+YOUTUBE_MUSIC = "YouTube Music"
+DEEZER = "Deezer"
+TIDAL = "Tidal"

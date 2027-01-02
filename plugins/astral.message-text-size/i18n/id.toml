@@ -1,0 +1,3 @@
+SCALE = "Ukuran teks pesan"
+SCALE_SUBTITLE = "Dalam persen dari ukuran Discord. Pesan yang sudah tampil berubah saat digambar ulang."
+TEXT = "Teks"

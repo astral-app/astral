@@ -1,0 +1,55 @@
+
+			end
+		end
+		if #reasons > 0 then
+			items[#items + 1] = build.heading(t("YOUR_REASONS"))
+			for index, reason in ipairs(reasons) do
+				items[#items + 1] = reason_row(index, reason)
+			end
+		end
+		if not text_first then
+			items[#items + 1] = build.heading(t("OTHER"))
+			for _, item in ipairs(custom_input_items(draft)) do
+				items[#items + 1] = item
+			end
+		end
+		items[#items + 1] = build.divider()
+		items[#items + 1] = build.row({ action = "keep", padding = 12 }, {
+			build.column({ spacing = 2, grow = true }, {
+				build.text(t("KEEP"), { bold = true }),
+				build.text(t("NO_REASON"), { size = 13, color = astral.SheetColor.Muted, lines = 2 }),
+			}),
+		})
+		items[#items + 1] = build.button(t("DO_NOT_BAN"), "cancel", { style = astral.ButtonStyle.Secondary })
+		return { title = t("BAN_TITLE"), expanded = true, items = items }
+	end
+
+	sheet = astral.ui.sheet(render(), fn(action, value)
+		local kind, index = split_action(action)
+		if action == "closed" or action == "cancel" then
+			cancel()
+		elseif action == "keep" then
+			finish(nil)
+		elseif kind == "pick" and reasons[index] then
+			finish(ban_changes(request, reasons[index].text, reasons[index].delete_seconds))
+		elseif action == "draft" then
+			local was_empty = trim(draft) == ""
+			draft = shortened(tostring(value or ""))
+			if was_empty ~= (trim(draft) == "") then
+				sheet:update(render())
+			end
+		elseif action == "custom" or action == "custom_button" then
+			if action == "custom" then
+				draft = shortened(tostring(value or ""))
+			end
+			if trim(draft) ~= "" then
+				finish(ban_changes(request, draft, nil))
+			end
+		end
+	end)
+	astral.time.after(ANSWER_TTL_MS, cancel)
+	return astral.net.HOLD
+end
+
+astral.net.intercept({ method = "PUT", path = BAN_PATH, request = hold_ban })
+astral.net.intercept({ method = "POST", path = BULK_BAN_PATH, request = hold_ban })

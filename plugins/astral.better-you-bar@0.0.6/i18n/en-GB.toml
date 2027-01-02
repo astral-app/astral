@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Favourites button"
+SHOW_FAVORITES_SUBTITLE = "A star in the You bar that opens your favourite channels."
+SHOW_SETTINGS = "Settings button"
+SHOW_SETTINGS_SUBTITLE = "A gear in the You bar that opens User Settings."
+FAVORITES = "Favourites"
+SETTINGS = "Settings"

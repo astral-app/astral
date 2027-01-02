@@ -1,0 +1,7 @@
+SERVICE = "Avaa musiikki palvelussa"
+SERVICE_SUBTITLE = "Muiden palvelujen kappale- ja albumilinkit avaavat täällä saman musiikin haun."
+SPOTIFY = "Spotify"
+APPLE_MUSIC = "Apple Music"
+YOUTUBE_MUSIC = "YouTube Music"
+DEEZER = "Deezer"
+TIDAL = "Tidal"

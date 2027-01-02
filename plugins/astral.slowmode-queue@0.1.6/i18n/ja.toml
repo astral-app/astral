@@ -1,0 +1,2 @@
+CANCEL = "キャンセル"
+WAITING = "低速モードの終了後、{seconds}秒で送信"

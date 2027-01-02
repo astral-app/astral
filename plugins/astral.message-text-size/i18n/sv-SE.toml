@@ -1,0 +1,3 @@
+SCALE = "Textstorlek för meddelanden"
+SCALE_SUBTITLE = "I procent av Discords storlek. Meddelanden som redan visas ändras när de ritas om."
+TEXT = "Text"

@@ -1,0 +1,3 @@
+MENTIONS = "Omtaler"
+SHOW_AT_SYMBOL = "Vis @-tegnet"
+SHOW_AT_SYMBOL_SUBTITLE = "Beholder @ foran navnet til en bruker, ved siden av avataren."

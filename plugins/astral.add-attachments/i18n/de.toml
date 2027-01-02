@@ -1,0 +1,7 @@
+ADD = "Anhang hinzufügen"
+ATTACHMENTS_ADDED = "Anhang hinzugefügt!"
+LIMIT_REACHED = "Du kannst dieser Nachricht keine weiteren Anhänge hinzufügen."
+NOT_ADDED = "Die Anhänge konnten nicht hinzugefügt werden."
+PICKER_FAILED = "Die Medienauswahl ist fehlgeschlagen."
+UPLOADING = "Wird hochgeladen, das kann eine Weile dauern..."
+UPLOAD_FAILED = "Ein Anhang konnte nicht hochgeladen werden."

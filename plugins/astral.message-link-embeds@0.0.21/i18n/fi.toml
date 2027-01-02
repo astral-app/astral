@@ -1,0 +1,3 @@
+APP = "APP"
+TODAY_AT = "Tänään klo {time}"
+YESTERDAY_AT = "Eilen klo {time}"

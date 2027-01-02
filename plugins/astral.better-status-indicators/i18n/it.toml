@@ -1,0 +1,6 @@
+KEEP_DOT = "Mantieni il pallino di stato"
+KEEP_DOT_SUBTITLE = "Mostra il pallino di Discord oltre all'anello."
+THICKNESS = "Spessore dell'anello"
+THICKNESS_SUBTITLE = "La larghezza dell'anello intorno agli avatar, in punti."
+OFFLINE = "Anello per gli utenti offline"
+OFFLINE_SUBTITLE = "Dà un anello grigio anche agli utenti offline e invisibili."

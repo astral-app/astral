@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Mėgstamiausių mygtukas"
+SHOW_FAVORITES_SUBTITLE = "Žvaigždė juostoje „Tu“, atidaranti mėgstamiausius kanalus."
+SHOW_SETTINGS = "Nustatymų mygtukas"
+SHOW_SETTINGS_SUBTITLE = "Krumpliaratis juostoje „Tu“, atidarantis naudotojo nustatymus."
+FAVORITES = "Mėgstamiausi"
+SETTINGS = "Nustatymai"

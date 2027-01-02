@@ -1,0 +1,11 @@
+signature = "9k5j5PLw5FnhDktcNGIaqBj+Fmzd73YoKuRzljnsMDSpJLZOLyWRdNKEnUHzRjjLdHHlfvNFB2ZICbEVtKraCw=="
+
+[files]
+"i18n/en-US.toml" = "5194f4685984500ddc8bc79a1c502a0a386db7d48a5b960013012bee2f1e38fa"
+"lib/links.lua" = "ccd625b96f4d4d7d1a7cda851a714378d45504d4d8dcb1c096b86707e7af148c"
+"lib/links.luac" = "eccf2f9644e9005a59be2ba58b8ba66f6c88746df9d0bf0a69b99d87bb8201f9"
+"lib/sources.lua" = "acf372d57a3fc92cb95f0d014e6aede32758c5b100f16c7b3168ce16c52f3c85"
+"lib/sources.luac" = "d4e1f00489a72b7b89a9b68ecd73bdf37ad083ce76b53d8929e59b4dfa05c52f"
+"main.lua" = "891d0e5ff4fe6e12055b4f486648f84807b87d1790ae2b190b522a1952f63bc6"
+"main.luac" = "fb516b6276b217f64e7b2801c83af67c701332b501514dbdc0cee4536ce2f5b6"
+"manifest.toml" = "79429564e102e324d50cc6b408ae5173122bb5ad0875382c883b1362f6c6e0b5"

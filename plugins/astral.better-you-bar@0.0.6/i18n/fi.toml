@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Suosikkipainike"
+SHOW_FAVORITES_SUBTITLE = "Tähti Sinä-palkissa, joka avaa suosikkikanavasi."
+SHOW_SETTINGS = "Asetuspainike"
+SHOW_SETTINGS_SUBTITLE = "Ratas Sinä-palkissa, joka avaa käyttäjäasetukset."
+FAVORITES = "Suosikit"
+SETTINGS = "Asetukset"

@@ -1,0 +1,263 @@
+local t = astral.i18n.t
+local pickers = require("lib.ignore-pickers")
+
+local MAXIMUM_ENTRIES = 500
+local MAXIMUM_EDITS = 5
+local MAXIMUM_RECENT = 500
+local MAXIMUM_CHANNELS = 100
+local DELETED = 0xFFF23F43
+local EDITED = 0xFF949BA4
+local HIGHLIGHT = "#26F23F43"
+local HIGHLIGHT_BAR = "#F23F43"
+local BAR_WIDTH = 2
+local REDRAW_DELAY_MS = 300
+local redraw_pending = false
+
+local fn redraw_later()
+	if redraw_pending then
+		return
+	end
+	redraw_pending = true
+	astral.time.after(REDRAW_DELAY_MS, fn()
+		redraw_pending = false
+		astral.ui.refresh()
+	end)
+end
+
+local logging = astral.settings.section(t("LOGGING"))
+logging:switch("logDeletes", t("LOG_DELETES"), true, t("LOG_DELETES_SUBTITLE"))
+logging:switch("logEdits", t("LOG_EDITS"), true, t("LOG_EDITS_SUBTITLE"))
+logging:switch("logDeletedAttachments", t("LOG_DELETED_ATTACHMENTS"), true, t("LOG_DELETED_ATTACHMENTS_SUBTITLE"))
+logging:switch("logDeletedChannels", t("LOG_DELETED_CHANNELS"), true, t("LOG_DELETED_CHANNELS_SUBTITLE"))
+logging:switch("persistLog", t("PERSIST_LOG"), true, t("PERSIST_LOG_SUBTITLE"))
+
+local deleted_section = astral.settings.section(t("DELETED_MESSAGES"))
+deleted_section:switch("redText", t("RED_TEXT"), true, t("RED_TEXT_SUBTITLE"))
+deleted_section:switch("deletedMarker", t("DELETED_MARKER"), true, t("DELETED_MARKER_SUBTITLE"))
+deleted_section:switch("deletedHighlight", t("DELETED_HIGHLIGHT"), false, t("DELETED_HIGHLIGHT_SUBTITLE"))
+deleted_section:color("highlightBackground", t("HIGHLIGHT_BACKGROUND"), HIGHLIGHT)
+deleted_section:color("highlightBar", t("HIGHLIGHT_BAR"), HIGHLIGHT_BAR)
+
+local edited_section = astral.settings.section(t("EDITED_MESSAGES"))
+edited_section:switch("inlineEdits", t("INLINE_EDITS"), true, t("INLINE_EDITS_SUBTITLE"))
+edited_section:text("editedText", t("EDITED_TEXT"), "", { subtitle = t("EDITED_TEXT_SUBTITLE"), max_length = 64 })
+
+local preferences = astral.settings.section(t("PREFERENCES"))
+preferences:switch("ignoreBots", t("IGNORE_BOTS"), true, t("IGNORE_BOTS_SUBTITLE"))
+preferences:switch("ignoreSelf", t("IGNORE_SELF"), false, t("IGNORE_SELF_SUBTITLE"))
+preferences:button("ignoreUsersPicker", t("IGNORE_USERS"), pickers.open_users, { subtitle = t("IGNORE_USERS_SUBTITLE") })
+preferences:button(
+	"ignoreChannelsPicker",
+	t("IGNORE_CHANNELS"),
+	pickers.open_channels,
+	{ subtitle = t("IGNORE_CHANNELS_SUBTITLE") }
+)
+preferences:button("ignoreGuildsPicker", t("IGNORE_GUILDS"), pickers.open_guilds, { subtitle = t("IGNORE_GUILDS_SUBTITLE") })
+
+local log = { deleted = {}, edits = {}, attachments = {}, order = {} }
+local deleted_channels = {}
+local dismissed = {}
+local recent, recent_order = {}, {}
+local current_user
+
+local fn setting(key, fallback)
+	local value = astral.settings.get(key, fallback)
+	if value == nil then
+		return fallback
+	end
+	return value
+end
+
+local fn id_listed(key, id)
+	if not id then
+		return false
+	end
+	for entry in tostring(setting(key, "") or ""):gmatch("%d+") do
+		if entry == id then
+			return true
+		end
+	end
+	return false
+end
+
+local fn uploaded(attachment)
+	local url = type(attachment.url) == "string" and attachment.url or ""
+	return url == "" or url:match("^https://[%w%.]*discord[%w]*%.[%w]+/") != nil
+end
+
+local fn attachment_names(attachments)
+	local names = {}
+	for _, attachment in ipairs(type(attachments) == "table" and attachments or {}) do
+		if type(attachment) == "table" and type(attachment.id) == "string" and uploaded(attachment) then
+			names[attachment.id] = tostring(attachment.filename or attachment.id)
+		end
+	end
+	return names
+end
+
+local fn remember_recent(data)
+	if type(data.id) != "string" or type(data.author) != "table" then
+		return
+	end
+	if not recent[data.id] then
+		recent_order[#recent_order + 1] = data.id
+		while #recent_order > MAXIMUM_RECENT do
+			recent[table.remove(recent_order, 1)] = nil
+		end
+	end
+	recent[data.id] = {
+		author = { id = data.author.id, bot = data.author.bot == true },
+		content = data.content,
+		channel_id = data.channel_id,
+		attachments = data.attachments,
+	}
+end
+
+local fn message_of(channel, id)
+	return astral.discord.message(channel, id) or recent[id]
+end
+
+local fn load()
+	if not setting("persistLog", true) then
+		return
+	end
+	local saved = astral.storage.get("log")
+	if type(saved) == "table" then
+		log.deleted = saved.deleted or {}
+		log.edits = saved.edits or {}
+		log.attachments = saved.attachments or {}
+		log.order = saved.order or {}
+	end
+	local channels = astral.storage.get("deleted_channels")
+	deleted_channels = type(channels) == "table" and channels or {}
+end
+
+local fn save()
+	if setting("persistLog", true) then
+		astral.storage.set("log", log)
+	end
+end
+
+local fn track(id)
+	if log.deleted[id] or log.edits[id] or log.attachments[id] then
+		return
+	end
+	log.order[#log.order + 1] = id
+	while #log.order > MAXIMUM_ENTRIES do
+		local oldest = table.remove(log.order, 1)
+		log.deleted[oldest] = nil
+		log.edits[oldest] = nil
+		log.attachments[oldest] = nil
+	end
+end
+
+local fn ignored(message, channel)
+	if not message or not message.author then
+		return true
+	end
+	if setting("ignoreBots", true) and message.author.bot then
+		return true
+	end
+	if setting("ignoreSelf", false) and message.author.id == current_user then
+		return true
+	end
+	if id_listed("ignoreUsers", message.author.id) or id_listed("ignoreChannels", channel) then
+		return true
+	end
+	return id_listed("ignoreGuilds", channel and astral.discord.channel_guild(channel))
+end
+
+local fn on_delete(channel, id)
+	if ignored(message_of(channel, id), channel) then
+		return false
+	end
+	track(id)
+	log.deleted[id] = true
+	return true
+end
+
+local fn note_removed_attachments(data, message)
+	if not setting("logDeletedAttachments", true) or type(data.attachments) != "table" then
+		return false
+	end
+	local now = attachment_names(data.attachments)
+	local removed = log.attachments[data.id] or {}
+	local found = false
+	for id, name in attachment_names(message and message.attachments) do
+		if not now[id] then
+			removed[#removed + 1] = name
+			found = true
+		end
+	end
+	if found then
+		track(data.id)
+		log.attachments[data.id] = removed
+	end
+	return found
+end
+
+local fn on_update(data)
+	local message = message_of(data.channel_id, data.id)
+	if ignored(message, data.channel_id) then
+		return
+	end
+	note_removed_attachments(data, message)
+	if recent[data.id] and type(data.attachments) == "table" then
+		recent[data.id].attachments = data.attachments
+	end
+	if type(data.content) != "string" then
+		return
+	end
+	local previous = message and message.content
+	if recent[data.id] then
+		recent[data.id].content = data.content
+	end
+	if type(previous) != "string" or previous == data.content then
+		return
+	end
+	track(data.id)
+	local edits = log.edits[data.id] or {}
+	edits[#edits + 1] = { text = previous, at = astral.time.now_ms() }
+	while #edits > MAXIMUM_EDITS do
+		table.remove(edits, 1)
+	end
+	log.edits[data.id] = edits
+end
+
+local fn on_channel_delete(data)
+	if not setting("logDeletedChannels", true) or type(data.id) != "string" or not data.guild_id then
+		return
+	end
+	table.insert(deleted_channels, 1, {
+		id = data.id,
+		name = tostring(data.name or data.id),
+		parent = data.parent_id,
+		thread = data.type == 10 or data.type == 11 or data.type == 12,
+		at = astral.time.now_ms(),
+	})
+	while #deleted_channels > MAXIMUM_CHANNELS do
+		table.remove(deleted_channels)
+	end
+	astral.storage.set("deleted_channels", deleted_channels)
+end
+
+astral.events.on(astral.Event.Gateway, fn(event)
+	local data = event.data
+	if event.type == astral.DispatchType.Ready then
+		current_user = type(data.user) == "table" and data.user.id or nil
+		return nil
+	end
+	if event.type == astral.DispatchType.MessageCreate then
+		remember_recent(data)
+		return nil
+	end
+	if event.type == astral.DispatchType.ChannelDelete or event.type == astral.DispatchType.ThreadDelete then
+		on_channel_delete(data)
+		return nil
+	end
+	if event.type == astral.DispatchType.MessageUpdate then
+		if setting("logEdits", true) then
+			on_update(data)
+			save()
+			astral.ui.refresh()
+			redraw_la

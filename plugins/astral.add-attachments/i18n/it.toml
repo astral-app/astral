@@ -1,0 +1,7 @@
+ADD = "Aggiungi allegato"
+ATTACHMENTS_ADDED = "Allegato aggiunto!"
+LIMIT_REACHED = "Non puoi aggiungere altri allegati a questo messaggio."
+NOT_ADDED = "Impossibile aggiungere gli allegati."
+PICKER_FAILED = "Il selettore multimediale non ha funzionato."
+UPLOADING = "Caricamento in corso, può richiedere un po'..."
+UPLOAD_FAILED = "Impossibile caricare un allegato."

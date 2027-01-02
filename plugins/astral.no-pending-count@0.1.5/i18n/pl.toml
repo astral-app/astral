@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Ukryj liczbę zaproszeń do znajomych"
+FRIEND_REQUESTS_SUBTITLE = "Otrzymane zaproszenia do znajomych nie zwiększają czerwonego licznika."
+MESSAGE_REQUESTS = "Ukryj liczbę próśb o wiadomość"
+MESSAGE_REQUESTS_SUBTITLE = "Prośby o wiadomość i spam nie zwiększają czerwonego licznika."

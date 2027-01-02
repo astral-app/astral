@@ -1,0 +1,6 @@
+KEEP_DOT = "Pertahankan titik status"
+KEEP_DOT_SUBTITLE = "Menampilkan titik Discord selain cincin."
+THICKNESS = "Ketebalan cincin"
+THICKNESS_SUBTITLE = "Lebar cincin di sekitar avatar, dalam poin."
+OFFLINE = "Cincin untuk pengguna offline"
+OFFLINE_SUBTITLE = "Memberi cincin abu-abu juga pada pengguna offline dan tak terlihat."

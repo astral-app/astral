@@ -1,0 +1,11 @@
+id = "ember-drift"
+name = "Ember Drift"
+description = "Glowing sparks that rise slowly behind your chats."
+version = "0.0.1"
+colors = ["#FF8A3D", "#FFD166"]
+speed = 1.0
+opacity = 0.6
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

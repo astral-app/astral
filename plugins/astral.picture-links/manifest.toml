@@ -1,0 +1,12 @@
+id = "astral.picture-links"
+name = "Picture Links"
+description = "Tap a profile banner to open it, see avatars at full size, and save or share either."
+version = "0.0.2"
+min_api_version = "0.27.0"
+icon = "ImageIcon"
+main = "main.lua"
+permissions = ["discord.users", "media.offer", "net.discord", "ui.insert", "ui.patch", "ui.press", "ui.toasts"]
+
+[[authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"

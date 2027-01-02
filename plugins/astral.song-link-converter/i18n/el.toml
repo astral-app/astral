@@ -1,0 +1,7 @@
+SERVICE = "Άνοιγμα μουσικής σε"
+SERVICE_SUBTITLE = "Οι σύνδεσμοι τραγουδιών και άλμπουμ από άλλες υπηρεσίες ανοίγουν εδώ αναζήτηση για την ίδια μουσική."
+SPOTIFY = "Spotify"
+APPLE_MUSIC = "Apple Music"
+YOUTUBE_MUSIC = "YouTube Music"
+DEEZER = "Deezer"
+TIDAL = "Tidal"

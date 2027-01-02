@@ -1,0 +1,4 @@
+MESSAGES = "Messaggi"
+MESSAGES_SUBTITLE = "Elimina i messaggi senza conferma."
+EMBEDS = "Incorporamenti"
+EMBEDS_SUBTITLE = "Elimina gli incorporamenti senza conferma."

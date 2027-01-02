@@ -1,0 +1,6 @@
+KEEP_DOT = "ステータスの点を残す"
+KEEP_DOT_SUBTITLE = "リングに加えてDiscordの点も表示します。"
+THICKNESS = "リングの太さ"
+THICKNESS_SUBTITLE = "アバターのまわりのリングの幅です（ポイント単位）。"
+OFFLINE = "オフラインのユーザーにもリングを表示"
+OFFLINE_SUBTITLE = "オフラインやオンライン状態を隠しているユーザーにも灰色のリングを付けます。"

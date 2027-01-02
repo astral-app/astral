@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Skjul antall venneforespørsler"
+FRIEND_REQUESTS_SUBTITLE = "Innkommende venneforespørsler øker ikke det røde tallet."
+MESSAGE_REQUESTS = "Skjul antall meldingsforespørsler"
+MESSAGE_REQUESTS_SUBTITLE = "Meldings- og søppelforespørsler øker ikke det røde tallet."

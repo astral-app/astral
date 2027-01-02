@@ -1,0 +1,6 @@
+PREVIEW_FILE = "Показати файли в {name}"
+LOADING = "Завантаження…"
+LOAD_FAILED = "Не вдалося завантажити цей файл."
+NOT_A_ZIP = "Цей файл не є читабельним архівом ZIP."
+EMPTY_ZIP = "Цей архів порожній."
+FILE_COUNT = "{count, plural, one {# файл} few {# файли} many {# файлів} other {# файлу}}"

@@ -1,0 +1,3 @@
+CHANGE_FAILED = "Sikertelen művelet ({action}): {reason}"
+CHANGE_REFUSED = "A Discord elutasította a módosítást."
+UNSUPPRESS_EMBEDS = "Beágyazások visszaállítása"

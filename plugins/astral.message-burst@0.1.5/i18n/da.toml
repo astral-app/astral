@@ -1,0 +1,6 @@
+ATTACHMENTS = "Flet med beskeder, der har vedhæftede filer"
+BURST = "Fletning"
+SPACE = "Sæt sammen med et mellemrum"
+SPACE_SUBTITLE = "I stedet for et linjeskift"
+WINDOW = "Tid til fletning"
+WINDOW_SUBTITLE = "Sekunder efter din seneste besked, hvor nye stadig flettes med den"

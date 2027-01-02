@@ -1,0 +1,6 @@
+signature = "NAVQhTysR4BPmxJsqXpAaBguhaS3ertQf0hCKuYSOyorufSdT0HzUttR6Vs0VYjAK1n3WCYgIAipqhzQGsIXAw=="
+
+[files]
+"main.lua" = "8159f5bc3b88dee8a3b903c5ccd009a94e294f6b66936b3253bc74b8d31f1778"
+"main.luac" = "527255eb6fd27c1ac664ddc157a4433ad356583053d4961a5aa21e29d2ccef78"
+"manifest.toml" = "0e1d05cd09dd2a431cd1cfc61cb06725e453745eb868c992a6337dd9ef0f4433"

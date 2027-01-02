@@ -1,0 +1,7 @@
+ADD = "Melléklet hozzáadása"
+ATTACHMENTS_ADDED = "Melléklet hozzáadva!"
+LIMIT_REACHED = "Ehhez az üzenethez nem adhatsz hozzá több mellékletet."
+NOT_ADDED = "A mellékleteket nem sikerült hozzáadni."
+PICKER_FAILED = "A médiaválasztó nem működött."
+UPLOADING = "Feltöltés, ez eltarthat egy ideig..."
+UPLOAD_FAILED = "Egy mellékletet nem sikerült feltölteni."

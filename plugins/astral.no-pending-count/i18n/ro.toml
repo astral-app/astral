@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Ascunde numărul cererilor de prietenie"
+FRIEND_REQUESTS_SUBTITLE = "Cererile de prietenie primite nu măresc numărul roșu."
+MESSAGE_REQUESTS = "Ascunde numărul cererilor de mesaje"
+MESSAGE_REQUESTS_SUBTITLE = "Cererile de mesaje și de spam nu măresc numărul roșu."

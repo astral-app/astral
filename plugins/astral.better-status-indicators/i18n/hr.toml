@@ -1,0 +1,6 @@
+KEEP_DOT = "Zadrži točku statusa"
+KEEP_DOT_SUBTITLE = "Uz prsten prikazuje i Discordovu točku."
+THICKNESS = "Debljina prstena"
+THICKNESS_SUBTITLE = "Širina prstena oko avatara, u točkama."
+OFFLINE = "Prsten za izvanmrežne korisnike"
+OFFLINE_SUBTITLE = "Daje sivi prsten i izvanmrežnim i nevidljivim korisnicima."

@@ -1,0 +1,208 @@
+e.name,
+		color = setting("color", true),
+		watermark = "",
+	})
+	astral.net.request({
+		method = "POST",
+		url = VOIDS_URL,
+		headers = { ["content-type"] = "application/json" },
+		body = body,
+		timeout_ms = VOIDS_TIMEOUT_MS,
+	}, fn(response)
+		local reply = response?.ok and (response.json or astral.json.decode(response.body or ""))
+		local url = type(reply) == "table" and reply.url
+		if type(url) != "string" or not url:find("^https://") then
+			astral.log("Voids didn't return a quote image:", response?.status, response?.error)
+			return done(nil)
+		end
+		done(url)
+	end)
+end
+
+-- Downloads the hosted card for sending. `done(png)` gets the bytes, or nil.
+local fn download(url, done)
+	astral.net.request({ url = url, timeout_ms = VOIDS_TIMEOUT_MS }, fn(response)
+		local png = response?.ok and response.body_base64 and astral.base64.decode(response.body_base64)
+		if not png or png:sub(2, 4) != "PNG" or #png > MAX_UPLOAD then
+			astral.log("Couldn't download the quote image:", response?.status, response?.error)
+			return done(nil)
+		end
+		done(png)
+	end)
+end
+
+-- The preview sheet ------------------------------------------------------------
+
+-- Discord's native sheets, which astral uses whenever it can, don't draw web items, so a preview is
+-- an image item with the PNG embedded. Nothing when it's too big for astral's 256 KiB sheet limit.
+local fn embedded(png)
+	local url = "data:image/png;base64," .. astral.base64.encode(png)
+	return #url <= PREVIEW_LIMIT and url or nil
+end
+
+-- astral's mount redraws the sheet after every action handler returns, and redrawing a closed sheet
+-- is an error that stops the plugin. So a handler closes the sheet on the next tick instead.
+-- Discord's long-press menu under it (`keep_menu`) is left for the user to close: closing it from
+-- here (astral's dismiss call) only hides it, and Discord then treats it as open until it pops back up.
+local fn close_later(sheet)
+	astral.time.after(0, fn()
+		pcall(sheet.close)
+	end)
+end
+
+local fn open_preview(quote)
+	local initial_style = setting("style", DEFAULT_STYLE)
+	local use_service = setting("service", true)
+	local cache = {}
+	-- The Voids image for classic: nil before asking, "loading", false when it failed, or a table.
+	local remote
+	local view
+
+	-- What to show and send for a style: { url, width, height, hosted }, "loading", or nil. `url`
+	-- is the preview (nil when too big to show), and `hosted` marks a Voids image to send as is.
+	local fn drawn(style_key)
+		if style_key == "classic" and use_service and remote != false then
+			return remote or "loading"
+		end
+		if cache[style_key] == nil then
+			local png, spec = render_preview(quote, style_key)
+			cache[style_key] = png and { url = embedded(png), width = spec.width, height = spec.height } or false
+		end
+		return cache[style_key] or nil
+	end
+
+	local fn ask_voids()
+		if remote != nil or not use_service then
+			return
+		end
+		remote = "loading"
+		fetch_voids(quote, fn(url)
+			remote = url and { url = url, width = VOIDS_WIDTH, height = VOIDS_HEIGHT, hosted = true } or false
+			if view then
+				-- The sheet may have been closed meanwhile.
+				pcall(view.update, {})
+			end
+		end)
+	end
+
+	local fn preview_item(card)
+		if card == "loading" then
+			return astral.ui.build.text(t("LOADING"))
+		elseif not card then
+			return astral.ui.build.text(t("RENDER_FAILED"))
+		elseif not card.url then
+			return astral.ui.build.text(t("PREVIEW_UNAVAILABLE"))
+		end
+		-- Without a width, Discord's image view picks a narrow box and crops the card to a strip.
+		return astral.ui.build.image(card.url, {
+			width = PREVIEW_WIDTH,
+			height = math.floor(PREVIEW_WIDTH * card.height / card.width),
+			fit = "contain",
+		})
+	end
+
+	if initial_style == "classic" then
+		ask_voids()
+	end
+	if initial_style != "classic" or not use_service then
+		if not drawn(initial_style) then
+			astral.ui.toast(t("QUOTE_CARD"), t("RENDER_FAILED"))
+			return
+		end
+	end
+
+	local opened, result = pcall(astral.ui.mount, fn(state)
+		local card = drawn(state.style)
+		local style_buttons = {}
+		for _, key in ipairs(STYLE_ORDER) do
+			style_buttons[#style_buttons + 1] = {
+				label = t(STYLE_LABEL[key]),
+				action = "style:" .. key,
+				style = key == state.style and astral.ButtonStyle.Primary or astral.ButtonStyle.Secondary,
+			}
+		end
+		return {
+			title = t("QUOTE_CARD"),
+			expanded = true,
+			items = {
+				preview_item(card),
+				state.style == "classic" and use_service and remote == false and astral.ui.build.text(t("SERVICE_FAILED")),
+				astral.ui.build.heading(t("STYLE")),
+				astral.ui.build.buttons(style_buttons),
+			},
+			footer = {
+				astral.ui.build.buttons({
+					{ label = t("CANCEL"), action = "cancel", style = astral.ButtonStyle.Secondary },
+					{ label = t("SEND"), action = "send", style = astral.ButtonStyle.Primary, disabled = type(card) != "table" },
+				}),
+			},
+		}
+	end, { style = initial_style }, {
+		style = fn(_, _, key)
+			if STYLES[key] then
+				if key == "classic" then
+					ask_voids()
+				end
+				return { style = key }
+			end
+			return nil
+		end,
+		cancel = fn(_, _, _, sheet)
+			close_later(sheet)
+			return nil
+		end,
+		send = fn(state, _, _, sheet)
+			local card = drawn(state.style)
+			if type(card) != "table" then
+				return nil
+			end
+			close_later(sheet)
+			if card.hosted then
+				-- Voids already made the final image.
+				download(card.url, fn(png)
+					if png then
+						send(quote, png)
+					else
+						astral.ui.toast(t("QUOTE_CARD"), t("FAILED"))
+					end
+				end)
+				return nil
+			end
+			-- The other styles are drawn again at full size.
+			local png = render(quote, state.style)
+			if png then
+				send(quote, png)
+			else
+				astral.ui.toast(t("QUOTE_CARD"), t("RENDER_FAILED"))
+			end
+			return nil
+		end,
+	})
+	if opened then
+		view = result
+	else
+		astral.log("Quote card sheet failed to open:", result)
+		astral.ui.toast(t("QUOTE_CARD"), t("SHEET_FAILED"))
+	end
+end
+
+local fn has_text(node)
+	local message = node:message()
+	return type(message) == "table" and type(message.content) == "string" and message.content:find("%S") != nil
+end
+
+astral.ui.message_action(t("MAKE_QUOTE"), fn(node)
+	local channel_id, message_id, guild_id = node.channel_id, node.message_id, node.guild_id
+	load_message(channel_id, message_id, fn(message)
+		if type(message) != "table" or type(message.author) != "table" then
+			astral.ui.toast(t("QUOTE_CARD"), t("LOAD_FAILED"))
+			return
+		end
+		local quote = quote_from(message, channel_id, guild_id)
+		if not quote then
+			astral.ui.toast(t("QUOTE_CARD"), t("NOTHING_TO_QUOTE"))
+			return
+		end
+		open_preview(quote)
+	end)
+end, { icon = "res://ic_mana_quote", when = has_text, keep_menu = true })

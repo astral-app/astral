@@ -1,0 +1,2 @@
+ENABLED = "ハイフンをスペースに置き換える"
+ENABLED_SUBTITLE = "general-chatのようなチャンネル名をgeneral chatと表示します。"

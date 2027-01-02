@@ -1,0 +1,4 @@
+DOWNLOADING = "Đang tải xuống…"
+PLAYBACK = "Phát lại"
+SOUND = "Phát âm thanh"
+SOUND_SUBTITLE = "Bản xem trước phát có tiếng thay vì tắt tiếng."

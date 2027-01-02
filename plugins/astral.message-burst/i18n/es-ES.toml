@@ -1,0 +1,6 @@
+ATTACHMENTS = "Combinar con mensajes que tienen archivos adjuntos"
+BURST = "Combinar mensajes"
+SPACE = "Unir con un espacio"
+SPACE_SUBTITLE = "En lugar de un salto de línea"
+WINDOW = "Tiempo para combinar"
+WINDOW_SUBTITLE = "Segundos después de tu último mensaje en los que los nuevos se combinan con él"

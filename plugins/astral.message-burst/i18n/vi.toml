@@ -1,0 +1,6 @@
+ATTACHMENTS = "Gộp với tin nhắn có tệp đính kèm"
+BURST = "Gộp tin nhắn"
+SPACE = "Nối bằng dấu cách"
+SPACE_SUBTITLE = "Thay cho xuống dòng"
+WINDOW = "Thời gian gộp"
+WINDOW_SUBTITLE = "Số giây sau tin nhắn cuối của bạn mà tin mới vẫn được gộp vào đó"

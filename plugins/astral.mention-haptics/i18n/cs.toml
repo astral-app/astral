@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Přímé zprávy"
+DIRECT_MESSAGES_SUBTITLE = "Zavibruje i při každé nové přímé nebo skupinové zprávě."
+OPEN_CHANNEL = "V otevřeném kanálu"
+OPEN_CHANNEL_SUBTITLE = "Zavibruje i při zprávách v kanálu, na který se díváš."
+STRENGTH = "Síla"
+STRENGTH_HEAVY = "Silná"
+STRENGTH_LIGHT = "Slabá"
+STRENGTH_MEDIUM = "Střední"

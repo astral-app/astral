@@ -1,0 +1,3 @@
+MENTIONS = "Sebutan"
+SHOW_AT_SYMBOL = "Tampilkan simbol @"
+SHOW_AT_SYMBOL_SUBTITLE = "Mempertahankan @ di depan nama pengguna, di samping avatarnya."

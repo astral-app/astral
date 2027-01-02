@@ -1,0 +1,3 @@
+CANCEL = "Mégse"
+WAITING = "Küldés {seconds} mp múlva, a lassú mód végén"
+TOO_LONG = "A lassú mód vége: {time}. Utána küldd el újra az üzeneted."

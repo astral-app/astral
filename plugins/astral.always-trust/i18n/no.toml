@@ -1,0 +1,4 @@
+DOMAIN = "Stol på alle lenker"
+DOMAIN_SUBTITLE = "Åpner lenker til ukjente nettsteder uten å spørre først"
+FILE = "Stol på alle nedlastinger"
+FILE_SUBTITLE = "Laster ned filer Discord flagger, uten advarselen"

@@ -1,0 +1,323 @@
+["astral.fix-gif-download"]
+description = "Guarda los GIF de Discord como archivos GIF en vez de vídeos."
+
+["astral.sticker-preview"]
+description = "Muestra una vista previa del sticker elegido en vez de enviarlo al momento."
+
+["astral.gif-paste"]
+description = "Pega en el cuadro de texto el enlace del GIF elegido en vez de enviarlo al momento."
+
+["astral.reviewdb"]
+description = "Deja reseñas en los perfiles de otros y lee lo que piensan de ti."
+
+["astral.always-animate"]
+description = "Anima todo lo que se puede animar: avatares, decoraciones, placas, efectos de perfil, iconos de servidor, emojis, stickers y GIF."
+
+["astral.always-trust"]
+description = "Abre enlaces y descarga archivos sin que Discord pregunte antes si confías en ellos."
+
+["astral.save-to-album"]
+description = "Guarda las imágenes y vídeos de Discord en su propio álbum de fotos, no sueltos en tu fototeca."
+
+["astral.image-embeds"]
+description = "Muestra los adjuntos SVG, HEIC, JPEG XL, TIFF, BMP e ICO como imágenes en el chat, no como archivos."
+
+["astral.music-previews"]
+description = "Reproduce 30 segundos de los enlaces de Spotify, Apple Music, Deezer y Tidal dentro del mensaje, como en el ordenador."
+
+["astral.left-handed-mode"]
+description = "Refleja el cuadro de texto para que enviar y emojis queden a la izquierda, al alcance del pulgar."
+
+["astral.one-ping-per-dm"]
+description = "Hace sonar solo el primer mensaje sin leer de un mensaje directo, hasta que lo leas."
+
+["astral.unit-conversion"]
+description = "Muestra precios, pesos, longitudes, volúmenes, medidas de cocina, temperaturas y velocidades en tus unidades, justo donde están escritos. Mantén pulsado un mensaje para ver los originales."
+
+["astral.custom-upload-hosts"]
+description = "Sube archivos a Catbox, Litterbox o tu propio servidor con un botón junto al cuadro de texto y pone los enlaces en tu mensaje."
+
+["astral.dictionary"]
+description = "Busca las palabras de un mensaje: definiciones, pronunciación con audio y una lista de vocabulario con las que guardes."
+
+["astral.local-notifications"]
+description = "Te avisa de menciones y mensajes directos donde no llegan las notificaciones de Discord, manteniéndolo conectado en segundo plano el tiempo que elijas. Solo para iOS."
+
+["astral.preview-message"]
+description = "Muestra cómo quedará un mensaje antes de enviarlo."
+
+["astral.message-link-embeds"]
+description = "Añade una vista previa a los mensajes que enlazan a otros mensajes de Discord."
+
+["astral.gif-provider-switcher"]
+description = "Busca GIF en Tenor o Giphy en vez de Klipy, con sus sugerencias, categorías y /gif, y cambia de proveedor en el selector de GIF."
+
+["astral.cross-mod-badges"]
+description = "Muestra en el perfil las insignias que la gente tiene en otros mods, como Vencord, Aliucord y BetterDiscord."
+
+["astral.pronoundb"]
+description = "Añade a los mensajes los pronombres de PronounDB."
+
+["astral.declutter"]
+description = "Oculta botones, ofertas y adornos de perfil que nunca usas: regalos, llamadas, misiones, Nitro, decoraciones de avatar, etiquetas de servidor y más."
+
+["astral.message-logger"]
+description = "Conserva en el chat los mensajes borrados y editados, y lista los canales eliminados."
+
+["astral.channel-typing-indicators"]
+description = "Muestra puntos animados y avatares junto a los canales donde alguien escribe."
+
+["astral.message-latency"]
+description = "Marca los mensajes que tardaron en enviarse al menos el tiempo que elijas."
+
+["astral.new-member-sprout"]
+description = "Muestra, como en el ordenador, el brote de miembro nuevo junto a quien entró en el servidor la última semana."
+
+["astral.force-owner-crown"]
+description = "Muestra siempre la corona en los mensajes del dueño del servidor."
+
+["astral.unsuppress-embeds"]
+description = "Añade al menú del mensaje una opción que recupera las vistas previas de enlaces ocultas."
+
+["astral.view-raw"]
+description = "Muestra y copia los datos en bruto de mensajes, canales, servidores y perfiles."
+
+["astral.no-reply-mention"]
+description = "Desactiva por defecto la mención al responder."
+
+["astral.tone-indicators"]
+description = "Convierte etiquetas de tono como /j y /srs en píldoras que dicen lo que significan."
+
+["astral.message-text-size"]
+description = "Agranda o reduce el texto de los mensajes y deja el resto de Discord como está."
+
+["astral.chat-bubbles"]
+description = "Dibuja una burbuja redondeada detrás de cada mensaje."
+
+["astral.clear-urls"]
+description = "Quita el rastreo de los enlaces antes de enviarlos."
+
+["astral.text-replace"]
+description = "Reemplaza texto en los mensajes antes de enviarlos."
+
+["astral.mention-haptics"]
+description = "Hace vibrar el teléfono cuando te mencionan o llega un mensaje directo con Discord abierto."
+
+["astral.enhanced-blocking"]
+description = "Oculta mensajes por usuario, palabra clave o autor respondido, incluidos los de bloqueados, los editados y los ya cargados."
+
+["astral.highlight-replies"]
+description = "Resalta las respuestas a tus mensajes como si fueran menciones, aunque no te avisaran."
+
+["astral.translate"]
+description = "Traduce mensajes."
+
+["astral.live-markdown"]
+description = "Muestra el Markdown mientras escribes: negrita, cursiva, subrayado, tachado, código, spoilers, títulos, citas y emojis propios."
+
+["astral.more-user-tags"]
+description = "Añade etiquetas a los webhooks y a los roles de moderación."
+
+["astral.show-me-your-name"]
+description = "Muestra el nombre de usuario junto al nombre visible, o solo el nombre de usuario."
+
+["astral.settings-theme"]
+description = "Muestra tu tema de Nitro o propio también detrás de los ajustes de usuario y todas sus páginas, que Discord deja lisas."
+
+["astral.mention-avatars"]
+description = "Muestra avatares e iconos de rol dentro de las menciones."
+
+["astral.role-color-everywhere"]
+description = "Colorea menciones, nombres de quien escribe, usuarios de voz, reacciones y encuestas, y encabezados de rol."
+
+["astral.typing-avatars"]
+description = "Muestra los avatares de quienes escriben en el canal."
+
+["astral.reaction-avatars"]
+description = "Muestra quién reaccionó junto a cada reacción."
+
+["astral.anonymise-filenames"]
+description = "Cambia el nombre de los archivos que subes por caracteres al azar, un nombre fijo o la fecha, y conserva la extensión."
+
+["astral.blur-nsfw"]
+description = "Difumina adjuntos y contenido incrustado en canales con restricción de edad hasta que los toques."
+
+["astral.selectable-bios"]
+description = "Permite seleccionar y copiar cualquier parte de la biografía de un perfil."
+
+["astral.dearrow"]
+description = "Hace menos sensacionalistas los títulos y miniaturas de YouTube, con DeArrow."
+
+["astral.custom-commands"]
+description = "Crea comandos de barra que envían textos, imágenes y vídeos guardados."
+
+["astral.expression-tools"]
+description = "Herramientas útiles para emojis y stickers propios."
+
+["astral.file-size-on-picker"]
+description = "Muestra el tamaño de los archivos en las miniaturas del selector."
+
+["astral.irc-colors"]
+description = "Da a cada persona del chat su propio color de nombre según su ID, como en los clientes de IRC."
+
+["astral.picker-video-previews"]
+description = "Reproduce los vídeos al mantenerlos pulsados en el selector, en vez de mostrar una imagen fija."
+
+["astral.shiki-codeblocks"]
+description = "Colorea los bloques de código como VS Code."
+
+["astral.picture-in-picture"]
+description = "Añade un botón de imagen en imagen a los vídeos y a los incrustados como YouTube, para que sigan en una ventana flotante."
+
+["astral.character-counter"]
+description = "Muestra en el cuadro de texto la longitud del mensaje y el límite de Discord."
+
+["astral.show-timeout-duration"]
+description = "Muestra cuánto le queda al aislamiento de un usuario."
+
+["astral.platform-indicators"]
+description = "Muestra desde dónde está conectada la gente (ordenador, móvil, web, consola o VR) en la lista de miembros, perfiles y mensajes."
+
+["astral.discord-status"]
+description = "Te avisa cuando Discord tiene una caída, según discordstatus.com, para que sepas que no es tu conexión ni astral."
+
+["astral.zip-preview"]
+description = "Lista los archivos de .zip, .jar, .apk e .ipa desde el menú del mensaje, sin descargarlos."
+
+["astral.youtube-adblock"]
+description = "Bloquea los anuncios de los vídeos de YouTube dentro de Discord y en Watch Together, con el bloqueador de AdGuard."
+
+["astral.song-link-converter"]
+description = "Abre los enlaces de Spotify, Apple Music, YouTube Music o Deezer en el servicio de música que usas."
+
+["astral.stream-codec-selector"]
+description = "Elige el códec de vídeo de tus directos y tu cámara: AV1, H.265, H.264, VP9 o VP8."
+
+["astral.voice-message-tools"]
+description = "Reproduce los mensajes de voz más rápido o más lento, y envía y muestra archivos de audio como mensajes de voz."
+
+["astral.media-favorites"]
+description = "Marca como favorita cualquier imagen o vídeo desde el visor, para verla junto a tus GIF favoritos."
+
+["astral.gif-collections"]
+description = "Ordena los GIF en tus propias colecciones y ábrelas desde el selector."
+
+["astral.avatar-radius"]
+description = "Redondea los avatares con el radio que elijas en vez de círculos."
+
+["astral.better-status-indicators"]
+description = "Dibuja un anillo del color de estado alrededor de los avatares para distinguir de un vistazo en línea, ausente, no molestar y en directo."
+
+["astral.better-you-bar"]
+description = "Añade a tu barra accesos a Favoritos y Ajustes."
+
+["astral.message-colors"]
+description = "Muestra los colores hex, rgb() y hsl() de los mensajes como píldoras de ese color."
+
+["astral.sticker-sizes"]
+description = "Muestra los stickers del chat al tamaño que elijas."
+
+["astral.hide-unusable-expressions"]
+description = "Quita de los selectores los emojis y stickers que no puedes enviar, en vez de mostrarlos bloqueados."
+
+["astral.call-join-confirmation"]
+description = "Pregunta antes de entrar en un canal de voz o llamar, para que un toque sin querer no te meta en uno."
+
+["astral.privacy-screen"]
+description = "Oculta tus chats en el selector de apps: difuminados en iOS y en blanco en Android, donde también bloquea las capturas."
+
+["astral.i-love-spam"]
+description = "Evita que Discord oculte los mensajes de quienes marca como posibles spammers."
+
+["astral.no-typing-animation"]
+description = "Deja quietos los puntos mientras alguien escribe."
+
+["astral.slowmode-queue"]
+description = "Te deja enviar durante el modo lento: el mensaje espera con una cuenta atrás que puedes cancelar y luego sale."
+
+["astral.undo-send"]
+description = "Retiene cada mensaje unos segundos, con un botón que lo devuelve al cuadro de texto antes de que salga."
+
+["astral.no-pending-count"]
+description = "Oculta los números rojos de solicitudes de amistad y de mensajes."
+
+["astral.send-timestamps"]
+description = "Convierte horas como `17:30` en marcas que cada uno ve en su zona horaria, con un selector de fecha y hora."
+
+["astral.fix-youtube-embeds"]
+description = "Reproduce vídeos de YouTube bloqueados en Discord, como los musicales de UMG, en vez de mostrar un error."
+
+["astral.new-guild-settings"]
+description = "Silencia los servidores en los que entras y les aplica tus ajustes de notificación, o a cualquier servidor desde su menú."
+
+["astral.message-burst"]
+description = "Une un mensaje seguido al anterior como edición si nadie escribió entre medias."
+
+["astral.split-large-messages"]
+description = "Envía como varios mensajes uno que supera el límite de Discord, en vez de fallar."
+
+["astral.add-attachments"]
+description = "Añade un archivo a un mensaje ya enviado, desde su menú."
+
+["astral.relationship-notifier"]
+description = "Te avisa cuando un amigo te elimina, se cancela una solicitud o te sacan de un servidor o grupo, también si pasó mientras no estabas."
+
+["astral.quote-card"]
+description = "Convierte un mensaje en una imagen de cita para compartir, con vista previa y varios estilos."
+
+["astral.custom-rpc"]
+description = "Muestra tu propia Rich Presence en el perfil: nombre, texto, imágenes, temporizador y botones."
+
+["astral.music-rich-presence"]
+description = "Muestra como actividad de Discord lo que escuchas en Last.fm o ListenBrainz."
+
+["astral.valid-user"]
+description = "Resuelve menciones de usuarios desconocidos y añade /resolveuser."
+
+["astral.dashless"]
+description = "Muestra como espacios los guiones de los nombres de canal en la lista."
+
+["astral.better-ban-reasons"]
+description = "Motivos de baneo propios, cada uno con su plazo de borrado de mensajes, en la pantalla de baneo de Discord."
+
+["astral.mark-all-as-read"]
+description = "Añade bajo el botón de mensajes otro que marca como leídos todos los canales de todos los servidores."
+
+["astral.silent-typing"]
+description = "Oculta que estás escribiendo, con un interruptor en el cuadro de texto."
+
+["astral"]
+description = "Violeta y cian, como el maná visto desde el astral."
+
+["mana"]
+description = "Acentos turquesa y texto frío."
+
+["ember"]
+description = "Acentos cálidos de ámbar."
+
+["soft"]
+description = "Esquinas más redondas y texto algo más grande."
+
+["liquid-glass"]
+description = "Los iconos de Discord en vidrio esmerilado, según el paquete Liquid Glass de dor4a."
+
+["fluent"]
+description = "Los emojis Fluent de Microsoft, animados cuando Microsoft los dibujó así."
+
+["avenir-next"]
+description = "El texto de Discord en Avenir Next, la fuente geométrica incluida en iOS."
+
+["chimes"]
+description = "Campanas suaves para mensajes, silenciar, pulsar para hablar, entradas de voz y directos."
+
+["campfire"]
+description = "Colores ámbar, texto en Avenir Next y campanas suaves, todo de un toque."
+
+["fair-dinkum"]
+description = "El paquete australiano completo: verde y oro, una cucaburra al teléfono, salchichas por flechas, drop bears en los emojis y una fuente gamberra."
+
+["hear-ye"]
+description = "Discord como manuscrito medieval: pergamino y tinta, títulos dorados, una paloma para tus mensajes, un rastrillo en los canales cerrados, una mazmorra para los silenciados y heraldos para quien llama."
+
+["save-point"]
+description = "Discord en una consola de 8 bits: cuatro verdes, iconos y emojis de píxeles, una fuente gruesa, un sonido de subir de nivel para los mensajes y un jefe final cuando llaman."

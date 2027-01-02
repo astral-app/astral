@@ -1,0 +1,8 @@
+LIGHTNESS = "Helderheid"
+SATURATION = "Verzadiging"
+SEED = "Startwaarde"
+SEED_SUBTITLE = "Elke tekst hier schudt de kleuren van iedereen door elkaar."
+ONLY_WITHOUT_COLOR = "Alleen gebruikers zonder rolkleur"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Leden met een gekleurde rol houden die kleur."
+ONLY_IN_DMS = "Alleen in DM's"
+ONLY_IN_DMS_SUBTITLE = "Laat gebruikersnamen op servers ongemoeid."

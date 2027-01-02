@@ -1,0 +1,6 @@
+PREVIEW_FILE = "Vis filer i {name}"
+LOADING = "Laster inn…"
+LOAD_FAILED = "Filen kunne ikke lastes inn."
+NOT_A_ZIP = "Filen er ikke et lesbart zip-arkiv."
+EMPTY_ZIP = "Arkivet er tomt."
+FILE_COUNT = "{count, plural, one {# fil} other {# filer}}"

@@ -1,0 +1,70 @@
+" and list[1]
+			-- Without Discord's copy, the cached one still makes a card, with stand-in names.
+			done(type(message) == "table" and message.id == message_id and message or cached)
+		end
+	)
+end
+
+-- Sending ----------------------------------------------------------------------
+
+local function fail(step, detail)
+	astral.log($"Quote card failed to {step}:", detail)
+	astral.ui.toast(t("QUOTE_CARD"), t("FAILED"))
+end
+
+local function post(quote, slot)
+	local body = {
+		content = "",
+		attachments = { { id = "0", filename = FILE_NAME, uploaded_filename = slot.upload_filename } },
+	}
+	if setting("reply", false) then
+		body.message_reference = { channel_id = quote.channel_id, message_id = quote.message_id, fail_if_not_exists = false }
+		body.allowed_mentions = { replied_user = false, parse = astral.json.array() }
+	end
+	astral.discord.request(
+		{ method = "POST", path = $"/channels/{quote.channel_id}/messages", body = body },
+		function(response)
+			if not response.ok then
+				return fail("post the message", response.status)
+			end
+			astral.ui.toast(t("QUOTE_CARD"), t("SENT"))
+		end
+	)
+end
+
+local function send(quote, png)
+	astral.ui.toast(t("QUOTE_CARD"), t("SENDING"))
+	astral.discord.request({
+		method = "POST",
+		path = $"/channels/{quote.channel_id}/attachments",
+		body = { files = { { id = "0", filename = FILE_NAME, file_size = #png, is_clip = false } } },
+	}, function(response)
+		local slots = response.ok and astral.json.decode(response.body or "")
+		local slot = type(slots) == "table" and type(slots.attachments) == "table" and slots.attachments[1]
+		if type(slot) != "table" or type(slot.upload_url) != "string" then
+			return fail("reserve an upload", response.status)
+		end
+		astral.net.request({
+			method = "PUT",
+			url = slot.upload_url,
+			headers = { ["content-type"] = "application/octet-stream" },
+			body_base64 = astral.base64.encode(png),
+			timeout_ms = 30000,
+		}, function(put)
+			if not put or not put.ok then
+				return fail("upload the image", put and put.status)
+			end
+			post(quote, slot)
+		end)
+	end)
+end
+
+-- The Voids API ----------------------------------------------------------------
+
+-- Asks Voids for the classic card. `done(url)` gets the hosted image's https link, or nil.
+local function fetch_voids(quote, done)
+	local body = astral.json.encode({
+		text = quote.text,
+		avatar = quote.avatar,
+		username = quote.username or quote.name,
+		display_name = quot

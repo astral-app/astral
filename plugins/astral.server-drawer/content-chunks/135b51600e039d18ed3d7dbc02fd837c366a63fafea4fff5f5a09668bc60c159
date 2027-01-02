@@ -1,0 +1,655 @@
+local t = astral.i18n.t
+local settings = astral.settings.values
+
+local HOME = "home-shell"
+local SCREEN = "main-screen"
+local MESSAGES_ROW = "navigation.messages"
+local SERVER_ROW = "navigation.server:"
+local ADD_SERVER_ROW = "navigation.add_server"
+local YOU_BAR = "you-bar-card"
+local PANEL = "channel-list-panel"
+local NEW_MESSAGE = "messages.new"
+
+local DOCK_PADDING = 40
+local DOCK_GAP = 10
+local DOCK_REST = 6
+local DOCK_MARGIN = 16
+local TARGET_SIZE = 48
+local FIXED_SLOTS = 2
+local YOU_BAR_HEIGHT = 60
+local TOP_GAP = 32
+local RADIUS = 24
+local HANDLE_HEIGHT = 16
+local GRIP_HEIGHT = 24
+local HEADER_HEIGHT = 50
+local SEARCH_HEIGHT = 104
+local ICON_SIZE = 52
+local TILE_WIDTH = 64
+local TILE_HEIGHT = 82
+local TILE_GAP = 12
+local SIDE_PADDING = 16
+local LIST_PADDING = 10
+local LIST_HEIGHT = 68
+local LIST_GAP = 4
+local GRID_TOP = 14
+local BOTTOM_PADDING = 40
+local MINI_ICONS = 4
+local MINI_INSET = 6
+local FOLDER_SHIFT = 24
+local MENU_WIDTH = 220
+local MENU_TITLE = 44
+local MENU_RULE = 4
+local MENU_ROW = 45
+local MENU_GAP = 8
+local MENU_EDGE = 12
+
+local HOLD_MS = 500
+local SETTLE_MS = 30
+local AFTER_SWIPE_MS = 200
+local FADE_MS = 200
+local MOST_TRIES = 8
+local PAGE_SLOP = 4
+local MOVE_DWELL_MS = 120
+local MERGE_DWELL_MS = 350
+local SLOP = 10
+local FLING = 500
+local MOST_BADGE = 99
+local SERVERS = "servers"
+local DMS = "dms"
+local GRID = "grid"
+local LIST = "list"
+local ALL = "all"
+local UNREAD = "unread"
+local GUILD = "guild"
+local FOLDER = "folder"
+local DM = "dm"
+local DIRECT = 1
+local GROUP = 3
+local WHITE = 0xFFFFFFFF
+local CLEAR = 0x00000000
+local DIM = 0x4C000000
+local MENU_BORDER = 0x1F97979F
+local BLUR_AMOUNT = 0.25
+local OPAQUE = 0xFF000000
+local SELECTED_TINT = 0x24000000
+local COLOR_BITS = 0xFFFFFF
+local HIDDEN_CHANNEL = 1 << 17
+local SUBTLE = { mass = 1, stiffness = 300, damping = 34 }
+local BOUNCE = { mass = 4, stiffness = 300, damping = 40 }
+local QUICK = { mass = 1, stiffness = 700, damping = 50 }
+
+local appearance = astral.settings.section(t("APPEARANCE"))
+appearance:switch("animateAvatars", t("ANIMATE"), true, { subtitle = t("ANIMATE_SUBTITLE") })
+appearance:switch("preferFriendNicknames", t("NICKNAMES"), true, { subtitle = t("NICKNAMES_SUBTITLE") })
+local gestures = astral.settings.section(t("GESTURES"))
+gestures:switch("softDockGestures", t("SOFT"), false, { subtitle = t("SOFT_SUBTITLE") })
+gestures:switch("carousel", t("CAROUSEL"), false, { subtitle = t("CAROUSEL_SUBTITLE") })
+gestures:switch("haptics", t("HAPTICS"), false, { subtitle = t("HAPTICS_SUBTITLE") })
+gestures:switch("pullToMarkRead", t("PULL"), false, { subtitle = t("PULL_SUBTITLE") })
+
+local session = astral.storage.get("session", {})
+local ui = {
+	expanded = false,
+	view = session.view == DMS and DMS or SERVERS,
+	folder = session.folder,
+	filter = ALL,
+	query = "",
+	renaming = false,
+	-- A new number draws the search field again, which empties it.
+	search = 0,
+}
+-- How far each list is scrolled, and how far it was without a search or a filter.
+local scrolls = {}
+local kept_scrolls = session.offsets or {}
+-- Where each list on screen started. A new number has Phoenix put them there again.
+local starts = {}
+local placed = 1
+-- A new number has Phoenix bring the page of the view on screen again.
+local turned = { seq = 1, animated = false }
+local nearing = { left = 0 }
+
+local region
+local nodes = {}
+local folders = {}
+local counts = {}
+local people = {}
+local selected = {}
+local position
+local offset = 0
+local drag
+local is_due = false
+local changed
+
+local servers = astral.live({ from = astral.LiveSource.Servers, on_change = || -> changed() })
+local channels = astral.live({ from = astral.LiveSource.PrivateChannels, on_change = || -> changed() })
+
+local fn clamp(value, least, most)
+	return math.max(least, math.min(most, value))
+end
+
+local fn index_of(list, wanted)
+	for index, value in ipairs(list) do
+		if value == wanted then
+			return index
+		end
+	end
+	return nil
+end
+
+local fn trimmed(text)
+	return text:match("^%s*(.-)%s*$")
+end
+
+local fn haptic()
+	if settings.haptics then
+		astral.ui.haptic("light")
+	end
+end
+
+-- Kept for each account, and there is none until Discord has signed in.
+local fn kept(key)
+	local is_read, value = pcall(astral.storage.account.get, key)
+	return is_read and value or {}
+end
+
+local fn keep(key, value)
+	pcall(astral.storage.account.set, key, value)
+end
+
+-- Sizes, by the same rules as the original: 48 point targets, five to seven of them.
+local fn dock_sizes(width)
+	local dock = clamp(width - DOCK_MARGIN * 2, 80, 454)
+	local fn scale_for(count)
+		return (dock - DOCK_GAP * (count - 1) - DOCK_PADDING) / (TARGET_SIZE * count)
+	end
+	local count = 5
+	for more = 6, 7 do
+		if math.abs(1 - scale_for(more)) < math.abs(1 - scale_for(count)) then
+			count = more
+		end
+	end
+	local item = math.max(1, math.floor(TARGET_SIZE * scale_for(count) + 0.5))
+	return { width = dock, item = item, height = item + 32, slots = count - FIXED_SLOTS }
+end
+
+local fn sizes()
+	local screen = astral.ui.screen()
+	if not screen then
+		return nil
+	end
+	local dock = dock_sizes(screen.width)
+	local bottom = screen.insets.bottom + YOU_BAR_HEIGHT
+	local room = screen.height - bottom - screen.insets.top
+	local rest = dock.height - DOCK_REST
+	local drawer = math.max(dock.height, room - TOP_GAP)
+	return {
+		screen = screen,
+		dock = dock,
+		left = math.max(0, math.floor((screen.width - dock.width) / 2 + 0.5)),
+		top = screen.insets.top,
+		room = room,
+		rest = rest,
+		drawer = drawer,
+		distance = drawer - rest,
+		page = drawer - HANDLE_HEIGHT - HEADER_HEIGHT,
+	}
+end
+
+local fn layout_of(view)
+	local layout = astral.storage.get("layout", GRID)
+	return view == DMS and astral.storage.get("dmLayout", layout) or layout
+end
+
+local fn is_at_top(scope)
+	return (scrolls[scope] or 0) <= 0
+end
+
+local fn list_key(page, scope)
+	return $"list:{scope}:{layout_of(page)}"
+end
+
+local fn placing(size, layout)
+	if layout == LIST then
+		return {
+			columns = 1,
+			left = LIST_PADDING,
+			top = LIST_PADDING,
+			across = 0,
+			down = LIST_HEIGHT + LIST_GAP,
+			width = size.dock.width - LIST_PADDING * 2,
+			height = LIST_HEIGHT,
+		}
+	end
+	local content = size.dock.width - SIDE_PADDING * 2
+	local columns = math.max(3, math.floor((content + TILE_GAP) / (TILE_WIDTH + TILE_GAP)))
+	return {
+		columns = columns,
+		left = SIDE_PADDING,
+		top = GRID_TOP,
+		across = math.max(TILE_WIDTH + TILE_GAP, (content - TILE_WIDTH) / (columns - 1)),
+		down = TILE_HEIGHT + TILE_GAP,
+		width = TILE_WIDTH,
+		height = TILE_HEIGHT,
+	}
+end
+
+-- What the drawer shows.
+local fn badge_of(id)
+	return counts[id] or { mentions = 0, unread = false }
+end
+
+local fn server(id, folder)
+	local row = servers:get(id)
+	if not row then
+		return nil
+	end
+	local badge = badge_of(id)
+	local picture = { id = id, icon = row.icon }
+	return {
+		kind = GUILD,
+		id = id,
+		name = row.name,
+		folder = folder,
+		picture = astral.discord.image_url("server_icon", picture, { size = 128 }),
+		moving = (row.icon or ""):startswith("a_") and astral.discord.image_url("server_icon", picture, { size = 128, animated = true }) or nil,
+		mentions = badge.mentions,
+		unread = badge.unread or badge.mentions > 0,
+	}
+end
+
+local fn server_nodes()
+	local found, listed = {}, {}
+	for folders as entry do
+		local children, mentions, unread = {}, 0, false
+		for entry.guild_ids as id do
+			listed[id] = true
+			local item = server(id, entry.id and tostring(entry.id) or nil)
+			if item then
+				children[#children + 1] = item
+				mentions += item.mentions
+				unread = unread or item.unread
+			end
+		end
+		if entry.id and #children > 0 then
+			found[#found + 1] = {
+				kind = FOLDER,
+				id = tostring(entry.id),
+				name = entry.name,
+				color = entry.color,
+				children = children,
+				mentions = mentions,
+				unread = unread,
+			}
+		elseif not entry.id then
+			table.move(children, 1, #children, #found + 1, found)
+		end
+	end
+	-- Discord puts servers it has no place for yet on top, the newest first.
+	local fresh, joined = {}, {}
+	for servers:all() as row do
+		if not listed[row.id] then
+			fresh[#fresh + 1] = server(row.id)
+			joined[row.id] = astral.discord.stored("guilds", row.id)?.joined_at_ms or 0
+		end
+	end
+	table.sort(fresh, |left, right| -> joined[left.id] > joined[right.id])
+	return table.move(found, 1, #found, #fresh + 1, fresh)
+end
+
+local fn name_of(user)
+	local nickname = settings.preferFriendNicknames and astral.discord.nickname(user.id)
+	return nickname or user.global_name or user.username
+end
+
+local fn message_item(row)
+	local ids, names, first = row.recipient_ids or people[row.id] or {}, {}, nil
+	for ids as id do
+		local user = astral.discord.user(id)
+		if user then
+			first = first or user
+			names[#names + 1] = name_of(user)
+		end
+	end
+	local picture, moving
+	if row.type == DIRECT and first then
+		picture = astral.discord.avatar_url(first, { size = 128 })
+		moving = (first.avatar or ""):startswith("a_") and astral.discord.avatar_url(first, { size = 128, animated = true }) or nil
+	elseif row.icon then
+		picture = $"https://cdn.discordapp.com/channel-icons/{row.id}/{row.icon}.webp?size=128"
+	end
+	local state = astral.discord.read_state(row.id)
+	return {
+		kind = DM,
+		id = row.id,
+		name = row.name or (#names > 0 and table.concat(names, ", ")) or t("DIRECT_MESSAGE"),
+		picture = picture,
+		moving = moving,
+		mentions = state?.mention_count or 0,
+		unread = state?.unread or false,
+		last = state?.last_message_id or row.id,
+	}
+end
+
+local fn is_newer(left, right)
+	return #left == #right and left > right or #left > #right
+end
+
+local fn message_nodes()
+	local items, places = {}, {}
+	for channels:all() as row do
+		if (row.type == DIRECT or row.type == GROUP) and not row.is_message_request and not row.is_spam then
+			items[#items + 1] = message_item(row)
+		end
+	end
+	for index, id in ipairs(kept("dmOrder")) do
+		places[id] = index
+	end
+	table.sort(items, fn(left, right)
+		local first, second = places[left.id], places[right.id]
+		if first and second then
+			return first < second
+		end
+		if first or second then
+			return first != nil
+		end
+		return left.last != right.last and is_newer(left.last, right.last)
+	end)
+	return items
+end
+
+local fn matches(item)
+	local query = astral.i18n.fold(trimmed(ui.query))
+	return (query == "" or astral.i18n.fold(item.name):find(query, 1, true) != nil) and (ui.filter == ALL or item.unread)
+end
+
+local fn filtered(items)
+	local query = trimmed(ui.query)
+	if query == "" and ui.filter == ALL then
+		return items
+	end
+	local found = {}
+	for items as item do
+		if item.kind != FOLDER then
+			if matches(item) then
+				found[#found + 1] = item
+			end
+		else
+			local children = {}
+			for item.children as child do
+				if matches(child) then
+					children[#children + 1] = child
+				end
+			end
+			if query != "" then
+				table.move(children, 1, #children, #found + 1, found)
+			elseif #children > 0 then
+				local copy = table.clone(item)
+				copy.children = children
+				found[#found + 1] = copy
+			end
+		end
+	end
+	return found
+end
+
+local fn folder_of(items, id)
+	for items as item do
+		if item.kind == FOLDER and item.id == id then
+			return item
+		end
+	end
+	return nil
+end
+
+-- How it is drawn.
+local tokens
+
+local fn view(fields)
+	fields.type = astral.InsertNodeType.View
+	return fields
+end
+
+local fn words(text, size, color, fields)
+	local node = fields or {}
+	node.type, node.text, node.size, node.color = astral.InsertNodeType.Text, text, size, color
+	node.max_lines = 1
+	return node
+end
+
+local fn icon(name, size, color)
+	return { type = astral.InsertNodeType.Image, icon = $"res://{name}", width = size, height = size, color = color }
+end
+
+-- A view that lets fingers through to what is behind it, or takes none itself.
+local fn phoenix(props, fields)
+	fields.type, fields.kind, fields.props = astral.InsertNodeType.Native, "view", props
+	return fields
+end
+
+local fn initials(name)
+	local letters = {}
+	for word in name:gmatch("%S+") do
+		if #letters < 2 then
+			letters[#letters + 1] = astral.text.truncate(word, 1, "")
+		end
+	end
+	return #letters > 0 and table.concat(letters):upper() or "?"
+end
+
+local fn badge(item, size, is_small)
+	if item.mentions > 0 then
+		local text = item.mentions > MOST_BADGE and $"{MOST_BADGE}+" or tostring(item.mentions)
+		local height = is_small and 18 or 20
+		local width = math.max(height, 10 + 6 * #text)
+		return view({
+			absolute = true,
+			margin = { size - width + 5, size - height + 4, 0, 0 },
+			width = width,
+			height = height,
+			radius = height / 2,
+			background = tokens.BACKGROUND_BASE_LOWEST,
+			justify = astral.Justify.Center,
+			align = astral.Align.Center,
+			children = { view({
+				width = width - 4,
+				height = height - 4,
+				radius = height / 2 - 2,
+				background = tokens.STATUS_DANGER,
+				justify = astral.Justify.Center,
+				align = astral.Align.Center,
+				children = { words(text, is_small and 9 or 10, WHITE, { weight = 800 }) },
+			}) },
+		})
+	end
+	if item.unread then
+		local outer = is_small and 13 or 14
+		return view({
+			absolute = true,
+			margin = { size - outer + 3, size - outer + 3, 0, 0 },
+			width = outer,
+			height = outer,
+			radius = outer / 2,
+			background = tokens.BACKGROUND_BASE_LOWEST,
+			justify = astral.Justify.Center,
+			align = astral.Align.Center,
+			children = { view({ width = outer - 4, height = outer - 4, radius = outer / 2 - 2, background = tokens.TEXT_DEFAULT }) },
+		})
+	end
+	return nil
+end
+
+local fn radius_of(item, size)
+	if item.kind == DM then
+		return size / 2
+	end
+	return size >= 44 and 16 or math.max(5, math.floor(size * 0.28 + 0.5))
+end
+
+local fn fill_of(item)
+	if item.kind == FOLDER then
+		return item.color and OPAQUE | (item.color & COLOR_BITS) or tokens.GUILD_FOLDER_BACKGROUND
+	end
+	return item.kind == GUILD and tokens.BACKGROUND_BRAND or tokens.BACKGROUND_BASE_LOWER
+end
+
+local artwork
+artwork = fn(item, size, fields)
+	local radius, children = radius_of(item, size), {}
+	if item.kind == FOLDER then
+		local mini = math.floor(size * 0.34)
+		for index = 1, math.min(MINI_ICONS, #item.children) do
+			local far = size - mini - MINI_INSET
+			children[index] = artwork(item.children[index], mini, {
+				absolute = true,
+				margin = { index % 2 == 1 and MINI_INSET or far, index <= 2 and MINI_INSET or far, 0, 0 },
+			})
+		end
+	elseif item.picture then
+		children[1] = {
+			type = astral.InsertNodeType.Image,
+			uri = fields?.moves and item.moving or item.picture,
+			animated = fields?.moves and item.moving != nil or nil,
+			width = size,
+			height = size,
+			radius = radius,
+			cover = true,
+		}
+	else
+		children[1] = words(initials(item.name), math.max(10, math.floor(size * 0.34 + 0.5)), item.kind == GUILD and WHITE or tokens.TEXT_DEFAULT, { weight = 700 })
+	end
+	local tile = {
+		width = size,
+		height = size,
+		radius = radius,
+		background = (item.kind == FOLDER or not item.picture) and fill_of(item) or nil,
+		justify = astral.Justify.Center,
+		align = astral.Align.Center,
+		fixed = true,
+		children = children,
+	}
+	for name, value in fields or {} do
+		if name != "moves" then
+			tile[name] = value
+		end
+	end
+	return view(tile)
+end
+
+local fn label_of(item)
+	local name = item.name or t("FOLDER")
+	if item.mentions > 0 then
+		return $"{name}, {t("MENTIONS", { count = item.mentions })}"
+	end
+	return item.unread and $"{name}, {t("UNREAD")}" or name
+end
+
+local fn is_selected(item)
+	return item.kind != FOLDER and item.id == (item.kind == GUILD and selected.server or selected.channel)
+end
+
+local fn with(list, extra)
+	list[#list + 1] = extra
+	return list
+end
+
+-- The dock.
+local fn dock_tile(item, size, left, key)
+	local children = {}
+	if is_selected(item) then
+		children[1] = phoenix({ borderWidth = 3, borderColor = tokens.TEXT_MUTED }, {
+			absolute = true,
+			width = size + 6,
+			height = size + 6,
+			radius = size / 3 + 3,
+		})
+	end
+	with(children, artwork(item, size, { absolute = true, margin = { 3, 3, 0, 0 } }))
+	local mark = badge(item, size, true)
+	if mark then
+		mark.margin[1] += 3
+		mark.margin[2] += 3
+		with(children, mark)
+	end
+	return view({
+		key = key,
+		absolute = true,
+		margin = { left - 3, 0, 0, 0 },
+		width = size + 6,
+		height = size + 6,
+		action = astral.names.make("open", item.kind, item.id),
+		long_action = astral.names.make("menu", item.kind, item.id),
+		label = label_of(item),
+		children = children,
+	})
+end
+
+local fn message_badge(items)
+	local total = { mentions = 0, unread = false }
+	for items as item do
+		total.mentions += item.mentions
+		total.unread = total.unread or item.unread
+	end
+	return total
+end
+
+local fn has_carousel(dock, items)
+	return settings.carousel and #items > dock.slots
+end
+
+local fn dock_face(size, items, messages)
+	local dock, item = size.dock, size.dock.item
+	local step = item + DOCK_GAP
+	local tiles = {}
+	local is_carousel = has_carousel(dock, items)
+	for index = 1, is_carousel and #items or math.min(dock.slots, #items) do
+		tiles[index] = dock_tile(items[index], item, DOCK_PADDING / 2 + (is_carousel and 0 or (index - 1) * step), $"dock:{items[index].id}")
+	end
+	local after = DOCK_PADDING / 2 + dock.slots * step
+	local total = message_badge(messages)
+	local more = math.max(10, math.floor((item * 0.8 - 5) / 2)) * 2 + 5
+	local children = {
+		view({
+			absolute = true,
+			margin = { (dock.width - 38) / 2, 6, 0, 0 },
+			width = 38,
+			height = 5,
+			radius = 3,
+			background = tokens.TEXT_MUTED,
+		}),
+		phoenix({ clip = true }, {
+			absolute = true,
+			margin = { 0, HANDLE_HEIGHT - 3, 0, 0 },
+			width = is_carousel and after - DOCK_GAP / 2 or dock.width,
+			height = item + 6,
+			children = tiles,
+		}),
+		view({
+			absolute = true,
+			margin = { after - DOCK_GAP / 2, HANDLE_HEIGHT + item * 0.15, 0, 0 },
+			width = 1,
+			height = math.floor(item * 0.7 + 0.5),
+			background = tokens.BORDER_SUBTLE,
+		}),
+		view({
+			absolute = true,
+			margin = { after, HANDLE_HEIGHT, 0, 0 },
+			width = item,
+			height = item,
+			radius = 16,
+			background = tokens.BACKGROUND_SECONDARY_ALT,
+			justify = astral.Justify.Center,
+			align = astral.Align.Center,
+			action = "messages",
+			label = label_of({ name = t("DIRECT_MESSAGES"), mentions = total.mentions, unread = total.unread }),
+			children = { icon("ic_mana_chat", 24, tokens.ICON_SUBTLE), badge(total, item, true) },
+		}),
+		view({
+			absolute = true,
+			margin = { after + step, HANDLE_HEIGHT, 0, 0 },
+			width = item,
+			height = item,
+			justify = astral.Justify.Center,
+			align = astral.Align.Center,
+			action = "expand",
+			label = t("VIEW_ALL"),
+			children = { icon("ic_mana_grid_sq

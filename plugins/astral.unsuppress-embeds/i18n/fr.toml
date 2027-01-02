@@ -1,0 +1,3 @@
+CHANGE_FAILED = "Échec de l’action « {action} » : {reason}"
+CHANGE_REFUSED = "Discord a refusé la modification."
+UNSUPPRESS_EMBEDS = "Rétablir les intégrations"

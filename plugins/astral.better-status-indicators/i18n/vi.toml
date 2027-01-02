@@ -1,0 +1,6 @@
+KEEP_DOT = "Giữ chấm trạng thái"
+KEEP_DOT_SUBTITLE = "Hiện cả chấm của Discord cùng với vòng tròn."
+THICKNESS = "Độ dày vòng tròn"
+THICKNESS_SUBTITLE = "Độ rộng của vòng tròn quanh ảnh đại diện, tính bằng điểm."
+OFFLINE = "Vòng tròn cho người dùng ngoại tuyến"
+OFFLINE_SUBTITLE = "Thêm vòng tròn xám cho cả người dùng ngoại tuyến và ẩn."

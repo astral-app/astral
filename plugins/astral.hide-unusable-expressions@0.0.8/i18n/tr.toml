@@ -1,0 +1,4 @@
+EMOJIS = "Kullanılamayan emojileri gizle"
+EMOJIS_SUBTITLE = "Gönderemediğin emojileri emoji seçicide göstermez."
+STICKERS = "Kullanılamayan çıkartmaları gizle"
+STICKERS_SUBTITLE = "Bu kanalda gönderemediğin çıkartmaları çıkartma seçicide göstermez."

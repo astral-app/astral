@@ -1,0 +1,12 @@
+id = "astral.message-text-size"
+name = "Message Text Size"
+description = "Makes the text of chat messages bigger or smaller, leaving the rest of Discord as it is."
+version = "0.0.5"
+min_api_version = "0.12.0"
+icon = "TextIcon"
+main = "main.lua"
+permissions = ["ui.patch"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

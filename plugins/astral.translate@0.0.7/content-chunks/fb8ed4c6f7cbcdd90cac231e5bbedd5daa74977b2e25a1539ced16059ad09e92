@@ -1,0 +1,169 @@
+local languages = require("lib.languages")
+local t = astral.i18n.t
+local language_codes = {}
+local language_options = {}
+local source_options = { astral.settings.option("auto", t("AUTO_DETECT")) }
+local api_base_url = "https://translate.unbound.rip"
+local callback_url = $"{api_base_url}/auth/callback"
+local authorization_url = $"{api_base_url}/auth/login"
+
+for _, language in ipairs(languages) do
+	local code, name, native_name = language[1], language[2], language[3]
+	language_codes[code] = true
+	local title = native_name != name and $"{name} ({native_name})" or name
+	language_options[#language_options + 1] = astral.settings.option(code, title)
+	source_options[#source_options + 1] = astral.settings.option(code, title)
+end
+
+local settings = astral.settings.section(t("TRANSLATE_API"))
+settings:choice("service", t("SERVICE"), {
+	astral.settings.option("auto", t("SERVICE_AUTO"), t("SERVICE_AUTO_SUBTITLE")),
+	astral.settings.option("unbound", t("SERVICE_UNBOUND"), t("SERVICE_UNBOUND_SUBTITLE")),
+	astral.settings.option("google", t("SERVICE_GOOGLE"), t("SERVICE_NO_ACCOUNT")),
+	astral.settings.option("mymemory", t("SERVICE_MYMEMORY"), t("SERVICE_NO_ACCOUNT")),
+}, "auto")
+settings:choice("account_action", t("CONNECT_ACCOUNT"), {
+	astral.settings.option("connect", t("RECONNECT_ACCOUNT"), t("CONNECT_ACCOUNT_SUBTITLE")),
+	astral.settings.option("disconnect", t("DISCONNECT_ACCOUNT")),
+}, "connect")
+local language_section = astral.settings.section(t("LANGUAGES"))
+language_section:choice("source", t("SOURCE_LANGUAGE"), source_options, "auto")
+language_section:choice("target", t("TARGET_LANGUAGE"), language_options, "en")
+local display_section = astral.settings.section(t("DISPLAY"))
+display_section:choice("display", t("DISPLAY"), {
+	astral.settings.option("toast", t("SHOW_IN_TOAST"), t("SHOW_IN_TOAST_SUBTITLE")),
+	astral.settings.option("inline", t("SHOW_INLINE"), t("SHOW_INLINE_SUBTITLE")),
+}, "toast")
+display_section:switch("showLanguages", t("SHOW_LANGUAGES"), true, t("SHOW_LANGUAGES_SUBTITLE"))
+display_section:switch("languageFlags", t("LANGUAGE_FLAGS"), false, t("LANGUAGE_FLAGS_SUBTITLE"))
+
+local LANGUAGE_COUNTRIES = {
+	ar = "SA",
+	az = "AZ",
+	bg = "BG",
+	cs = "CZ",
+	da = "DK",
+	de = "DE",
+	el = "GR",
+	en = "GB",
+	es = "ES",
+	et = "EE",
+	fa = "IR",
+	fi = "FI",
+	fr = "FR",
+	he = "IL",
+	hi = "IN",
+	hu = "HU",
+	id = "ID",
+	it = "IT",
+	ja = "JP",
+	ko = "KR",
+	lt = "LT",
+	lv = "LV",
+	nl = "NL",
+	pl = "PL",
+	pt = "PT",
+	ro = "RO",
+	ru = "RU",
+	sk = "SK",
+	sl = "SI",
+	sv = "SE",
+	tr = "TR",
+	uk = "UA",
+	zh = "CN",
+}
+local REGIONAL_INDICATOR_A = 0x1F1E6
+
+local function language_flag(code)
+	local language, region = code:match("^(%a+)[-_]?(%a*)$")
+	local country = region and #region == 2 and region:upper() or LANGUAGE_COUNTRIES[(language or ""):lower()]
+	if not country then
+		return code
+	end
+	return utf8.char(REGIONAL_INDICATOR_A + country:byte(1) - 65, REGIONAL_INDICATOR_A + country:byte(2) - 65)
+end
+
+local function language_label(code)
+	if astral.settings.get("languageFlags", false) then
+		return language_flag(code)
+	end
+	return code
+end
+
+local function secret(key)
+	return astral.secrets.get(key) or ""
+end
+
+local function save_session(payload)
+	if
+		type(payload) != "table"
+		or type(payload.accessToken) != "string"
+		or payload.accessToken == ""
+		or type(payload.refreshToken) != "string"
+		or payload.refreshToken == ""
+		or type(payload.expiresIn) != "number"
+		or payload.expiresIn != payload.expiresIn
+		or payload.expiresIn <= 0
+		or payload.expiresIn > 31536000
+	then
+		return false
+	end
+	astral.secrets.set("access_token", payload.accessToken)
+	astral.secrets.set("refresh_token", payload.refreshToken)
+	astral.storage.set("expires_in", payload.expiresIn)
+	astral.storage.set("expires_at_ms", astral.time.now_ms() + math.floor(payload.expiresIn * 1000))
+	return true
+end
+
+local function clear_session()
+	astral.secrets.delete("access_token")
+	astral.secrets.delete("refresh_token")
+	astral.storage.set("expires_in", 0)
+	astral.storage.set("expires_at_ms", 0)
+end
+
+local function show_toast(title, message)
+	pcall(astral.ui.toast, title, message)
+end
+
+local function show_error(message)
+	show_toast(t("TRANSLATE_ERROR"), message)
+end
+
+local function json_string(value)
+	local parts = { '"' }
+	for index = 1, #value do
+		local byte = value:byte(index)
+		if byte == 34 then
+			parts[#parts + 1] = '\\"'
+		elseif byte == 92 then
+			parts[#parts + 1] = "\\\\"
+		elseif byte == 8 then
+			parts[#parts + 1] = "\\b"
+		elseif byte == 9 then
+			parts[#parts + 1] = "\\t"
+		elseif byte == 10 then
+			parts[#parts + 1] = "\\n"
+		elseif byte == 12 then
+			parts[#parts + 1] = "\\f"
+		elseif byte == 13 then
+			parts[#parts + 1] = "\\r"
+		elseif byte < 32 then
+			parts[#parts + 1] = string.format("\\u%04x", byte)
+		else
+			parts[#parts + 1] = value:sub(index, index)
+		end
+	end
+	parts[#parts + 1] = '"'
+	return table.concat(parts)
+end
+
+local function json_object(fields)
+	local parts = {}
+	for key, value in fields do
+		parts[#parts + 1] = $"{json_string(key)}:{json_string(value)}"
+	end
+	return "{" .. table.concat(parts, ",") .. "}"
+end
+
+local function request(optio

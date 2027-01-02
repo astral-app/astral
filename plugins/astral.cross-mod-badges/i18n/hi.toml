@@ -1,0 +1,2 @@
+BADGE = "{mod}: {name}"
+CATALOG_DESCRIPTION = "किसी दूसरे क्लाइंट मॉड का बैज, जिसे astral दिखाता है।"

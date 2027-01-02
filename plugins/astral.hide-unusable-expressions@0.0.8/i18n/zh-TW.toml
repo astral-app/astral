@@ -1,0 +1,4 @@
+EMOJIS = "隱藏無法使用的表情符號"
+EMOJIS_SUBTITLE = "在表情符號選擇器中不顯示你無法傳送的表情符號。"
+STICKERS = "隱藏無法使用的貼圖"
+STICKERS_SUBTITLE = "在貼圖選擇器中不顯示你無法在此頻道傳送的貼圖。"

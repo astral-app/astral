@@ -1,0 +1,8 @@
+LIGHTNESS = "Luminosidade"
+SATURATION = "Saturação"
+SEED = "Semente"
+SEED_SUBTITLE = "Qualquer texto aqui embaralha as cores de todo mundo."
+ONLY_WITHOUT_COLOR = "Só usuários sem cor de cargo"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Membros com um cargo colorido ficam com a cor dele."
+ONLY_IN_DMS = "Só em MDs"
+ONLY_IN_DMS_SUBTITLE = "Não muda os nomes de usuário nos servidores."

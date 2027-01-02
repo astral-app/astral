@@ -1,0 +1,3 @@
+CHANGE_FAILED = "{action} ha fallado: {reason}"
+CHANGE_REFUSED = "Discord ha rechazado el cambio."
+UNSUPPRESS_EMBEDS = "Restaurar contenido insertado"

@@ -1,0 +1,4 @@
+DOMAIN = "Jedem Link vertrauen"
+DOMAIN_SUBTITLE = "Öffnet Links zu unbekannten Seiten, ohne vorher zu fragen"
+FILE = "Jedem Download vertrauen"
+FILE_SUBTITLE = "Lädt von Discord markierte Dateien ohne die Warnung herunter"

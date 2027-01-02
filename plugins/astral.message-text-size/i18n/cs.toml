@@ -1,0 +1,3 @@
+SCALE = "Velikost textu zpráv"
+SCALE_SUBTITLE = "V procentech velikosti v Discordu. Zprávy, které už jsou na obrazovce, se změní při dalším vykreslení."
+TEXT = "Text"

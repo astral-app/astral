@@ -1,0 +1,697 @@
+{ guild_ids = { source } })
+	return true
+end
+
+local fn rename(name)
+	local id = ui.folder
+	ui.renaming = false
+	change_folders(fn(entries)
+		local _, entry = entry_of(entries, id)
+		if entry then
+			entry.name = trimmed(name)
+		end
+		return entry != nil
+	end)
+end
+
+-- Holding an item and moving it. Its middle makes a folder, its edges and the gaps make room.
+local fn shift_neighbours()
+	local from, target, place = drag.from, drag.target, drag.place
+	for index, item in ipairs(drag.items) do
+		local slot = index
+		if index != from then
+			if from < target and index > from and index <= target then
+				slot -= 1
+			elseif target < from and index >= target and index < from then
+				slot += 1
+			end
+		end
+		local was_left, was_top = place_of(index, place)
+		local left, top = place_of(slot, place)
+		local is_goal = drag.is_ready and drag.merge == index
+		move($"{drag.scope}:{item.id}", {
+			translate_x = left - was_left,
+			translate_y = top - was_top,
+			scale = is_goal and 1.12 or 1,
+			opacity = index == from and drag.moved and 0.08 or 1,
+		}, QUICK)
+	end
+	move("preview", { scale = drag.is_ready and 0.8 or 1.05 }, QUICK)
+end
+
+local fn follow_finger()
+	local size, place = nodes.size, drag.place
+	local is_list = place.columns == 1
+	move("preview", {
+		translate_x = is_list and size.left + LIST_PADDING or drag.x - place.width / 2,
+		translate_y = drag.y - (is_list and 41 or 48),
+	}, QUICK, true)
+	local is_outside = drag.source.folder != nil
+		and math.abs(drag.x - size.screen.width / 2) <= 36
+		and math.abs(drag.y - (size.top + size.room - 52)) <= 36
+	if is_outside != (drag.outside or false) then
+		drag.outside = is_outside
+		draw()
+	end
+end
+
+local fn after_dwell(name, wanted, delay, finish)
+	if drag[name] == wanted then
+		return
+	end
+	drag[name] = wanted
+	if drag[name .. "_timer"] then
+		astral.time.cancel(drag[name .. "_timer"])
+		drag[name .. "_timer"] = nil
+	end
+	if wanted then
+		local held = drag
+		drag[name .. "_timer"] = astral.time.after(delay, fn()
+			if drag == held then
+				finish()
+				shift_neighbours()
+			end
+		end)
+	end
+end
+
+local fn seen_in(slot)
+	local from, target = drag.from, drag.target
+	if slot == target then
+		return nil
+	end
+	if from < target and slot >= from and slot < target then
+		return slot + 1
+	end
+	return target < from and slot > target and slot <= from and slot - 1 or slot
+end
+
+local fn can_merge(item)
+	local source = drag.source
+	if source.kind != GUILD or item.kind == DM then
+		return false
+	end
+	if item.kind == FOLDER then
+		return source.folder != item.id
+	end
+	return not source.folder or source.folder != item.folder
+end
+
+local fn hover()
+	local place, from = drag.place, drag.from
+	local is_grid = place.columns > 1
+	local column = (from - 1) % place.columns + (is_grid and drag.across / place.across or 0)
+	local row = (from - 1) // place.columns + drag.down / place.down
+	local slot = clamp(math.floor(row + 0.5) * place.columns + clamp(math.floor(column + 0.5), 0, place.columns - 1), 0, #drag.items - 1)
+	local beside = (column - slot % place.columns) * place.across
+	local below = (row - slot // place.columns) * place.down
+	local is_centred = math.abs(below) < (is_grid and 22 or 20) and (not is_grid or math.abs(beside) < 22)
+	local index = not drag.outside and seen_in(slot + 1) or nil
+	local merge = index and is_centred and can_merge(drag.items[index]) and index or nil
+	if merge != drag.merge then
+		drag.is_ready = false
+		after_dwell("merge", merge, MERGE_DWELL_MS, fn()
+			drag.is_ready = true
+		end)
+		shift_neighbours()
+	end
+	local target = drag.target
+	if drag.outside then
+		target = from
+	elseif index and not merge then
+		local is_before = (is_grid and beside or below) < 0
+		target = is_before and (index > from and index - 1 or index) or (index > from and index or index + 1)
+		target = clamp(target, 1, #drag.items)
+	end
+	after_dwell("pending", target != drag.target and target or nil, MOVE_DWELL_MS, fn()
+		drag.target, drag.pending = drag.pending, nil
+	end)
+end
+
+local fn rest_neighbours(held)
+	for held.items as item do
+		move($"{held.scope}:{item.id}", { translate_x = 0, translate_y = 0, scale = 1, opacity = 1 }, QUICK, true)
+	end
+end
+
+local fn drop()
+	local held = drag
+	local target = held.pending or held.target
+	drag = nil
+	for { "merge_timer", "pending_timer" } as timer do
+		if held[timer] then
+			astral.time.cancel(held[timer])
+		end
+	end
+	rest_neighbours(held)
+	local source, goal = held.source, held.items[held.is_ready and held.merge or target]
+	if source.kind == DM then
+		if target != held.from then
+			local order = {}
+			for nodes.messages as item do
+				order[#order + 1] = item.id
+			end
+			local to = index_of(order, goal.id)
+			table.remove(order, index_of(order, source.id))
+			table.insert(order, to, source.id)
+			keep("dmOrder", order)
+		end
+		return draw()
+	end
+	if held.outside then
+		return change_folders(|entries| -> exit_entry(entries, source.id))
+	end
+	if held.is_ready and held.merge then
+		local new_id = math.random(1, 0x7FFFFFFF)
+		return change_folders(|entries| -> merge_entry(entries, source.id, goal.id, new_id))
+	end
+	if target != held.from then
+		return change_folders(|entries| -> move_entry(entries, source.id, goal.id))
+	end
+	draw()
+end
+
+local fn dragged(scope, id, finger)
+	if not drag then
+		if finger.done then
+			return
+		end
+		local folder = folder_of(nodes.servers, ui.folder)
+		local items = filtered(scope == DMS and nodes.messages or folder?.children or nodes.servers)
+		for index, item in ipairs(items) do
+			if item.id == id then
+				drag = { scope = scope, items = items, from = index, target = index, source = item, place = placing(nodes.size, layout_of(ui.view)) }
+			end
+		end
+		return
+	end
+	if finger.x then
+		drag.x, drag.y, drag.across, drag.down = finger.x, finger.y, finger.across, finger.offset
+		if not drag.moved and math.sqrt(finger.across ^ 2 + finger.offset ^ 2) > SLOP then
+			drag.moved = true
+			unfocus()
+			draw()
+			shift_neighbours()
+		end
+	end
+	if not drag.moved then
+		if finger.done then
+			drag = nil
+		end
+		return
+	end
+	if finger.done then
+		return drop()
+	end
+	follow_finger()
+	hover()
+end
+
+-- Unread servers, counted from what Discord knows of their channels.
+local TEXT_TYPES = { [0] = true, [2] = true, [5] = true, [10] = true, [11] = true, [12] = true, [13] = true }
+
+local fn each_channel(server_id, visit)
+	local after
+	repeat
+		local rows = astral.discord.stored_scan("channels", server_id, 200, after)
+		for rows as row do
+			local channel = row.value
+			if TEXT_TYPES[channel.type] and (channel.flags or 0) & HIDDEN_CHANNEL == 0 then
+				visit(channel)
+			end
+		end
+		local last = rows[#rows]?.key
+		local is_done = #rows < 200 or last == after
+		after = last
+	until is_done
+end
+
+local fn count(server_id)
+	local found = { mentions = 0, unread = false }
+	each_channel(server_id, fn(channel)
+		local state = astral.discord.read_state(channel.id)
+		if state then
+			found.mentions += state.mention_count
+			found.unread = found.unread or (state.unread and not astral.discord.muted(channel.id))
+		end
+	end)
+	local known = counts[server_id]
+	counts[server_id] = found
+	return not known or known.mentions != found.mentions or known.unread != found.unread
+end
+
+local waiting = {}
+local is_counting = false
+
+local fn count_waiting()
+	if is_counting then
+		return
+	end
+	is_counting = true
+	astral.async(fn()
+		astral.sleep(300)
+		local is_changed = false
+		while next(waiting) do
+			local id = next(waiting)
+			waiting[id] = nil
+			is_changed = count(id) or is_changed
+			astral.task.yield()
+		end
+		is_counting = false
+		if is_changed then
+			changed()
+		end
+	end)
+end
+
+local fn recount(channel_id)
+	local id = astral.discord.channel_guild(channel_id)
+	if id then
+		waiting[id] = true
+		count_waiting()
+	elseif channels:get(channel_id) then
+		changed()
+	end
+end
+
+local fn recount_all()
+	for servers:all() as row do
+		waiting[row.id] = true
+	end
+	count_waiting()
+end
+
+local fn mark_all_read()
+	astral.async(fn()
+		local states = {}
+		local fn note(channel_id)
+			local state = astral.discord.read_state(channel_id)
+			if state?.last_message_id and (state.unread or state.mention_count > 0) then
+				states[#states + 1] = { channel_id = channel_id, message_id = state.last_message_id, read_state_type = 0 }
+			end
+		end
+		for channels:all() as row do
+			note(row.id)
+		end
+		for servers:all() as row do
+			each_channel(row.id, |channel| -> note(channel.id))
+			astral.task.yield()
+		end
+		for first = 1, #states, 100 do
+			local batch = table.move(states, first, math.min(first + 99, #states), 1, {})
+			local response = astral.await(astral.discord.request, { method = "POST", path = "/read-states/ack-bulk", body = { read_states = batch } })
+			if not response.ok then
+				return failed("MARK_FAILED")
+			end
+			for batch as state do
+				astral.gateway.dispatch(astral.DispatchType.MessageAck, {
+					channel_id = state.channel_id,
+					message_id = state.message_id,
+					version = astral.time.now_ms() // 1000,
+					mention_count = 0,
+					flags = 0,
+				})
+			end
+		end
+		recount_all()
+	end)
+end
+
+-- Fingers on the dock, and on the handle of the open drawer.
+local touch
+
+local fn dock_item(x)
+	local dock = nodes.size.dock
+	local step = dock.item + DOCK_GAP
+	local slot = (x - DOCK_PADDING / 2 + DOCK_GAP / 2) // step
+	if slot < 0 then
+		return nil
+	end
+	if slot >= dock.slots then
+		return slot == dock.slots and "messages" or "expand"
+	end
+	if not has_carousel(dock, nodes.servers) then
+		return nodes.servers[slot + 1]
+	end
+	return nodes.servers[(slot - math.floor(offset / step + 0.5)) % #nodes.servers + 1]
+end
+
+local fn tap_dock(x, y)
+	if y < HANDLE_HEIGHT - 4 then
+		return set_open(true)
+	end
+	local item = dock_item(x)
+	if item == "expand" then
+		set_open(true)
+	elseif item == "messages" then
+		ui.filter = ALL
+		show_view(DMS)
+		set_open(true)
+	elseif item then
+		open_item(item.kind, item.id)
+	end
+end
+
+local fn hold_dock()
+	local held = touch
+	return astral.time.after(HOLD_MS, fn()
+		if touch == held and not held.mode then
+			local item = dock_item(held.x)
+			if type(item) == "table" then
+				held.mode = "menu"
+				open_menu(item.kind, item.id)
+			end
+		end
+	end)
+end
+
+local fn choose_mode(across, down)
+	if math.abs(across) > math.abs(down) then
+		return touch.is_dock and has_carousel(nodes.size.dock, nodes.servers) and "carousel" or "none"
+	end
+	if touch.is_dock and down > 0 then
+		return settings.pullToMarkRead and "pull" or "none"
+	end
+	return "lift"
+end
+
+local fn is_soft()
+	return settings.softDockGestures and touch.is_dock
+end
+
+local fn touch_of(finger, is_dock)
+	return {
+		is_dock = is_dock,
+		x = finger.x,
+		y = finger.y,
+		last_x = finger.x,
+		last_y = finger.y,
+		time = finger.time,
+		speed = { 0, 0 },
+		position = position,
+		offset = offset,
+	}
+end
+
+local fn finger_moved(finger)
+	local across, down = finger.x - touch.x, finger.y - touch.y
+	local distance = nodes.size.distance
+	if not touch.mode then
+		if math.max(math.abs(across), math.abs(down)) < SLOP then
+			return
+		end
+		touch.mode = choose_mode(across, down)
+		touch.from_x, touch.from_y = finger.x, finger.y
+	end
+	across, down = finger.x - touch.from_x, finger.y - touch.from_y
+	if finger.time > touch.time then
+		local share = 1000 / (finger.time - touch.time)
+		touch.speed = { (finger.x - touch.last_x) * share, (finger.y - touch.last_y) * share }
+		touch.time, touch.last_x, touch.last_y = finger.time, finger.x, finger.y
+	end
+	if touch.mode == "lift" then
+		local target = clamp(touch.position + down, 0, distance)
+		if is_soft() then
+			local progress = math.min(1, math.max(0, -down) / (distance * 0.25))
+			target = distance - distance * 0.125 * (1 - (1 - progress) ^ 2)
+		end
+		place_at(target)
+	elseif touch.mode == "pull" then
+		place_at(distance + math.min(math.max(1, nodes.size.rest - 8), math.max(0, down) * 0.75))
+	elseif touch.mode == "carousel" then
+		offset = touch.offset + across
+		place_carousel()
+	end
+end
+
+local fn finger_lifted(finger)
+	local held, distance = touch, nodes.size.distance
+	local speed = finger.time - held.time < 80 and held.speed or { 0, 0 }
+	if held.mode == "lift" then
+		local is_open = position < distance / 2
+		if is_soft() then
+			is_open = held.from_y - finger.y > distance * 0.25
+		elseif math.abs(speed[2]) > FLING then
+			is_open = speed[2] < 0
+		end
+		set_open(is_open)
+	elseif held.mode == "pull" then
+		local is_flat = position >= distance + math.max(1, nodes.size.rest - 8)
+		place_at(distance, SUBTLE)
+		if is_flat then
+			haptic()
+			mark_all_read()
+		end
+	elseif held.mode == "carousel" then
+		local step = nodes.size.dock.item + DOCK_GAP
+		offset = math.floor((offset + speed[1] / 4) / step + 0.5) * step
+		place_carousel(SUBTLE)
+	elseif not held.mode then
+		if held.is_dock then
+			tap_dock(held.x, held.y)
+		else
+			set_open(false)
+		end
+	end
+end
+
+-- A finger going down from the top of a list closes the drawer. Others turn the page, scroll or hold an item.
+local swipe
+local swiped_at = 0
+
+local fn swipe_mode(across, down)
+	local scope = ui.view == DMS and DMS or ui.folder or SERVERS
+	return not drag and down > math.abs(across) and is_at_top(scope) and "pull" or "none"
+end
+
+local fn set_pulling(is_pulling)
+	ui.pulling = is_pulling
+	draw()
+end
+
+local fn swiped(touches)
+	for touches as finger do
+		if finger.finger != 1 then
+			continue
+		end
+		if finger.phase == "down" then
+			swipe = { x = finger.x, y = finger.y, touch = touch_of(finger, false) }
+		elseif swipe and finger.phase == "move" then
+			local across, down = finger.x - swipe.x, finger.y - swipe.y
+			if not swipe.mode and math.max(math.abs(across), math.abs(down)) >= SLOP then
+				swipe.mode = swipe_mode(across, down)
+				if swipe.mode == "pull" then
+					touch = swipe.touch
+					set_pulling(true)
+				end
+			end
+			if swipe.mode == "pull" then
+				finger_moved(finger)
+			end
+		elseif swipe then
+			if swipe.mode == "pull" then
+				ui.pulling = false
+				finger_lifted(finger)
+				touch = nil
+			end
+			if swipe.mode then
+				swiped_at = astral.time.now_ms()
+			end
+			swipe = nil
+		end
+	end
+end
+
+local fn touched(is_dock, touches)
+	for touches as finger do
+		if finger.finger == 1 then
+			if finger.phase == "down" then
+				touch = touch_of(finger, is_dock)
+				touch.hold = is_dock and hold_dock() or nil
+			elseif touch then
+				if finger.phase == "move" then
+					finger_moved(finger)
+				else
+					finger_lifted(finger)
+					if touch?.hold then
+						astral.time.cancel(touch.hold)
+					end
+					touch = nil
+				end
+			end
+		end
+	end
+end
+
+local ACTIONS = {
+	dock = fn(touches)
+		if type(touches) == "table" then
+			touched(true, touches)
+		else
+			set_open(true)
+		end
+	end,
+	grip = fn(touches)
+		if type(touches) == "table" then
+			touched(false, touches)
+		else
+			set_open(false)
+		end
+	end,
+	pages = fn(touches)
+		if type(touches) == "table" then
+			swiped(touches)
+		end
+	end,
+	messages = fn()
+		ui.filter = ALL
+		show_view(DMS)
+		set_open(true)
+	end,
+	expand = || -> set_open(true),
+	back = || -> show_folder(nil),
+	create = create,
+	unfocus = || -> unfocus(),
+	renaming = fn()
+		ui.renaming = true
+		draw()
+	end,
+	rename = rename,
+	layout = fn()
+		local other = layout_of(ui.view) == GRID and LIST or GRID
+		if ui.view == DMS then
+			astral.storage.set("dmLayout", other)
+		else
+			astral.storage.set("dmLayout", layout_of(DMS))
+			astral.storage.set("layout", other)
+		end
+		place_lists()
+		draw()
+	end,
+	search = fn(text)
+		ui.query = text
+		draw()
+	end,
+	searched = || -> nil,
+	turned = page_turned,
+}
+
+local NAMED = {
+	open = open_item,
+	menu = open_menu,
+	view = show_view,
+	filter = fn(filter)
+		ui.filter = filter
+		draw()
+	end,
+	drag = dragged,
+	scrolled = scrolled,
+	act = act,
+}
+
+pressed = fn(action, value)
+	local plain_action = ACTIONS[action]
+	if plain_action then
+		return plain_action(value)
+	end
+	for name, run in NAMED do
+		local first, second = astral.names.read(action, name)
+		if first != nil then
+			-- The finger that moved across the lists lifts from an item, which is no tap.
+			if name == "open" and (swipe?.mode != nil or astral.time.now_ms() - swiped_at < AFTER_SWIPE_MS) then
+				return
+			end
+			if name == "drag" then
+				return run(first, second, value)
+			end
+			return run(first, second or value)
+		end
+	end
+end
+
+local fn load_people()
+	astral.discord.request({ path = "/users/@me/channels" }, fn(response)
+		if not response.ok then
+			return
+		end
+		for response.json as channel do
+			people[channel.id] = {}
+			for index, user in ipairs(channel.recipients or {}) do
+				people[channel.id][index] = user.id
+			end
+		end
+		changed()
+	end)
+end
+
+folders = kept("folders")
+draw()
+
+astral.ui.patch(MESSAGES_ROW, fn(node)
+	nodes.messages_row = node.node
+	return nil
+end)
+astral.ui.patch(YOU_BAR, fn()
+	if astral.ui.theme(YOU_BAR).scheme != nodes.scheme then
+		changed()
+	end
+	return nil
+end)
+astral.ui.patch(HOME, fn(node)
+	if node.node != nodes.home then
+		nodes.home = node.node
+		astral.time.after(0, fn()
+			if not region then
+				draw()
+			end
+			if region then
+				settle()
+			end
+		end)
+	end
+	return nil
+end)
+
+astral.events.on(astral.Event.Gateway, fn(event)
+	recount(event.data.channel_id)
+end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageAck })
+astral.events.on(astral.Event.Gateway, load_folders, { astral.DispatchType.UserSettingsProtoUpdate })
+astral.events.on(astral.Event.AppearanceChange, changed)
+astral.events.on(astral.Event.MessagesVisible, fn(event)
+	local id = event.channel_id
+	if id == selected.channel then
+		return
+	end
+	local server_id = astral.discord.channel_guild(id)
+	selected = { channel = id, server = server_id }
+	if server_id then
+		local visited = kept("channels")
+		visited[server_id] = id
+		keep("channels", visited)
+	end
+	changed()
+end)
+astral.events.on(astral.Event.ScreenChange, fn()
+	draw()
+	if region then
+		settle()
+	end
+end)
+for { "animateAvatars", "preferFriendNicknames", "carousel" } as key do
+	astral.settings.on_change(key, fn()
+		draw()
+		if region then
+			settle()
+		end
+	end)
+end
+
+-- Without `discord.api` there are no folders, and the names of DMs only once Discord tells them.
+local fn load()
+	pcall(load_folders)
+	pcall(load_people)
+	astral.time.after(1000, recount_all)
+end
+
+astral.events.on(astral.Event.Gateway, load, { astral.DispatchType.Ready })
+load()

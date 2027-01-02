@@ -1,0 +1,413 @@
+page, width)
+	local is_on = ui.view == page
+	return view({
+		width = width,
+		height = 44,
+		justify = astral.Justify.Center,
+		align = astral.Align.Center,
+		action = astral.names.make("view", page),
+		label = text,
+		children = {
+			words(text, 14, is_on and tokens.TEXT_DEFAULT or tokens.TEXT_MUTED, { weight = 600 }),
+			view({ width = width - 24, height = 3, radius = 2, margin = { 0, 8, 0, 0 }, background = is_on and tokens.TEXT_BRAND or CLEAR }),
+		},
+	})
+end
+
+local fn header(size, folder)
+	local is_grid = layout_of(ui.view) == GRID
+	local width = size.dock.width - 24 - 88
+	local children
+	if folder and ui.view == SERVERS then
+		local title = ui.renaming
+				and {
+					type = astral.InsertNodeType.Input,
+					key = $"rename:{folder.id}",
+					width = width - 44,
+					height = 40,
+					size = 20,
+					color = tokens.TEXT_DEFAULT,
+					value = folder.name or "",
+					placeholder = t("FOLDER_NAME"),
+					action = "rename",
+				}
+			or view({
+				width = width - 44,
+				height = 40,
+				justify = astral.Justify.Center,
+				action = "renaming",
+				label = t("RENAME", { name = folder.name or t("FOLDER") }),
+				children = { words(folder.name or t("FOLDER"), 20, tokens.TEXT_DEFAULT, { weight = 700 }) },
+			})
+		children = { button("ic_mana_arrow_small_left", t("BACK"), "back", 30), title }
+	else
+		children = { tab(t("SERVERS"), SERVERS, width / 2), tab(t("DIRECT_MESSAGES"), DMS, width / 2) }
+	end
+	with(children, button(is_grid and "ic_mana_list_view" or "ic_mana_grid_square", t(is_grid and "LIST_VIEW" or "GRID_VIEW"), "layout"))
+	with(children, button("ic_mana_plus_large", t(ui.view == SERVERS and "CREATE_SERVER" or "CREATE_MESSAGE"), "create"))
+	return view({
+		key = "header",
+		row = true,
+		align = astral.Align.Center,
+		width = size.dock.width,
+		height = HEADER_HEIGHT,
+		padding = { 12, 0, 12, 0 },
+		children = children,
+	})
+end
+
+local fn drawer_face(size, items, messages, folder)
+	local height = size.page - SEARCH_HEIGHT
+	local fn page(name, list, scope)
+		return phoenix({ reveal = ui.view == name and turned or nil }, {
+			key = $"page:{name}",
+			width = size.dock.width,
+			height = size.page,
+			fixed = true,
+			children = {
+				search_row(name, size),
+				view({
+					width = size.dock.width,
+					height = height,
+					children = { item_list(name, filtered(list), size, scope, height) },
+				}),
+			},
+		})
+	end
+	-- Hidden until `place_at` shows it, also when Discord draws its screen anew.
+	return phoenix({ opacity = 0, pointerEvents = ui.expanded and "auto" or "none", clip = true }, {
+		key = "drawer",
+		absolute = true,
+		margin = { 0, HANDLE_HEIGHT, 0, 0 },
+		width = size.dock.width,
+		height = size.drawer - HANDLE_HEIGHT,
+		children = {
+			header(size, folder),
+			-- Without this an empty part of a list dims everything while a finger is on it.
+			phoenix({ pressFeedback = "none" }, {
+				key = "pages",
+				watch = true,
+				action = "pages",
+				label = t(ui.view == SERVERS and "SERVERS" or "DIRECT_MESSAGES"),
+				width = size.dock.width,
+				height = size.page,
+				-- Discord's own swipe to the chat leaves a finger on a list that goes sideways alone.
+				children = { {
+					type = astral.InsertNodeType.Native,
+					kind = "hscroll",
+					key = "pager",
+					props = { paging = true, scrollIndicator = false, bounces = true, alwaysBounce = true },
+					scroll_action = "turned",
+					width = size.dock.width,
+					height = size.page,
+					children = { view({
+						row = true,
+						align = astral.Align.Start,
+						width = size.dock.width * 2,
+						height = size.page,
+						children = {
+							page(SERVERS, folder?.children or items, folder?.id or SERVERS),
+							page(DMS, messages, DMS),
+						},
+					}) },
+				} },
+			}),
+		},
+	})
+end
+
+local fn grip(size)
+	return view({
+		key = "grip",
+		absolute = true,
+		width = size.dock.width,
+		height = GRIP_HEIGHT,
+		align = astral.Align.Center,
+		touch = true,
+		action = "grip",
+		label = t("COLLAPSE"),
+		children = { view({ width = 38, height = 5, radius = 3, margin = { 0, 6, 0, 0 }, background = tokens.TEXT_MUTED }) },
+	})
+end
+
+local fn preview()
+	if not drag?.moved then
+		return nil
+	end
+	local place = drag.place
+	local face = item_face(drag.source, place, false)
+	face.key = "preview"
+	face.absolute = true
+	face.radius = place.columns == 1 and 14 or 20
+	face.background = tokens.BACKGROUND_SECONDARY_ALT
+	return phoenix({ pointerEvents = "none", borderWidth = 1, borderColor = tokens.BORDER_SUBTLE }, face)
+end
+
+local fn exit_target(size)
+	if not (drag?.moved and drag.source.folder and ui.folder) then
+		return nil
+	end
+	return view({
+		key = "exit",
+		absolute = true,
+		margin = { size.screen.width / 2 - 28, size.top + size.room - 80, 0, 0 },
+		width = 56,
+		height = 56,
+		radius = 28,
+		background = tokens.BACKGROUND_SECONDARY_ALT,
+		justify = astral.Justify.Center,
+		align = astral.Align.Center,
+		label = t("MOVE_OUT"),
+		children = { icon("ic_mana_undo", 32, drag.outside and tokens.TEXT_BRAND or tokens.TEXT_DEFAULT) },
+	})
+end
+
+local fn tree()
+	local size = sizes()
+	if not size then
+		return nil
+	end
+	local theme = astral.ui.theme(YOU_BAR)
+	tokens, nodes.scheme = theme.tokens, theme.scheme
+	local items, messages = server_nodes(), message_nodes()
+	nodes.servers, nodes.messages, nodes.size = items, messages, size
+	local folder = folder_of(items, ui.folder)
+	local panel = phoenix({ borderWidth = 1, borderColor = tokens.BORDER_SUBTLE, clip = true }, {
+		key = "panel",
+		absolute = true,
+		margin = { 0, size.room - size.rest, 0, 0 },
+		width = size.dock.width,
+		height = size.drawer,
+		radius = { RADIUS, RADIUS, 0, 0 },
+		background = tokens.BACKGROUND_BASE_LOWEST,
+		children = { drawer_face(size, items, messages, folder), grip(size), dock_face(size, items, messages) },
+	})
+	return phoenix({ pointerEvents = "box-none" }, {
+		key = "root",
+		absolute = true,
+		width = size.screen.width,
+		height = size.top + size.room,
+		children = {
+			phoenix({ pointerEvents = "box-none", clip = true }, {
+				absolute = true,
+				margin = { size.left, size.top, 0, 0 },
+				width = size.dock.width,
+				height = size.room,
+				radius = { 0, 0, RADIUS, RADIUS },
+				children = { panel },
+			}),
+			preview(),
+			exit_target(size),
+		},
+	})
+end
+
+-- The server list makes room for the channels, which end above the dock.
+local fn widen()
+	astral.ui.patch({ id = MESSAGES_ROW, path = "^^^^" }, { hidden = true })
+	astral.ui.patch({ id = PANEL, path = "^^" }, { margin = 0, padding = { 0, nodes.size.top, 0, nodes.size.rest } })
+	astral.ui.patch({ id = PANEL, path = "^" }, { radius = 0, padding = 0, border_width = 0 })
+	astral.ui.patch(PANEL, { radius = 0 })
+	-- A theme's gradient, which starts at the corner of the screen and not of the channels.
+	astral.ui.patch({ id = PANEL, path = ">>" }, fn(node)
+		local backdrop = node.node and astral.ui.node(node.node)
+		return backdrop and #backdrop.children == 0 and { margin = { 0, -nodes.size.top, 0, 0 } } or nil
+	end)
+end
+
+local pressed
+
+local fn draw()
+	is_due = false
+	local drawn = tree()
+	if not drawn then
+		return
+	end
+	if region then
+		region:update(drawn)
+	else
+		region = astral.ui.region(HOME, drawn, { on_press = |action, value| -> pressed(action, value) })
+		position = nodes.size.distance
+		widen()
+	end
+end
+
+-- Has Discord draw the rows of every server, also those far down its list.
+local fn draw_rows()
+	local ids = {}
+	for servers:all() as row do
+		ids[#ids + 1] = row.id
+	end
+	table.sort(ids)
+	local known = table.concat(ids, " ")
+	if known != nodes.rows then
+		nodes.rows = known
+		astral.ui.order_rows(SERVER_ROW, ids)
+	end
+end
+
+-- How it moves.
+local fn move(key, values, spring, is_now)
+	local node = region and region:node(key)
+	return node != nil and astral.ui.animate(node, values, spring, is_now and values or nil)
+end
+
+local fn place_at(target, spring)
+	local distance = nodes.size.distance
+	local is_now = spring == nil or astral.ui.screen().reduced_motion == true
+	position = target
+	local is_moved = move("panel", { translate_y = target - distance }, spring or QUICK, is_now)
+	local folded = clamp(target / distance, 0, 1)
+	move("dock", { opacity = folded }, spring or QUICK, is_now)
+	move("drawer", { opacity = 1 - folded }, spring or QUICK, is_now)
+	return is_moved
+end
+
+local fn turn_page(is_animated)
+	turned = { seq = turned.seq + 1, animated = is_animated and not astral.ui.screen().reduced_motion }
+end
+
+local fn carousel_length()
+	return #nodes.servers * (nodes.size.dock.item + DOCK_GAP)
+end
+
+-- Icons past either end come back in at the other one, and fade while they do.
+local fn place_carousel(spring)
+	local dock = nodes.size.dock
+	if not has_carousel(dock, nodes.servers) then
+		for nodes.is_round and nodes.servers or {} as item do
+			move($"dock:{item.id}", { translate_x = 0, opacity = 1 }, QUICK, true)
+		end
+		nodes.is_round, offset = false, 0
+		return
+	end
+	nodes.is_round = true
+	local step, length = dock.item + DOCK_GAP, carousel_length()
+	for index, item in ipairs(nodes.servers) do
+		local left = (offset + index * step) % length - step
+		local is_seen = left > -step and left < dock.slots * step
+		local opacity = is_seen and clamp(math.min((left + step) / step, (dock.slots * step - left) / step), 0, 1) or 0
+		local target = { translate_x = is_seen and left or dock.width, opacity = opacity }
+		move($"dock:{item.id}", target, spring or QUICK, spring == nil or not is_seen)
+	end
+end
+
+changed = fn()
+	if not is_due and not drag then
+		is_due = true
+		astral.time.after(0, fn()
+			draw()
+			draw_rows()
+			if region and (settings.carousel or nodes.is_round) then
+				astral.time.after(SETTLE_MS, || -> place_carousel())
+			end
+		end)
+	end
+end
+
+-- The region is on screen a frame after it was drawn, and nothing moves before.
+local fn settle(spring, attempt)
+	if not place_at(ui.expanded and 0 or nodes.size.distance, spring) then
+		local tries = attempt or 1
+		if tries < MOST_TRIES then
+			astral.time.after(SETTLE_MS * tries, || -> settle(spring, tries + 1))
+		end
+		return
+	end
+	place_carousel(spring)
+end
+
+-- Puts the lists where the person left them, also those Discord drew anew or that were still loading.
+local fn place_lists()
+	starts = {}
+	placed += 1
+end
+
+local fn save()
+	astral.storage.set("session", { view = ui.view, folder = ui.folder, offsets = kept_scrolls })
+end
+
+local fn scrolled(scope, place)
+	local was_at_top = is_at_top(scope)
+	scrolls[scope] = place.offset
+	if ui.expanded and ui.query == "" and ui.filter == ALL then
+		kept_scrolls[scope] = math.max(0, place.offset)
+		if place.done then
+			save()
+		end
+	end
+	if was_at_top != is_at_top(scope) then
+		draw()
+	end
+end
+
+local fn set_open(is_open)
+	if ui.expanded != is_open then
+		haptic()
+	end
+	if is_open then
+		-- Discord may have drawn its screen anew since the page was last shown.
+		turn_page(false)
+		place_lists()
+	else
+		ui.query, ui.renaming = "", false
+		ui.search += 1
+	end
+	ui.expanded = is_open
+	draw()
+	place_at(is_open and 0 or nodes.size.distance, settings.softDockGestures and not is_open and BOUNCE or SUBTLE)
+end
+
+local fn show_view(name, is_swiped)
+	if ui.view != name then
+		ui.view, ui.query, ui.renaming = name, "", false
+		ui.search += 1
+	end
+	if not is_swiped then
+		turn_page(ui.expanded)
+	end
+	save()
+	draw()
+end
+
+-- A list that goes sideways does not tell when it rests, so a page counts once it comes near its place.
+local fn page_turned(place)
+	local name = place.offset < place.viewport / 2 and SERVERS or DMS
+	local left = math.abs(place.offset - (name == DMS and place.viewport or 0))
+	local is_nearing = name != nearing.page or left < nearing.left
+	nearing.page, nearing.left = name, left
+	if ui.expanded and ui.view != name and is_nearing and left <= PAGE_SLOP then
+		show_view(name, true)
+	end
+end
+
+-- A folder comes in from below, and the servers come back from above.
+local fn show_folder(id)
+	ui.folder, ui.renaming = id, false
+	save()
+	place_lists()
+	draw()
+	local from = id and FOLDER_SHIFT or -FOLDER_SHIFT
+	local node = region and region:node(list_key(SERVERS, id or SERVERS))
+	if node and not astral.ui.screen().reduced_motion then
+		astral.ui.animate(node, { translate_y = 0, opacity = 1 }, SUBTLE, { translate_y = from, opacity = 0 })
+	end
+end
+
+-- Discord's own server list stays where it is, out of sight, and opens servers and their menus.
+local fn rail_rows()
+	local row = nodes.messages_row and astral.ui.node(nodes.messages_row)
+	local list = row?.parent and astral.ui.node(row.parent)
+	local rows = {}
+	for place, id in ipairs(list?.children or {}) do
+		local node = astral.ui.node(id)
+		if node?.identifier then
+			rows[node.identifier] = place - 1
+		end
+	end
+	return list, rows
+end
+
+local fn send_row(event, identifier)
+	local list, rows = rail_rows()
+	local index = rows[id

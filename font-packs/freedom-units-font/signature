@@ -1,0 +1,7 @@
+signature = "OaYJ+YNDVWjIy86cdKUqBSntj1RsY5dV5Upy1XHDyhr2acEPOyEqO+79bh1lHdmOx0lrTTzccAGSCh6M1BTJDg=="
+
+[files]
+"fonts/Rye-Regular.ttf" = "b7edee5e615ae1b6b07e9d030c1309152bf3672a0e8a2a46293e273730f5adba"
+"fonts/ZillaSlab-Medium.ttf" = "04328e442f8c079a8c57e2cc3d06d1a2792bd34c377160c11de26cf149e3960b"
+"fonts/ZillaSlab-SemiBold.ttf" = "c337e1d25bffc555988958ba3b9cf02264a5af60ecd0e8d7a2432566f014f453"
+"manifest.toml" = "e4b5c714b309cddcc42158dd3da235d3fd7011afe6570663a868e153fb754661"

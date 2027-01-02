@@ -1,0 +1,4 @@
+MESSAGES = "Poruke"
+MESSAGES_SUBTITLE = "Briše poruke bez potvrde."
+EMBEDS = "Ugrađeni sadržaj"
+EMBEDS_SUBTITLE = "Briše ugrađeni sadržaj bez potvrde."

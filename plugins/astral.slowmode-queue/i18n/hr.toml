@@ -1,0 +1,3 @@
+CANCEL = "Odustani"
+WAITING = "Slanje za {seconds} s, kad završi spori način"
+TOO_LONG = "Spori način završava {time}. Nakon toga ponovno pošalji poruku."

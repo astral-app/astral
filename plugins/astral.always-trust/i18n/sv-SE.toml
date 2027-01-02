@@ -1,0 +1,4 @@
+DOMAIN = "Lita på alla länkar"
+DOMAIN_SUBTITLE = "Öppnar länkar till okända webbplatser utan att fråga först"
+FILE = "Lita på alla nedladdningar"
+FILE_SUBTITLE = "Laddar ner filer som Discord flaggar utan varningen"

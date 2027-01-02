@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Wiadomości prywatne"
+DIRECT_MESSAGES_SUBTITLE = "Wibruje też przy każdej nowej wiadomości prywatnej lub grupowej."
+OPEN_CHANNEL = "Na otwartym kanale"
+OPEN_CHANNEL_SUBTITLE = "Wibruje też przy wiadomościach na kanale, który przeglądasz."
+STRENGTH = "Siła"
+STRENGTH_HEAVY = "Mocna"
+STRENGTH_LIGHT = "Lekka"
+STRENGTH_MEDIUM = "Średnia"

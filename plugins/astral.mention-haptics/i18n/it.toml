@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Messaggi diretti"
+DIRECT_MESSAGES_SUBTITLE = "Vibra anche per ogni nuovo messaggio in un MD o MD di gruppo."
+OPEN_CHANNEL = "Nel canale aperto"
+OPEN_CHANNEL_SUBTITLE = "Vibra anche per i messaggi nel canale che stai guardando."
+STRENGTH = "Intensità"
+STRENGTH_HEAVY = "Forte"
+STRENGTH_LIGHT = "Leggera"
+STRENGTH_MEDIUM = "Media"

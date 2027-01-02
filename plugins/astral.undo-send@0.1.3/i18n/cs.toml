@@ -1,0 +1,6 @@
+SECONDS = "Doba čekání v sekundách"
+SECONDS_SUBTITLE = "Jak dlouho každá zpráva čeká před odesláním. Do té doby ji můžeš vrátit."
+SENDING = "Odešle se za {seconds} s"
+UNDO = "Vrátit"
+COPIED_INSTEAD = "Text se nemohl vrátit do svého chatu, proto byl zkopírován."
+FILES_AGAIN = "Připoj soubory znovu. Vrácení obnoví jen text."

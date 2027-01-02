@@ -1,0 +1,6 @@
+SECONDS = "Bekleme süresi (saniye)"
+SECONDS_SUBTITLE = "Her mesajın gönderilmeden önce ne kadar beklediği. O zamana kadar geri alabilirsin."
+SENDING = "{seconds} sn içinde gönderiliyor"
+UNDO = "Geri al"
+COPIED_INSTEAD = "Metin kendi sohbetine geri dönemedi, bu yüzden kopyalandı."
+FILES_AGAIN = "Dosyaları yeniden ekle. Geri alma yalnızca metni getirir."

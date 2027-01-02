@@ -1,0 +1,11 @@
+id = "astral.live-markdown"
+name = "Live Markdown"
+description = "Styles Discord markdown and shows custom emoji as you type in the message composer."
+version = "0.0.2"
+icon = "TextIcon"
+main = "main.lua"
+permissions = ["discord.guilds", "ui.composer"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

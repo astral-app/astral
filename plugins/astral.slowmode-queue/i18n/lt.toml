@@ -1,0 +1,3 @@
+CANCEL = "Atšaukti"
+WAITING = "Siunčiama po {seconds} s, kai baigsis lėtasis režimas"
+TOO_LONG = "Lėtasis režimas baigsis {time}. Po to išsiųsk žinutę dar kartą."

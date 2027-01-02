@@ -1,0 +1,217 @@
+lete_seconds)
+	local headers = {}
+	for name, header in pairs(type(request.headers) == "table" and request.headers or {}) do
+		local lower = tostring(name):lower()
+		if lower ~= REASON_HEADER and lower ~= "content-length" then
+			headers[lower] = header
+		end
+	end
+	reason = trim(reason or "")
+	if reason ~= "" then
+		headers[REASON_HEADER] = url_encode(shortened(reason))
+	end
+	local changes = { headers = headers }
+	if delete_seconds ~= nil then
+		local body = decode_body(request.body)
+		if body then
+			body.delete_message_days = nil
+			body.delete_message_seconds = delete_seconds
+			changes.body = astral.json.encode(body)
+			headers["content-type"] = headers["content-type"] or "application/json"
+		end
+	end
+	return changes
+end
+
+local fn discord_reason(request)
+	local headers = type(request.headers) == "table" and request.headers or {}
+	local encoded = headers[REASON_HEADER]
+	if type(encoded) ~= "string" or encoded == "" then
+		return nil
+	end
+	return url_decode(encoded)
+end
+
+local fn target_label(request)
+	local user_id = request.path:match(BAN_PATH)
+	if user_id then
+		local user = astral.discord.user(user_id)
+		local name = type(user) == "table" and (user.global_name or user.username) or nil
+		return t("BANNING_USER", { name = name or user_id })
+	end
+	local body = decode_body(request.body)
+	local ids = body?.user_ids
+	if type(ids) == "table" and #ids > 0 then
+		return t("BANNING_MEMBERS", { count = #ids })
+	end
+	return nil
+end
+
+local fn reason_row(index, reason)
+	local lines = { build.text(reason.text, { bold = true }) }
+	if reason.delete_seconds ~= nil then
+		lines[2] = build.text(t("DELETES", { duration = duration_label(reason.delete_seconds) }), {
+			size = 13,
+			color = astral.SheetColor.Muted,
+		})
+	end
+	return build.row({
+		action = "pick:" .. index,
+		background = 0x1FFFFFFF,
+		radius = 12,
+		padding = 12,
+	}, { build.column({ spacing = 2, grow = true }, lines) })
+end
+
+local fn custom_input_items(draft)
+	return {
+		build.input("custom", {
+			key = "custom",
+			value = draft,
+			placeholder = t("CUSTOM_PLACEHOLDER"),
+			change_action = "draft",
+		}),
+		build.button(t("USE_CUSTOM"), "custom_button", { style = astral.ButtonStyle.Danger, disabled = trim(draft) == "" }),
+	}
+end
+
+-- Discord's own ban screen: reasons as tappable chips above "Reason for Ban"
+--
+-- Inserts only match accessibility ids, and Discord's ban screen has none we know. So a text
+-- patch finds the "Reason for Ban" label, the view tree is walked up to the nearest ancestor
+-- with an id, and an insert is registered there with the child path back down to the label's
+-- container. The selector is saved so later ban screens get the chips straight away.
+
+local LABEL_SELECTORS = {
+	{ text_suffix = "Reason for Ban", string = "FORM_LABEL_REASON_BAN" },
+	{ text_suffix = "Reason for ban" },
+}
+local ANCHOR_KEY = "ban_screen_anchor"
+local MAX_ANCHOR_DEPTH = 12
+local MAX_CHIPS = 8
+local PICK_TTL_MS = 10 * 60 * 1000
+local ANSWER_TTL_MS = 9 * 60 * 1000
+local CANCELLED_STATUS = 400
+local CHIP_BACKGROUND = 0x1FFFFFFF
+local CHIP_SELECTED = 0xFF5865F2
+local CHIP_SUBTITLE = 0xB3FFFFFF
+
+local label_node = nil
+local picked = nil
+local registered = {}
+local discovery_log = t("DIAG_NOT_SEEN")
+
+local fn label_alive()
+	return label_node ~= nil and astral.ui.node(label_node) ~= nil
+end
+
+local fn picked_reason()
+	if picked and astral.time.now_ms() - picked.at < PICK_TTL_MS then
+		return picked.reason
+	end
+	picked = nil
+	return nil
+end
+
+local fn chip(index, reason, selected)
+	local children = {
+		{
+			type = astral.InsertNodeType.Text,
+			text = reason.text,
+			bold = true,
+			size = 15,
+			color = selected and 0xFFFFFFFF or "text",
+		},
+	}
+	if reason.delete_seconds ~= nil then
+		children[2] = {
+			type = astral.InsertNodeType.Text,
+			text = t("DELETES", { duration = duration_label(reason.delete_seconds) }),
+			size = 12,
+			color = selected and CHIP_SUBTITLE or "text",
+		}
+	end
+	return {
+		type = astral.InsertNodeType.View,
+		fill = true,
+		background = selected and CHIP_SELECTED or CHIP_BACKGROUND,
+		radius = 10,
+		padding = 10,
+		margin = 3,
+		-- No ":" here: astral builds a tap id as "astral.tap.<n>:<action>:<key>" and splits on it.
+		action = "chip_" .. index,
+		label = reason.text,
+		children = children,
+	}
+end
+
+local fn build_chips()
+	if not label_alive() then
+		return nil
+	end
+	local reasons = filled_reasons()
+	if #reasons == 0 then
+		return nil
+	end
+	local current = picked_reason()
+	local children = {
+		{ type = astral.InsertNodeType.Text, text = t("NATIVE_HEADER"), size = 13, color = "text" },
+	}
+	for index = 1, math.min(#reasons, MAX_CHIPS) do
+		local reason = reasons[index]
+		children[#children + 1] = chip(index, reason, current ~= nil and current.text == reason.text)
+	end
+	children[#children + 1] = {
+		type = astral.InsertNodeType.Text,
+		text = current and t("NATIVE_PICKED_HINT") or t("NATIVE_HINT"),
+		size = 12,
+		color = "text",
+	}
+	return {
+		type = astral.InsertNodeType.View,
+		position = astral.InsertPosition.Start,
+		fill = true,
+		padding = 4,
+		children = children,
+	}
+end
+
+local fn on_chip(_node, action)
+	local index = math.tointeger(tonumber(tostring(action):match("^chip_(%d+)$") or ""))
+	local reason = index and filled_reasons()[index] or nil
+	if not reason then
+		return
+	end
+	local current = picked_reason()
+	if current and current.text == reason.text then
+		picked = nil
+	else
+		picked = { reason = reason, at = astral.time.now_ms() }
+	end
+	astral.ui.refresh()
+end
+
+local fn register_anchor(anchor)
+	if type(anchor) ~= "table" or type(anchor.id) ~= "string" or anchor.id == "" then
+		return
+	end
+	local path = type(anchor.path) == "string" and anchor.path or ""
+	local key = anchor.id .. "|" .. path
+	if registered[key] then
+		return
+	end
+	registered[key] = true
+	astral.ui.insert({ id = anchor.id, path = path ~= "" and path or nil }, build_chips, on_chip)
+end
+
+local fn child_position(parent, child_id)
+	for position, id in ipairs(parent.children or {}) do
+		if id == child_id then
+			return position
+		end
+	end
+	return nil
+end
+
+local fn describe(node, depth)
+	return string.rep("  ", dep

@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Botão de favoritos"
+SHOW_FAVORITES_SUBTITLE = "Uma estrela na barra Você que abre os seus canais favoritos."
+SHOW_SETTINGS = "Botão de configurações"
+SHOW_SETTINGS_SUBTITLE = "Uma engrenagem na barra Você que abre as configurações de usuário."
+FAVORITES = "Favoritos"
+SETTINGS = "Configurações"

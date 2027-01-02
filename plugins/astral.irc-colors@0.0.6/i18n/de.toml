@@ -1,0 +1,8 @@
+LIGHTNESS = "Helligkeit"
+SATURATION = "Sättigung"
+SEED = "Startwert"
+SEED_SUBTITLE = "Jeder Text hier mischt die Farben aller Nutzer neu."
+ONLY_WITHOUT_COLOR = "Nur Nutzer ohne Rollenfarbe"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Mitglieder mit einer farbigen Rolle behalten deren Farbe."
+ONLY_IN_DMS = "Nur in DMs"
+ONLY_IN_DMS_SUBTITLE = "Lässt Nutzernamen auf Servern unverändert."

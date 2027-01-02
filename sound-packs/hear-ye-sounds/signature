@@ -1,0 +1,18 @@
+signature = "atAFul6gLCmkQp1my+F2E3IMdYakhIixV6L/4tS+qdnEtlS8yuR1SbpurnoFB3W6JUoyyoVMKYnrSZF6u2okCA=="
+
+[files]
+"manifest.toml" = "4ef3a66f241b61fa18ff5c738cb2ec6fadd69b30c7c974db45ade91438b99259"
+"sounds/call_ringing.m4a" = "29a73b4b6160e6e68e375d07ef2199ae553d6d62484bd9d20087de5c329f4dcd"
+"sounds/deafen.m4a" = "d9dc3f36de957d2c05fc3a2f8550f3a86438e42fef05f437a261b0702446261d"
+"sounds/disconnect.m4a" = "68c1efb060dc0039d0a4e6df0cea749e0cbc520c31f06218dabb587411a8db53"
+"sounds/message1.m4a" = "dc02b47deac1c2e54506d26650d474ee6ca555287b8c2fddc1adfbf78df3bf13"
+"sounds/mute.m4a" = "ca8cc0b0efed55cb9cadec603fc990db195ba5a0d50ae2e63d3a4ba6d327b100"
+"sounds/ptt_start.m4a" = "bbe001599bde23688d9a9ce8663f152252f31cf9418dfff4d94f9ec02a334bb8"
+"sounds/ptt_stop.m4a" = "ca237c28a8f04f521b44c9782885e7227335564eb57c9660890c3d86b4339056"
+"sounds/stream_ended.m4a" = "502d97b44168e42083b0f0acd94886b0aee52ea0d02cd119345bf7d66f299df2"
+"sounds/stream_started.m4a" = "13390ff2d982fb424ccd025140a285ddf3398947d3698aeef290d3c2fefc24c7"
+"sounds/undeafen.m4a" = "4a4e4cbfb36c3220b99d233a946ce89b13cf1dd8bb566f42ae45ca533c5495ec"
+"sounds/unmute.m4a" = "e1a9045ef9bf681f446a037e0267c898daa66604759bdc00a4021128d7cdc7d0"
+"sounds/user_join.m4a" = "570aa9dd7975d4275d9beaaf178dc03660d64bce0c8b257ec84118df6b476836"
+"sounds/user_leave.m4a" = "85880149745ddf4dff2b0cfa5ea26960ead96d7b8bf41b917c73c005d6b204d7"
+"sounds/user_moved.m4a" = "1c419b1569bfe31a71679b452d60cd66fc8bbd4149e82ceb23ab05a98a8222b8"

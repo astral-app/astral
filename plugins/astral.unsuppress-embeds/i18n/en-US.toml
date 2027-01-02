@@ -1,0 +1,3 @@
+CHANGE_FAILED = "{action} failed: {reason}"
+CHANGE_REFUSED = "Discord refused the change."
+UNSUPPRESS_EMBEDS = "Unsuppress Embeds"

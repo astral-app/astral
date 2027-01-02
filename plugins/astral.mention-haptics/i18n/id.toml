@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Pesan langsung"
+DIRECT_MESSAGES_SUBTITLE = "Juga bergetar untuk setiap pesan baru di DM atau DM grup."
+OPEN_CHANNEL = "Di kanal yang terbuka"
+OPEN_CHANNEL_SUBTITLE = "Juga bergetar untuk pesan di kanal yang sedang kamu lihat."
+STRENGTH = "Kekuatan"
+STRENGTH_HEAVY = "Kuat"
+STRENGTH_LIGHT = "Ringan"
+STRENGTH_MEDIUM = "Sedang"

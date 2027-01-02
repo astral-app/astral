@@ -1,0 +1,10 @@
+id = "aurora-veil"
+name = "Aurora Veil"
+description = "Soft curtains of light that sway behind your chats in your theme's colours."
+version = "0.0.1"
+speed = 0.6
+opacity = 0.5
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

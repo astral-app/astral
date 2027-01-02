@@ -1,0 +1,7 @@
+SERVICE = "Открывать музыку в"
+SERVICE_SUBTITLE = "Ссылки на песни и альбомы из других сервисов открывают здесь поиск той же музыки."
+SPOTIFY = "Spotify"
+APPLE_MUSIC = "Apple Music"
+YOUTUBE_MUSIC = "YouTube Music"
+DEEZER = "Deezer"
+TIDAL = "Tidal"

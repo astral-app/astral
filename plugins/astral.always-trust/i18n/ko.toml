@@ -1,0 +1,4 @@
+DOMAIN = "모든 링크 신뢰"
+DOMAIN_SUBTITLE = "알 수 없는 사이트의 링크를 묻지 않고 열어요"
+FILE = "모든 다운로드 신뢰"
+FILE_SUBTITLE = "Discord가 표시한 파일을 경고 없이 다운로드해요"

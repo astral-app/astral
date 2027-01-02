@@ -1,0 +1,25 @@
+id = "astral.fake-nitro"
+name = "Fake Nitro"
+description = "Sends emojis and stickers you can't use as links, shows other people's as real ones, and unlocks Nitro themes and app icons on this device."
+version = "0.0.4"
+min_api_version = "0.37.0"
+icon = "NitroWheelIcon"
+main = "main.lua"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.messages",
+	"discord.permissions",
+	"discord.settings",
+	"events.gateway",
+	"messages.local",
+	"net.discord",
+	"ui.composer",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.navigate",
+]
+
+[[authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"

@@ -1,0 +1,4 @@
+EMOJIS = "Sembunyikan emoji yang tidak bisa dipakai"
+EMOJIS_SUBTITLE = "Menghilangkan emoji yang tidak bisa kamu kirim dari pemilih emoji."
+STICKERS = "Sembunyikan stiker yang tidak bisa dipakai"
+STICKERS_SUBTITLE = "Menghilangkan stiker yang tidak bisa kamu kirim di kanal ini dari pemilih stiker."

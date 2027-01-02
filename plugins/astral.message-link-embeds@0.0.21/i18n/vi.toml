@@ -1,0 +1,3 @@
+APP = "APP"
+TODAY_AT = "Hôm nay lúc {time}"
+YESTERDAY_AT = "Hôm qua lúc {time}"

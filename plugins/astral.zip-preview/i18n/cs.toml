@@ -1,0 +1,6 @@
+PREVIEW_FILE = "Zobrazit soubory v {name}"
+LOADING = "Načítání…"
+LOAD_FAILED = "Tento soubor se nepodařilo načíst."
+NOT_A_ZIP = "Tento soubor není čitelný archiv ZIP."
+EMPTY_ZIP = "Tento archiv je prázdný."
+FILE_COUNT = "{count, plural, one {# soubor} few {# soubory} many {# souboru} other {# souborů}}"

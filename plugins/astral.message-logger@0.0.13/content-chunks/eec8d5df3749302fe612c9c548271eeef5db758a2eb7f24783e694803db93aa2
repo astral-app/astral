@@ -1,0 +1,125 @@
+ter()
+		end
+		return nil
+	end
+	if not setting("logDeletes", true) then
+		return nil
+	end
+	if event.type == astral.DispatchType.MessageDelete then
+		if dismissed[data.id] then
+			dismissed[data.id] = nil
+			return nil
+		end
+		if not on_delete(data.channel_id, data.id) then
+			return nil
+		end
+		save()
+		astral.ui.refresh()
+		return false
+	end
+	local kept = astral.json.array()
+	for _, id in ipairs(data.ids or {}) do
+		if not on_delete(data.channel_id, id) then
+			kept[#kept + 1] = id
+		end
+	end
+	save()
+	astral.ui.refresh()
+	if #kept == 0 then
+		return false
+	end
+	data.ids = kept
+	return data
+end, {
+	astral.DispatchType.Ready,
+	astral.DispatchType.MessageCreate,
+	astral.DispatchType.MessageDelete,
+	astral.DispatchType.MessageDeleteBulk,
+	astral.DispatchType.MessageUpdate,
+	astral.DispatchType.ChannelDelete,
+	astral.DispatchType.ThreadDelete,
+})
+
+local fn edited_label()
+	local custom = tostring(setting("editedText", "") or ""):match("^%s*(.-)%s*$")
+	return custom != "" and ($" {custom}") or t("EDITED_SUFFIX")
+end
+
+local fn edit_text(entry)
+	return type(entry) == "table" and tostring(entry.text or "") or tostring(entry or "")
+end
+
+local fn has_list(text)
+	for line in tostring(text or ""):gmatch("[^\n]+") do
+		if line:match("^%s*[-*+]%s+%S") or line:match("^%s*%d+[.)]%s+%S") then
+			return true
+		end
+	end
+	return false
+end
+
+local fn inline_history(edits, context)
+	if not edits or not setting("inlineEdits", true) then
+		return nil
+	end
+	for _, entry in ipairs(edits) do
+		if has_list(edit_text(entry)) then
+			return nil
+		end
+	end
+	local latest = recent[context.message_id]
+		or (context.channel_id and message_of(context.channel_id, context.message_id))
+	return not has_list(latest and latest.content) and edits or nil
+end
+
+astral.ui.text_transform(fn(spans, context)
+	local id = context.message_id
+	local deleted = log.deleted[id]
+	local edits = inline_history(log.edits[id], context)
+	local attachments = log.attachments[id]
+	if not deleted and not edits and not attachments then
+		return nil
+	end
+	local out = {}
+	for _, previous in ipairs(edits or {}) do
+		out[#out + 1] = { text = edit_text(previous), color = EDITED, strike = true }
+		out[#out + 1] = { text = $"{edited_label()}\n", color = EDITED, scale = 0.8 }
+	end
+	for _, span in ipairs(spans) do
+		if deleted and setting("redText", true) and not span._raw then
+			span.color = DELETED
+		end
+		out[#out + 1] = span
+	end
+	for _, name in ipairs(attachments or {}) do
+		out[#out + 1] = { text = "\n" .. t("DELETED_ATTACHMENT_PREFIX") .. name, color = DELETED, scale = 0.9 }
+	end
+	if deleted and setting("deletedMarker", true) then
+		out[#out + 1] = { text = "\n" .. t("MESSAGE_DELETED"), color = EDITED, scale = 0.8 }
+	end
+	return out
+end)
+
+astral.ui.patch("message-row", fn(node)
+	if not node.message_id or not log.deleted[node.message_id] or not setting("deletedHighlight", false) then
+		return nil
+	end
+	return { background = setting("highlightBackground", HIGHLIGHT) }
+end)
+
+astral.ui.insert("message-row", fn(node)
+	if not node.message_id or not log.deleted[node.message_id] or not setting("deletedHighlight", false) then
+		return nil
+	end
+	return {
+		type = astral.InsertNodeType.View,
+		absolute = true,
+		position = astral.InsertPosition.Start,
+		width = BAR_WIDTH,
+		fill_height = true,
+		background = setting("highlightBar", HIGHLIGHT_BAR),
+	}
+end)
+
+local fn forget(id)
+	log.delet

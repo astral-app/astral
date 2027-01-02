@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Favoritknapp"
+SHOW_FAVORITES_SUBTITLE = "En stjärna i Du-fältet som öppnar dina favoritkanaler."
+SHOW_SETTINGS = "Inställningsknapp"
+SHOW_SETTINGS_SUBTITLE = "Ett kugghjul i Du-fältet som öppnar Användarinställningar."
+FAVORITES = "Favoriter"
+SETTINGS = "Inställningar"

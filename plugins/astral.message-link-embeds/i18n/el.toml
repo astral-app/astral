@@ -1,0 +1,3 @@
+APP = "APP"
+TODAY_AT = "Σήμερα στις {time}"
+YESTERDAY_AT = "Χθες στις {time}"

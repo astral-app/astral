@@ -1,0 +1,504 @@
+local t = astral.i18n.t
+local pickers = require("lib.ignore-pickers")
+local kept_messages = require("lib.kept-messages")
+local log_store = require("lib.log-store")
+
+local MAXIMUM_ENTRIES = 500
+local MAXIMUM_EDITS = 5
+local MAXIMUM_RECENT = 500
+local MAXIMUM_CHANNELS = 100
+local DELETED = 0xFFF23F43
+local EDITED = 0xFF949BA4
+local HIGHLIGHT = "#26F23F43"
+local HIGHLIGHT_BAR = "#F23F43"
+local BAR_WIDTH = 2
+local LISTED_MESSAGES = 100
+local DISCORD_EPOCH_MS = 1420070400000
+local REDRAW_DELAY_MS = 300
+local waiting_redraws = {}
+
+local fn redraw(id)
+	astral.ui.refresh({ message = id })
+end
+
+local fn redraw_later(id)
+	if waiting_redraws[id] then
+		return
+	end
+	waiting_redraws[id] = true
+	astral.time.after(REDRAW_DELAY_MS, fn()
+		waiting_redraws[id] = nil
+		redraw(id)
+	end)
+end
+
+local logging = astral.settings.section(t("LOGGING"))
+logging:switch("logDeletes", t("LOG_DELETES"), true, t("LOG_DELETES_SUBTITLE"))
+logging:switch("logEdits", t("LOG_EDITS"), true, t("LOG_EDITS_SUBTITLE"))
+logging:switch("logDeletedAttachments", t("LOG_DELETED_ATTACHMENTS"), true, t("LOG_DELETED_ATTACHMENTS_SUBTITLE"))
+logging:switch("logDeletedChannels", t("LOG_DELETED_CHANNELS"), true, t("LOG_DELETED_CHANNELS_SUBTITLE"))
+logging:switch("persistLog", t("PERSIST_LOG"), true, t("PERSIST_LOG_SUBTITLE"))
+
+local deleted_section = astral.settings.section(t("DELETED_MESSAGES"))
+deleted_section:switch("redText", t("RED_TEXT"), true, t("RED_TEXT_SUBTITLE"))
+deleted_section:switch("deletedMarker", t("DELETED_MARKER"), true, t("DELETED_MARKER_SUBTITLE"))
+deleted_section:switch("deletedHighlight", t("DELETED_HIGHLIGHT"), false, t("DELETED_HIGHLIGHT_SUBTITLE"))
+deleted_section:color("highlightBackground", t("HIGHLIGHT_BACKGROUND"), HIGHLIGHT)
+deleted_section:color("highlightBar", t("HIGHLIGHT_BAR"), HIGHLIGHT_BAR)
+
+local edited_section = astral.settings.section(t("EDITED_MESSAGES"))
+edited_section:switch("inlineEdits", t("INLINE_EDITS"), true, t("INLINE_EDITS_SUBTITLE"))
+edited_section:text("editedText", t("EDITED_TEXT"), "", { subtitle = t("EDITED_TEXT_SUBTITLE"), max_length = 64 })
+
+local preferences = astral.settings.section(t("PREFERENCES"))
+preferences:switch("ignoreBots", t("IGNORE_BOTS"), true, t("IGNORE_BOTS_SUBTITLE"))
+preferences:switch("ignoreSelf", t("IGNORE_SELF"), false, t("IGNORE_SELF_SUBTITLE"))
+preferences:button("ignoreUsersPicker", t("IGNORE_USERS"), pickers.open_users, { subtitle = t("IGNORE_USERS_SUBTITLE") })
+preferences:button(
+	"ignoreChannelsPicker",
+	t("IGNORE_CHANNELS"),
+	pickers.open_channels,
+	{ subtitle = t("IGNORE_CHANNELS_SUBTITLE") }
+)
+preferences:button("ignoreGuildsPicker", t("IGNORE_GUILDS"), pickers.open_guilds, { subtitle = t("IGNORE_GUILDS_SUBTITLE") })
+
+local fn empty_log()
+	return { deleted = {}, edits = {}, attachments = {}, messages = {}, order = {} }
+end
+
+local log = empty_log()
+local evicted = {}
+local deleted_channels = {}
+local dismissed = {}
+local recent, recent_order = {}, {}
+local current_user
+
+local fn setting(key, fallback)
+	local value = astral.settings.get(key, fallback)
+	if value == nil then
+		return fallback
+	end
+	return value
+end
+
+local fn id_listed(key, id)
+	if not id then
+		return false
+	end
+	for entry in tostring(setting(key, "") or ""):gmatch("%d+") do
+		if entry == id then
+			return true
+		end
+	end
+	return false
+end
+
+local fn uploaded(attachment)
+	local url = type(attachment.url) == "string" and attachment.url or ""
+	return url == "" or url:match("^https://[%w%.]*discord[%w]*%.[%w]+/") != nil
+end
+
+local fn attachment_names(attachments)
+	local names = {}
+	for _, attachment in ipairs(type(attachments) == "table" and attachments or {}) do
+		if type(attachment) == "table" and type(attachment.id) == "string" and uploaded(attachment) then
+			names[attachment.id] = tostring(attachment.filename or attachment.id)
+		end
+	end
+	return names
+end
+
+local fn remember_recent(data)
+	if type(data.id) != "string" or type(data.author) != "table" then
+		return
+	end
+	if not recent[data.id] then
+		recent_order[#recent_order + 1] = data.id
+		while #recent_order > MAXIMUM_RECENT do
+			recent[table.remove(recent_order, 1)] = nil
+		end
+	end
+	recent[data.id] = {
+		author = data.author,
+		content = data.content,
+		channel_id = data.channel_id,
+		attachments = data.attachments,
+		record = kept_messages.record(data, data.channel_id),
+	}
+end
+
+local fn message_of(channel, id)
+	return astral.discord.message(channel, id) or recent[id]
+end
+
+local fn is_logged(id)
+	return log.deleted[id] != nil or log.edits[id] != nil or log.attachments[id] != nil
+end
+
+local fn forget(id)
+	log.deleted[id] = nil
+	log.edits[id] = nil
+	log.attachments[id] = nil
+	log.messages[id] = nil
+end
+
+local fn entry_of(id)
+	return {
+		deleted = log.deleted[id],
+		edits = log.edits[id],
+		attachments = log.attachments[id],
+		message = log.messages[id],
+	}
+end
+
+local fn save(ids)
+	local entries, forgotten = {}, evicted
+	evicted = {}
+	if not setting("persistLog", true) then
+		return false
+	end
+	for _, id in ipairs(ids) do
+		if is_logged(id) then
+			entries[#entries + 1] = { id = id, entry = entry_of(id) }
+		else
+			forgotten[#forgotten + 1] = id
+		end
+	end
+	return log_store.save(entries, forgotten)
+end
+
+local fn load_older_log()
+	local saved = astral.storage.get("log")
+	if type(saved) != "table" then
+		return
+	end
+	for _, id in ipairs(saved.order or {}) do
+		log.deleted[id] = saved.deleted and saved.deleted[id]
+		log.edits[id] = saved.edits and saved.edits[id]
+		log.attachments[id] = saved.attachments and saved.attachments[id]
+		log.order[#log.order + 1] = id
+	end
+	if save(log.order) then
+		astral.storage.set("log", nil)
+	end
+end
+
+local fn load()
+	if not setting("persistLog", true) then
+		return
+	end
+	for _, saved in ipairs(log_store.load()) do
+		log.deleted[saved.id] = saved.entry.deleted
+		log.edits[saved.id] = saved.entry.edits
+		log.attachments[saved.id] = saved.entry.attachments
+		log.messages[saved.id] = saved.entry.message
+		log.order[#log.order + 1] = saved.id
+	end
+	load_older_log()
+	local channels = astral.storage.get("deleted_channels")
+	deleted_channels = type(channels) == "table" and channels or {}
+end
+
+local fn track(id)
+	if is_logged(id) then
+		return
+	end
+	log.order[#log.order + 1] = id
+	while #log.order > MAXIMUM_ENTRIES do
+		local oldest = table.remove(log.order, 1)
+		forget(oldest)
+		evicted[#evicted + 1] = oldest
+	end
+end
+
+local fn ignored(message, channel)
+	if not message or not message.author then
+		return true
+	end
+	if setting("ignoreBots", true) and message.author.bot then
+		return true
+	end
+	if setting("ignoreSelf", false) and message.author.id == current_user then
+		return true
+	end
+	if id_listed("ignoreUsers", message.author.id) or id_listed("ignoreChannels", channel) then
+		return true
+	end
+	return id_listed("ignoreGuilds", channel and astral.discord.channel_guild(channel))
+end
+
+local fn record_of(channel, id)
+	return kept_messages.record(astral.discord.raw_message(channel, id), channel) or recent[id]?.record
+end
+
+local fn on_delete(channel, id)
+	if ignored(message_of(channel, id), channel) then
+		return false
+	end
+	track(id)
+	log.deleted[id] = true
+	log.messages[id] = record_of(channel, id)
+	return true
+end
+
+local fn note_removed_attachments(data, message)
+	if not setting("logDeletedAttachments", true) or type(data.attachments) != "table" then
+		return false
+	end
+	local now = attachment_names(data.attachments)
+	local removed = log.attachments[data.id] or {}
+	local found = false
+	for id, name in attachment_names(message?.attachments) do
+		if not now[id] then
+			removed[#removed + 1] = name
+			found = true
+		end
+	end
+	if found then
+		track(data.id)
+		log.attachments[data.id] = removed
+	end
+	return found
+end
+
+local fn on_update(data)
+	local message = message_of(data.channel_id, data.id)
+	if ignored(message, data.channel_id) then
+		return false
+	end
+	local noted = note_removed_attachments(data, message)
+	if recent[data.id] and type(data.attachments) == "table" then
+		recent[data.id].attachments = data.attachments
+	end
+	if type(data.content) != "string" then
+		return noted
+	end
+	local previous = message?.content
+	if recent[data.id] then
+		recent[data.id].content = data.content
+		if recent[data.id].record then
+			recent[data.id].record.content = data.content
+		end
+	end
+	if type(previous) != "string" or previous == data.content then
+		return noted
+	end
+	track(data.id)
+	local edits = log.edits[data.id] or {}
+	edits[#edits + 1] = { text = previous, at = astral.time.now_ms() }
+	while #edits > MAXIMUM_EDITS do
+		table.remove(edits, 1)
+	end
+	log.edits[data.id] = edits
+	return true
+end
+
+local fn on_channel_delete(data)
+	if not setting("logDeletedChannels", true) or type(data.id) != "string" or not data.guild_id then
+		return
+	end
+	table.insert(deleted_channels, 1, {
+		id = data.id,
+		name = tostring(data.name or data.id),
+		parent = data.parent_id,
+		thread = data.type == 10 or data.type == 11 or data.type == 12,
+		at = astral.time.now_ms(),
+	})
+	while #deleted_channels > MAXIMUM_CHANNELS do
+		table.remove(deleted_channels)
+	end
+	astral.storage.set("deleted_channels", deleted_channels)
+end
+
+astral.events.on(astral.Event.Gateway, fn(event)
+	local data = event.data
+	if event.type == astral.DispatchType.Ready then
+		current_user = type(data.user) == "table" and data.user.id or nil
+		return nil
+	end
+	if event.type == astral.DispatchType.MessageCreate then
+		remember_recent(data)
+		return nil
+	end
+	if event.type == astral.DispatchType.ChannelDelete or event.type == astral.DispatchType.ThreadDelete then
+		on_channel_delete(data)
+		return nil
+	end
+	if event.type == astral.DispatchType.MessageUpdate then
+		if setting("logEdits", true) and on_update(data) then
+			save({ data.id })
+			redraw(data.id)
+			redraw_later(data.id)
+		end
+		return nil
+	end
+	if not setting("logDeletes", true) then
+		return nil
+	end
+	if event.type == astral.DispatchType.MessageDelete then
+		if dismissed[data.id] then
+			dismissed[data.id] = nil
+			return nil
+		end
+		if not on_delete(data.channel_id, data.id) then
+			return nil
+		end
+		save({ data.id })
+		redraw(data.id)
+		return false
+	end
+	local ids = data.ids or {}
+	local kept, logged = astral.json.array(), {}
+	for _, id in ipairs(ids) do
+		if on_delete(data.channel_id, id) then
+			logged[#logged + 1] = id
+		else
+			kept[#kept + 1] = id
+		end
+	end
+	if #kept == #ids then
+		return nil
+	end
+	save(logged)
+	for _, id in ipairs(logged) do
+		redraw(id)
+	end
+	if #kept == 0 then
+		return false
+	end
+	data.ids = kept
+	return data
+end, {
+	astral.DispatchType.Ready,
+	astral.DispatchType.MessageCreate,
+	astral.DispatchType.MessageDelete,
+	astral.DispatchType.MessageDeleteBulk,
+	astral.DispatchType.MessageUpdate,
+	astral.DispatchType.ChannelDelete,
+	astral.DispatchType.ThreadDelete,
+})
+
+local fn edited_label()
+	local custom = tostring(setting("editedText", "") or ""):match("^%s*(.-)%s*$")
+	return custom != "" and ($" {custom}") or t("EDITED_SUFFIX")
+end
+
+local fn edit_text(entry)
+	return type(entry) == "table" and tostring(entry.text or "") or tostring(entry or "")
+end
+
+local fn has_list(text)
+	for line in tostring(text or ""):gmatch("[^\n]+") do
+		if line:match("^%s*[-*+]%s+%S") or line:match("^%s*%d+[.)]%s+%S") then
+			return true
+		end
+	end
+	return false
+end
+
+local fn inline_history(edits, context)
+	if not edits or not setting("inlineEdits", true) then
+		return nil
+	end
+	for _, entry in ipairs(edits) do
+		if has_list(edit_text(entry)) then
+			return nil
+		end
+	end
+	local latest = recent[context.message_id]
+		or (context.channel_id and message_of(context.channel_id, context.message_id))
+	return not has_list(latest?.content) and edits or nil
+end
+
+astral.ui.text_transform(fn(spans, context)
+	local id = context.message_id
+	local deleted = log.deleted[id]
+	local edits = inline_history(log.edits[id], context)
+	local attachments = log.attachments[id]
+	if not deleted and not edits and not attachments then
+		return nil
+	end
+	local out = {}
+	for _, previous in ipairs(edits or {}) do
+		out[#out + 1] = { text = edit_text(previous), color = EDITED, strike = true }
+		out[#out + 1] = { text = $"{edited_label()}\n", color = EDITED, scale = 0.8 }
+	end
+	for _, span in ipairs(spans) do
+		if deleted and setting("redText", true) and not span._raw then
+			span.color = DELETED
+		end
+		out[#out + 1] = span
+	end
+	for _, name in ipairs(attachments or {}) do
+		out[#out + 1] = { text = "\n" .. t("DELETED_ATTACHMENT_PREFIX") .. name, color = DELETED, scale = 0.9 }
+	end
+	if deleted and setting("deletedMarker", true) then
+		out[#out + 1] = { text = "\n" .. t("MESSAGE_DELETED"), color = EDITED, scale = 0.8 }
+	end
+	return out
+end)
+
+astral.ui.patch("message-row", fn(node)
+	if not node.message_id or not log.deleted[node.message_id] or not setting("deletedHighlight", false) then
+		return nil
+	end
+	return { background = setting("highlightBackground", HIGHLIGHT) }
+end)
+
+astral.ui.insert("message-row", fn(node)
+	if not node.message_id or not log.deleted[node.message_id] or not setting("deletedHighlight", false) then
+		return nil
+	end
+	return {
+		type = astral.InsertNodeType.View,
+		absolute = true,
+		position = astral.InsertPosition.Start,
+		width = BAR_WIDTH,
+		fill_height = true,
+		background = setting("highlightBar", HIGHLIGHT_BAR),
+	}
+end)
+
+local fn drop_from_order(id)
+	for index, logged in ipairs(log.order) do
+		if logged == id then
+			table.remove(log.order, index)
+			return
+		end
+	end
+end
+
+local fn dismiss(node)
+	local id = node.message_id
+	if not id or not log.deleted[id] then
+		return
+	end
+	forget(id)
+	drop_from_order(id)
+	dismissed[id] = true
+	save({ id })
+	astral.gateway.dispatch(astral.DispatchType.MessageDelete, { id = id, channel_id = node.channel_id })
+end
+
+local fn clear_history(node)
+	local id = node.message_id
+	if not id then
+		return
+	end
+	log.edits[id] = nil
+	log.attachments[id] = nil
+	if not is_logged(id) then
+		drop_from_order(id)
+	end
+	save({ id })
+	redraw(id)
+end
+
+local fn history_items(node)
+	local items = {}
+	for _, entry in ipairs(log.edits[node.message_id] or {}) do
+		local at = type(entry) == "table" and entry.at
+		local time = at and astral.time.iso(at, { local_time = true }) or "?"
+		items[#items + 1] = { type = astral.SheetItemType.Heading, text = t("BEFORE_EDIT", { time = time }) }
+		local text = edit_text(entry)
+		items[#items + 1] = { type = astral.S

@@ -1,0 +1,3 @@
+CANCEL = "Anuluj"
+WAITING = "Wysyłanie za {seconds} s, gdy skończy się tryb powolny"
+TOO_LONG = "Tryb powolny kończy się {time}. Potem wyślij wiadomość jeszcze raz."

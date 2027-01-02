@@ -1,0 +1,9 @@
+id = "campfire"
+name = "Campfire"
+description = "Soft bell chimes for messages, mute, deafen, push to talk, voice joins and streams."
+version = "0.0.1"
+volume = 0.8
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

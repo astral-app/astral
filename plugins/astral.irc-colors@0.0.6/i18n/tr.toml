@@ -1,0 +1,8 @@
+LIGHTNESS = "Parlaklık"
+SATURATION = "Doygunluk"
+SEED = "Başlangıç değeri"
+SEED_SUBTITLE = "Buraya yazılan herhangi bir metin herkesin rengini yeniden karıştırır."
+ONLY_WITHOUT_COLOR = "Yalnızca rol rengi olmayan kullanıcılar"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Renkli rolü olan üyeler rengini korur."
+ONLY_IN_DMS = "Yalnızca DM'lerde"
+ONLY_IN_DMS_SUBTITLE = "Sunuculardaki kullanıcı adlarına dokunmaz."

@@ -1,0 +1,7 @@
+SERVICE = "Atidaryti muziką su"
+SERVICE_SUBTITLE = "Kitų paslaugų dainų ir albumų nuorodos čia atidaro tos pačios muzikos paiešką."
+SPOTIFY = "Spotify"
+APPLE_MUSIC = "Apple Music"
+YOUTUBE_MUSIC = "YouTube Music"
+DEEZER = "Deezer"
+TIDAL = "Tidal"

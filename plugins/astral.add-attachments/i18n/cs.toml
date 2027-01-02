@@ -1,0 +1,7 @@
+ADD = "Přidat přílohu"
+ATTACHMENTS_ADDED = "Příloha přidána!"
+LIMIT_REACHED = "K této zprávě už nemůžeš přidat další přílohy."
+NOT_ADDED = "Přílohy se nepodařilo přidat."
+PICKER_FAILED = "Výběr médií selhal."
+UPLOADING = "Nahrávání, může to chvíli trvat..."
+UPLOAD_FAILED = "Přílohu se nepodařilo nahrát."

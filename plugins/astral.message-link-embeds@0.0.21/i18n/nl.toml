@@ -1,0 +1,3 @@
+APP = "APP"
+TODAY_AT = "Vandaag om {time}"
+YESTERDAY_AT = "Gisteren om {time}"

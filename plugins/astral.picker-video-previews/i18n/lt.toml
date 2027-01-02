@@ -1,0 +1,4 @@
+DOWNLOADING = "Atsisiunčiama…"
+PLAYBACK = "Atkūrimas"
+SOUND = "Leisti garsą"
+SOUND_SUBTITLE = "Peržiūros leidžiamos su garsu, o ne nutildytos."

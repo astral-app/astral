@@ -1,0 +1,6 @@
+KEEP_DOT = "Zachowaj kropkę statusu"
+KEEP_DOT_SUBTITLE = "Pokazuje kropkę Discorda oprócz pierścienia."
+THICKNESS = "Grubość pierścienia"
+THICKNESS_SUBTITLE = "Szerokość pierścienia wokół awatarów, w punktach."
+OFFLINE = "Pierścień dla użytkowników offline"
+OFFLINE_SUBTITLE = "Dodaje szary pierścień także użytkownikom offline i niewidocznym."

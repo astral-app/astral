@@ -1,0 +1,161 @@
+red may be older than a change we missed.
+	local previous = relationship_type(data.type)
+		or astral.discord.relationship(id)
+		or (existing and existing.type)
+	local name = (existing and existing.name) or user_name(data.user) or cached_user_name(id)
+	state.friends[id] = nil
+	note_live("friends", id, nil)
+	save_soon()
+	if by_self(id) then
+		return
+	end
+	local kind = removal_kind(previous)
+	if kind then
+		report(kind, id, name, false)
+	end
+end
+
+local fn on_guild_delete(data)
+	-- `unavailable` means an outage, not a removal.
+	if not data.id or data.unavailable then
+		return
+	end
+	local known = state.guilds[data.id]
+	local cached = astral.discord.guild(data.id)
+	local name = named(known) or (cached and cached.name)
+	state.guilds[data.id] = nil
+	note_live("guilds", data.id, nil)
+	save_soon()
+	if not by_self(data.id) and (known or cached) then
+		report(KIND.Guild, data.id, name, false)
+	end
+end
+
+local fn on_channel_upsert(data)
+	if data.id and data.type == GROUP_DM then
+		reported_groups[data.id] = nil
+		state.groups[data.id] = group_name(data) or named(state.groups[data.id]) or true
+		save_soon()
+	end
+end
+
+-- `certain` means the event itself says it was a group DM, even one READY never told us about.
+local fn removed_from_group(id, certain, name)
+	local known = state.groups[id]
+	if reported_groups[id] or (known == nil and not certain) then
+		return
+	end
+	reported_groups[id] = true
+	state.groups[id] = nil
+	save_soon()
+	if not by_self(id) then
+		report(KIND.Group, id, named(known) or name, false)
+	end
+end
+
+local HANDLERS = {
+	RELATIONSHIP_ADD = on_relationship_change,
+	RELATIONSHIP_UPDATE = on_relationship_change,
+	RELATIONSHIP_REMOVE = on_relationship_remove,
+	GUILD_DELETE = on_guild_delete,
+	CHANNEL_CREATE = on_channel_upsert,
+	CHANNEL_UPDATE = on_channel_upsert,
+	CHANNEL_DELETE = fn(data)
+		if data.id and (data.type == GROUP_DM or state.groups[data.id] != nil) then
+			removed_from_group(data.id, data.type == GROUP_DM, group_name(data))
+		end
+	end,
+	CHANNEL_RECIPIENT_REMOVE = fn(data)
+		local user = type(data.user) == "table" and data.user.id or data.user_id
+		if data.channel_id and user and user == (me or astral.discord.me()) then
+			removed_from_group(data.channel_id, true, nil)
+		end
+	end,
+}
+
+local event_types = {}
+for name in pairs(HANDLERS) do
+	event_types[#event_types + 1] = name
+end
+table.sort(event_types)
+
+astral.events.on(astral.Event.Gateway, fn(event)
+	local handler = HANDLERS[event.type]
+	if not handler or type(event.data) != "table" then
+		return nil
+	end
+	local current = astral.discord.me()
+	if loaded_for and current and current != loaded_for then
+		-- Another account signed in: these events aren't about the loaded one. Load the new one.
+		refresh()
+		return nil
+	end
+	handler(event.data)
+	return nil
+end, event_types)
+
+astral.events.on(astral.Event.AppBackground, fn()
+	in_background = true
+	if save_timer then
+		astral.time.cancel(save_timer)
+		save_now()
+	end
+end)
+
+astral.events.on(astral.Event.AppForeground, fn()
+	in_background = false
+	if astral.time.now_ms() - last_refresh >= REFRESH_THROTTLE_MS then
+		refresh()
+	end
+end)
+
+astral.time.after(REFRESH_RETRY_MS, refresh)
+
+-- History sheet --------------------------------------------------------------
+
+local fn history_items()
+	local entries = history()
+	local items = { { type = astral.SheetItemType.Text, text = t("HISTORY_SUBTITLE") } }
+	if #entries == 0 then
+		items[#items + 1] = { type = astral.SheetItemType.Text, text = t("HISTORY_EMPTY") }
+		return items, false
+	end
+	for _, entry in ipairs(entries) do
+		local keys = KIND_TEXT[entry.kind]
+		if keys then
+			local fallback = (entry.kind == KIND.Guild and t("UNKNOWN_SERVER"))
+				or (entry.kind == KIND.Group and t("UNKNOWN_GROUP"))
+				or t("UNKNOWN_USER")
+			local line = t(keys[2], { name = entry.name or fallback })
+			if entry.offline then
+				line = line .. " " .. t("OFFLINE_SUFFIX")
+			end
+			items[#items + 1] = { type = astral.SheetItemType.Heading, text = t(keys[1]) }
+			items[#items + 1] = {
+				type = astral.SheetItemType.Text,
+				text = line .. "\n" .. astral.time.iso(entry.at, { local_time = true }),
+			}
+		end
+	end
+	return items, true
+end
+
+local fn open_history()
+	local items, any = history_items()
+	local buttons = { { label = t("CLOSE"), action = "close" } }
+	if any then
+		table.insert(buttons, 1, { label = t("CLEAR"), action = "clear", style = astral.ButtonStyle.Danger })
+	end
+	items[#items + 1] = { type = astral.SheetItemType.Buttons, buttons = buttons }
+	local sheet
+	sheet = astral.ui.sheet({ title = t("HISTORY"), items = items, expanded = true }, fn(action)
+		if action == "clear" then
+			astral.storage.set(HISTORY_KEY, {})
+			sheet:close()
+		elseif action == "close" then
+			sheet:close()
+		end
+	end)
+end
+
+astral.settings.button("history", t("HISTORY"), open_history, { subtitle = t("HISTORY_SUBTITLE") })

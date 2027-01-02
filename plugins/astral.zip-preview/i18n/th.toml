@@ -1,0 +1,6 @@
+PREVIEW_FILE = "แสดงไฟล์ใน {name}"
+LOADING = "กำลังโหลด…"
+LOAD_FAILED = "โหลดไฟล์นี้ไม่ได้"
+NOT_A_ZIP = "ไฟล์นี้ไม่ใช่ไฟล์ ZIP ที่อ่านได้"
+EMPTY_ZIP = "ไฟล์ ZIP นี้ว่างเปล่า"
+FILE_COUNT = "{count, plural, other {# ไฟล์}}"

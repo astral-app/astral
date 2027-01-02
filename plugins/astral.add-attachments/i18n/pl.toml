@@ -1,0 +1,7 @@
+ADD = "Dodaj załącznik"
+ATTACHMENTS_ADDED = "Dodano załącznik!"
+LIMIT_REACHED = "Nie możesz dodać więcej załączników do tej wiadomości."
+NOT_ADDED = "Nie udało się dodać załączników."
+PICKER_FAILED = "Wybór multimediów nie zadziałał."
+UPLOADING = "Przesyłanie, to może chwilę potrwać..."
+UPLOAD_FAILED = "Nie udało się przesłać załącznika."

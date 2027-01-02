@@ -1,0 +1,8 @@
+LIGHTNESS = "Světlost"
+SATURATION = "Sytost"
+SEED = "Semínko"
+SEED_SUBTITLE = "Jakýkoli text zde znovu zamíchá barvy všech."
+ONLY_WITHOUT_COLOR = "Jen uživatelé bez barvy role"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Členové s barevnou rolí si její barvu ponechají."
+ONLY_IN_DMS = "Jen v přímých zprávách"
+ONLY_IN_DMS_SUBTITLE = "Uživatelská jména na serverech nechá být."

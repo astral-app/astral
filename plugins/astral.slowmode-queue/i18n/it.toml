@@ -1,0 +1,3 @@
+CANCEL = "Annulla"
+WAITING = "Invio tra {seconds} s, alla fine della modalità lenta"
+TOO_LONG = "La modalità lenta finisce il {time}. Invia di nuovo il messaggio dopo."

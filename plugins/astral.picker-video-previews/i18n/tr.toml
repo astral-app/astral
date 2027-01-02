@@ -1,0 +1,4 @@
+DOWNLOADING = "İndiriliyor…"
+PLAYBACK = "Oynatma"
+SOUND = "Sesi çal"
+SOUND_SUBTITLE = "Önizlemeler sessiz yerine sesli oynatılır."

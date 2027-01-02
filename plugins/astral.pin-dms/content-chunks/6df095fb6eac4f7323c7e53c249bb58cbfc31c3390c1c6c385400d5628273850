@@ -1,0 +1,144 @@
+annel do
+			pinned[#pinned + 1] = channel
+		end
+		sections[#sections + 1] = {
+			id = category.id,
+			name = category.name,
+			color = category.color,
+			collapsed = category.collapsed,
+			rows = matching(channels, |channel| -> positions[channel] != nil),
+		}
+	end
+	sections[#sections + 1] = {
+		id = DIRECT_MESSAGES,
+		name = t("DIRECT_MESSAGES"),
+		collapsed = is_collapsed(),
+		rows = matching(keys, |key| -> index_of(pinned, key) == nil),
+	}
+	return sections, pinned
+end
+
+-- A category has no row of its own in Discord's list, so its header is drawn in the first row that follows it.
+local fn place(sections)
+	local placed, waiting, last = {}, {}, nil
+	for sections as section do
+		waiting[#waiting + 1] = section.id
+		for section.rows as channel do
+			placed[channel] = { above = waiting, below = {}, hidden = section.collapsed }
+			waiting = {}
+			last = channel
+		end
+	end
+	if last then
+		placed[last].below = waiting
+	end
+	return placed
+end
+
+local fn arrange()
+	is_due = false
+	local keys = astral.ui.row_keys(ROW)
+	if #keys == 0 then
+		places = {}
+		return
+	end
+	local sections, pinned = sections_of(keys)
+	headers = {}
+	for sections as section do
+		headers[section.id] = section
+	end
+	places = place(sections)
+	astral.ui.order_rows(ROW, #pinned > 0 and pinned or ALL_ROWS)
+	astral.ui.refresh({ element = ROW })
+end
+
+local fn arrange_soon(delay)
+	if not is_due then
+		is_due = true
+		astral.time.after(delay, arrange)
+	end
+end
+
+local fn change(edit)
+	local list = categories()
+	edit(list)
+	astral.storage.set($"categories:{account()}", list)
+	arrange()
+end
+
+local fn toggle(id)
+	if id == DIRECT_MESSAGES then
+		astral.storage.set($"collapsed:{account()}", not is_collapsed())
+		arrange()
+		return
+	end
+	change(fn(list)
+		local category = find(list, id)
+		if category then
+			category.collapsed = not category.collapsed
+		end
+	end)
+end
+
+local fn shift(items, index, step)
+	local other = index and index + step
+	if other and items[index] and items[other] then
+		items[index], items[other] = items[other], items[index]
+	end
+end
+
+local fn section_height(id)
+	local section = headers[id]
+	local shown = section and not section.collapsed and #section.rows or 0
+	return HEADER_HEIGHT + math.min(shown, COUNTED_ROWS) * ROW_HEIGHT
+end
+
+-- Moves a held category past its neighbours, so that its header stays near the finger.
+local fn drag_category(id, drag)
+	if drag.done then
+		dragged = nil
+		arrange()
+		return
+	end
+	if dragged?.id != id then
+		dragged = { id = id, from = 0 }
+		astral.ui.haptic("medium")
+		arrange()
+		return
+	end
+	local list = categories()
+	local _, index = find(list, id)
+	local from, start = dragged.from, index
+	while index do
+		local distance = drag.offset - from
+		local step = distance < 0 and -1 or 1
+		local neighbour = list[index + step]
+		if not neighbour then
+			break
+		end
+		local height = section_height(neighbour.id)
+		if math.abs(distance) < height * CROSSED then
+			break
+		end
+		shift(list, index, step)
+		index += step
+		from += step * height
+	end
+	if index != start then
+		dragged.from = from
+		change(fn(changed)
+			table.move(list, 1, #list, 1, changed)
+		end)
+	end
+end
+
+local fn unpin(list, channel)
+	local category, index = category_of(list, channel)
+	if category then
+		table.remove(category.channels, index)
+	end
+end
+
+local fn pin(list, channel, id)
+	unpin(list, channel)
+	local category = find(li

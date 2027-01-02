@@ -1,0 +1,6 @@
+ATTACHMENTS = "Spoji s porukama s privicima"
+BURST = "Spajanje"
+SPACE = "Spoji razmakom"
+SPACE_SUBTITLE = "Umjesto novim redom"
+WINDOW = "Vrijeme za spajanje"
+WINDOW_SUBTITLE = "Sekunde nakon tvoje zadnje poruke u kojima se nove još spajaju s njom"

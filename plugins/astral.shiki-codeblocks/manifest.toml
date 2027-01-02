@@ -1,0 +1,21 @@
+id = "astral.shiki-codeblocks"
+name = "Shiki Codeblocks"
+description = "Highlights code blocks with VS Code-style syntax colors."
+version = "0.0.9"
+min_api_version = "0.43.0"
+icon = "TextIcon"
+main = "main.lua"
+permissions = [
+	"discord.messages",
+	"discord.messages.content",
+	"network",
+	"storage",
+	"ui.clipboard",
+	"ui.insert",
+	"ui.toasts",
+]
+network_hosts = ["*"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

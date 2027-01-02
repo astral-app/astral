@@ -1,0 +1,4 @@
+MESSAGES = "Wiadomości"
+MESSAGES_SUBTITLE = "Usuwa wiadomości bez potwierdzenia."
+EMBEDS = "Osadzenia"
+EMBEDS_SUBTITLE = "Usuwa osadzenia bez potwierdzenia."

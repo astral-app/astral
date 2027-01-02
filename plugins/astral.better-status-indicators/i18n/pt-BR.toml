@@ -1,0 +1,6 @@
+KEEP_DOT = "Manter o ponto de status"
+KEEP_DOT_SUBTITLE = "Mostra o ponto do Discord além do anel."
+THICKNESS = "Espessura do anel"
+THICKNESS_SUBTITLE = "A largura do anel em volta dos avatares, em pontos."
+OFFLINE = "Anel para usuários offline"
+OFFLINE_SUBTITLE = "Também coloca um anel cinza em usuários offline e invisíveis."

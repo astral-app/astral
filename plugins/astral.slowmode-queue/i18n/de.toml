@@ -1,0 +1,3 @@
+CANCEL = "Abbrechen"
+WAITING = "Wird in {seconds} s gesendet, wenn der Slowmode endet"
+TOO_LONG = "Der Slowmode endet am {time}. Sende deine Nachricht danach noch einmal."

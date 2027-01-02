@@ -1,0 +1,7 @@
+SERVICE = "음악을 열 서비스"
+SERVICE_SUBTITLE = "다른 서비스의 노래와 앨범 링크를 열면 여기에서 같은 음악을 검색해요."
+SPOTIFY = "Spotify"
+APPLE_MUSIC = "Apple Music"
+YOUTUBE_MUSIC = "YouTube Music"
+DEEZER = "Deezer"
+TIDAL = "Tidal"

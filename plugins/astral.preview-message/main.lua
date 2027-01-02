@@ -1,0 +1,219 @@
+local t = astral.i18n.t
+local emoji = require("lib.emoji")
+
+local EMPTY_CHECK_MS = 500
+local MEDIA_LIMIT = 10
+
+local current_user
+local composing = false
+local open_sheet
+
+local fn avatar_url(user)
+	return astral.discord.avatar_url(user, { size = 80 })
+end
+
+local fn avatar_decoration_url(user)
+	local asset = user.avatar_decoration_data?.asset
+	if type(asset) != "string" or not asset:match("^[%w_%-]+$") then
+		return nil
+	end
+	return astral.discord.image_url("decoration", { asset = asset }, { animated = true })
+end
+
+local fn guild_author(channel, id)
+	local guild_id = channel and astral.discord.channel_guild(channel)
+	if not guild_id then
+		return nil, nil
+	end
+	local guild = astral.discord.guild(guild_id)
+	local member = guild and astral.discord.member(guild_id, id)
+	return guild, member
+end
+
+local fn guild_badge_url(primary_guild)
+	local guild_id = primary_guild?.identity_guild_id
+	local badge = primary_guild?.badge
+	if
+		type(guild_id) != "string"
+		or not guild_id:match("^%d+$")
+		or type(badge) != "string"
+		or not badge:match("^[%w_%-]+$")
+	then
+		return nil
+	end
+	return astral.discord.image_url("server_tag", primary_guild)
+end
+
+local fn highest_role_color(guild, member)
+	local roles = guild?.roles or {}
+	local best_position, best_color = -1, nil
+	for _, id in ipairs(member?.roles or {}) do
+		local role = roles[id]
+		local color = role and tonumber(role.colors?.primary_color) or 0
+		if color == 0 and role then
+			color = tonumber(role.color) or 0
+		end
+		local position = role and tonumber(role.position) or -1
+		if color > 0 and position > best_position then
+			best_position, best_color = position, color
+		end
+	end
+	return best_color
+end
+
+local fn media_items(text)
+	local items = {}
+	local found = {}
+	for match in text:gmatch("https://[^%s<>]+") do
+		local address = match:gsub("[,%.%!%?;:]+$", "")
+		local path = address:match("^https://[^/?#]+([^?#]*)") or ""
+		local filename = path:match("([^/]+)$")
+		local extension = path:match("%.([%w]+)$")
+		extension = extension and extension:lower()
+		local kind
+		if
+			extension == "gif"
+			or extension == "png"
+			or extension == "jpg"
+			or extension == "jpeg"
+			or extension == "webp"
+			or extension == "avif"
+		then
+			kind = astral.SheetItemType.Image
+		elseif extension == "mp4" or extension == "m4v" or extension == "mov" or extension == "webm" then
+			kind = astral.SheetItemType.Video
+		elseif path:find("/attachments/", 1, true) then
+			kind = astral.SheetItemType.Attachment
+		end
+		if kind and not found[address] and #items < MEDIA_LIMIT then
+			found[address] = true
+			local item = { type = kind, url = address, filename = filename }
+			if kind == astral.SheetItemType.Image or kind == astral.SheetItemType.Video then
+				item.width = 240
+				item.height = 160
+				item.fit = "cover"
+			end
+			items[#items + 1] = item
+		end
+	end
+	return items
+end
+
+local fn preview_items(text, channel)
+	local id = astral.discord.me() or current_user
+	local user = id and astral.discord.user(id)
+	local guild, member
+	if id then
+		guild, member = guild_author(channel, id)
+	end
+	local nickname = member?.nick
+	local name = nickname and nickname != "" and nickname or (user and (user.global_name or user.username)) or "You"
+	local header =
+		{ type = astral.SheetItemType.Text, text = name, bold = true, color = highest_role_color(guild, member) }
+	local primary_guild = user?.primary_guild
+	local guild_tag_text, guild_badge
+	if primary_guild?.identity_enabled and type(primary_guild.tag) == "string" then
+		guild_tag_text = primary_guild.tag
+		guild_badge = guild_badge_url(primary_guild)
+	end
+	local runs = astral.text.markdown(text)
+	for _, run in ipairs(emoji.runs(text, { guild_id = astral.discord.channel_guild(channel or "") })) do
+		runs[#runs + 1] = run
+	end
+	return {
+		{
+			type = astral.SheetItemType.Message,
+			author = {
+				name = name,
+				color = header.color,
+				avatar_url = user and avatar_url(user),
+				decoration_url = user and avatar_decoration_url(user),
+				guild_tag = guild_tag_text,
+				guild_badge_url = guild_badge,
+			},
+			content = text,
+			runs = runs,
+			attachments = media_items(text),
+		},
+	}
+end
+
+local fn show_preview(channel)
+	local typed = astral.ui.composer_text()
+	if typed:match("^%s*$") then
+		return
+	end
+	local text = astral.messages.preview(typed, channel)
+	if not text then
+		astral.toasts.info(t("NOT_SENT"))
+		return
+	end
+	if open_sheet then
+		open_sheet:close()
+	end
+	local ok, items = pcall(preview_items, text, channel)
+	if not ok then
+		astral.toasts.error(t("PREVIEW_FAILED", { reason = tostring(items) }))
+		return
+	end
+	open_sheet = astral.ui.sheet(
+		{ title = t("MESSAGE_PREVIEW"), items = items },
+		fn(action)
+			if action == "closed" then
+				open_sheet = nil
+			end
+		end
+	)
+end
+
+local fn redraw_input()
+	astral.ui.refresh({ user = astral.discord.me() })
+end
+
+astral.ui.composer(fn(text)
+	local now = not text:match("^%s*$")
+	if now != composing then
+		composing = now
+		astral.time.after(0, redraw_input)
+	end
+	return {}
+end)
+
+local watching = false
+
+local fn watch_for_empty()
+	if watching then
+		return
+	end
+	watching = true
+	astral.time.after(EMPTY_CHECK_MS, fn()
+		watching = false
+		if astral.ui.composer_text():match("^%s*$") then
+			composing = false
+			redraw_input()
+		else
+			watch_for_empty()
+		end
+	end)
+end
+
+astral.ui.composer_button("preview", {
+	label = t("PREVIEW_MESSAGE"),
+	icon = "res://ic_mana_eye",
+	visible = fn()
+		if astral.ui.composer_text():match("^%s*$") then
+			return false
+		end
+		watch_for_empty()
+		return true
+	end,
+}, fn(node)
+	show_preview(node.channel_id)
+end)
+
+astral.events.on(astral.Event.Gateway, fn(event)
+	if type(event.data.user) == "table" then
+		current_user = event.data.user.id
+	end
+	return nil
+end, { astral.DispatchType.Ready })

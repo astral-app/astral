@@ -1,0 +1,4 @@
+MESSAGES = "Zprávy"
+MESSAGES_SUBTITLE = "Maže zprávy bez potvrzení."
+EMBEDS = "Vložený obsah"
+EMBEDS_SUBTITLE = "Maže vložený obsah bez potvrzení."

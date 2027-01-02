@@ -1,0 +1,11 @@
+id = "astral.clear-urls"
+name = "Clear URLs"
+description = "Removes tracking garbage from URLs before you send them, with the public ClearURLs rules (LGPL-3.0) and a few of its own."
+version = "0.1.0"
+icon = "LinkIcon"
+main = "main.lua"
+permissions = ["discord.messages.send"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

@@ -1,0 +1,209 @@
+uare", more, tokens.ICON_SUBTLE) },
+		}),
+	}
+	return phoenix({ pointerEvents = ui.expanded and "none" or "auto" }, {
+		key = "dock",
+		absolute = true,
+		width = dock.width,
+		height = size.rest,
+		children = { view({
+			key = "dock_touch",
+			width = dock.width,
+			height = size.rest,
+			touch = true,
+			action = "dock",
+			label = t("DOCK"),
+			children = children,
+		}) },
+	})
+end
+
+-- The open drawer.
+local fn place_of(index, place)
+	return place.left + ((index - 1) % place.columns) * place.across, place.top + ((index - 1) // place.columns) * place.down
+end
+
+local fn item_face(item, place, moves, fields)
+	local is_list = place.columns == 1
+	local is_chosen = is_selected(item) or fields?.is_target
+	local picture = artwork(item, ICON_SIZE, { moves = moves })
+	local mark = badge(item, ICON_SIZE, false)
+	local picture_view = view({ width = ICON_SIZE, height = ICON_SIZE, fixed = true, children = { picture, mark } })
+	local name = words(item.name or t("FOLDER"), is_list and 16 or 12, is_selected(item) and tokens.TEXT_BRAND or tokens.TEXT_DEFAULT, {
+		weight = is_selected(item) and 700 or 500,
+		grow = is_list,
+	})
+	if is_list then
+		return {
+			row = true,
+			align = astral.Align.Center,
+			width = place.width,
+			height = place.height,
+			radius = 12,
+			padding = { LIST_PADDING, 0, LIST_PADDING, 0 },
+			background = is_chosen and SELECTED_TINT | (tokens.TEXT_BRAND & COLOR_BITS) or CLEAR,
+			children = {
+				picture_view,
+				view({ width = 14, height = 1, fixed = true }),
+				name,
+				item.kind == FOLDER and icon("ic_mana_chevron_small_right", 24, tokens.TEXT_MUTED) or nil,
+			},
+		}
+	end
+	return {
+		align = astral.Align.Center,
+		width = place.width,
+		height = place.height,
+		children = {
+			phoenix({ borderWidth = 3, borderColor = is_chosen and tokens.TEXT_BRAND or CLEAR }, {
+				width = 62,
+				height = 62,
+				radius = item.kind == DM and 31 or 20,
+				justify = astral.Justify.Center,
+				align = astral.Align.Center,
+				children = { picture_view },
+			}),
+			view({ width = place.width, height = 18, margin = { 0, 2, 0, 0 }, align = astral.Align.Center, children = { name } }),
+		},
+	}
+end
+
+local fn empty_text(page)
+	if trimmed(ui.query) != "" then
+		return t("NO_MATCHES")
+	end
+	if ui.filter == UNREAD then
+		return t("CAUGHT_UP")
+	end
+	return t(page == SERVERS and "NO_SERVERS" or "NO_MESSAGES")
+end
+
+local fn item_list(page, items, size, scope, height)
+	local place = placing(size, layout_of(page))
+	local tiles = {}
+	for index, item in ipairs(items) do
+		local left, top = place_of(index, place)
+		local tile = item_face(item, place, ui.expanded and ui.view == page and settings.animateAvatars)
+		tile.key = $"{scope}:{item.id}"
+		tile.absolute = true
+		tile.margin = { left, top, 0, 0 }
+		tile.label = label_of(item)
+		tile.action = astral.names.make("open", item.kind, item.id)
+		tile.long_action = item.kind != DM and astral.names.make("menu", item.kind, item.id) or nil
+		tile.drag_action = astral.names.make("drag", scope, item.id)
+		tiles[index] = view(tile)
+	end
+	if #items == 0 then
+		tiles[1] = view({
+			width = size.dock.width,
+			height = 180,
+			justify = astral.Justify.Center,
+			align = astral.Align.Center,
+			children = { words(empty_text(page), 16, tokens.TEXT_DEFAULT, { weight = 600 }) },
+		})
+	end
+	local rows = math.ceil(#items / place.columns)
+	local content = math.max(height, place.top + rows * place.down + BOTTOM_PADDING)
+	local key = list_key(page, scope)
+	starts[key] = starts[key] or kept_scrolls[scope] or 0
+	-- Phoenix brings this on screen once, which puts a new list where it was left.
+	with(tiles, phoenix({ reveal = { seq = placed, animated = false }, pointerEvents = "none" }, {
+		key = "left_at",
+		absolute = true,
+		margin = { 0, clamp(starts[key], 0, content - height), 0, 0 },
+		width = 1,
+		height = height,
+	}))
+	return {
+		type = astral.InsertNodeType.Native,
+		kind = "scroll",
+		key = key,
+		-- At its top the list stands still for a finger going down, which closes the drawer.
+		props = { scrollIndicator = false, bounces = not is_at_top(scope), scrollLocked = ui.pulling },
+		scroll_action = astral.names.make("scrolled", scope),
+		absolute = true,
+		width = size.dock.width,
+		height = height,
+		children = { view({
+			width = size.dock.width,
+			height = content,
+			children = tiles,
+		}) },
+	}
+end
+
+local fn pill(text, action, is_on)
+	return view({
+		height = 30,
+		padding = { 14, 0, 14, 0 },
+		radius = 15,
+		justify = astral.Justify.Center,
+		align = astral.Align.Center,
+		background = is_on and tokens.BACKGROUND_SECONDARY_ALT or CLEAR,
+		action = action,
+		label = text,
+		children = { words(text, 14, is_on and tokens.TEXT_DEFAULT or tokens.TEXT_MUTED, { weight = 600 }) },
+	})
+end
+
+local fn search_row(page, size)
+	return view({
+		key = $"search:{page}",
+		width = size.dock.width,
+		height = SEARCH_HEIGHT,
+		padding = { 14, 10, 14, 10 },
+		children = {
+			view({
+				row = true,
+				align = astral.Align.Center,
+				fill = true,
+				height = 40,
+				radius = 20,
+				padding = { 12, 0, 12, 0 },
+				background = tokens.BACKGROUND_SECONDARY_ALT,
+				children = {
+					icon("ic_mana_magnifying_glass", 18, tokens.TEXT_MUTED),
+					{
+						type = astral.InsertNodeType.Input,
+						key = $"query:{page}:{ui.search}",
+						width = size.dock.width - 28 - 24 - 26,
+						height = 40,
+						margin = { 8, 0, 0, 0 },
+						size = 16,
+						color = tokens.TEXT_DEFAULT,
+						placeholder = t(page == SERVERS and "SEARCH_SERVERS" or "SEARCH_MESSAGES"),
+						action = "searched",
+						change_action = "search",
+					},
+				},
+			}),
+			view({
+				row = true,
+				height = 34,
+				margin = { 0, 10, 0, 0 },
+				radius = 17,
+				padding = 2,
+				background = tokens.BACKGROUND_BASE_LOWER,
+				children = {
+					pill(t("ALL"), astral.names.make("filter", ALL), ui.filter == ALL),
+					pill(t("UNREADS"), astral.names.make("filter", UNREAD), ui.filter == UNREAD),
+				},
+			}),
+		},
+	})
+end
+
+local fn button(name, label, action, size)
+	return view({
+		width = 44,
+		height = 44,
+		justify = astral.Justify.Center,
+		align = astral.Align.Center,
+		fixed = true,
+		action = action,
+		label = label,
+		children = { icon(name, size or 24, size and tokens.TEXT_DEFAULT or tokens.TEXT_MUTED) },
+	})
+end
+
+local fn tab(text, 

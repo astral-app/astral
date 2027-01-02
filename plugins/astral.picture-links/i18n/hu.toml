@@ -1,0 +1,5 @@
+VIEW_BANNER = "Banner megtekintése"
+SAVE = "Mentés"
+SHARE = "Megosztás"
+FAILED = "A képet nem sikerült megnyitni. Próbáld újra."
+SAVE_FAILED = "A képet nem sikerült menteni. Próbáld újra."

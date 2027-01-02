@@ -1,0 +1,106 @@
+(previous, seen, since)
+	end
+	state.friends = with_live("friends", seen.friends, since) or state.friends
+	state.guilds = with_live("guilds", seen.guilds, since) or state.guilds
+	live = { friends = {}, guilds = {} }
+	last_refresh = astral.time.now_ms()
+	save_soon()
+end
+
+local fn refresh(attempt)
+	attempt = attempt or 1
+	local fn retry()
+		if attempt < REFRESH_ATTEMPTS then
+			astral.time.after(REFRESH_RETRY_MS, || -> refresh(attempt + 1))
+			return true
+		end
+		return false
+	end
+	local account = astral.discord.me()
+	-- An empty server list usually means Discord hasn't connected yet, but after every retry it
+	-- means an account in no servers.
+	local out_of_retries = attempt >= REFRESH_ATTEMPTS
+	if not account or (not cached_guilds() and not out_of_retries) then
+		retry()
+		return
+	end
+	if refreshing then
+		return
+	end
+	refreshing = true
+	local since = astral.time.now_ms()
+	-- astral.discord.request reuses Discord's own last request, so it fails until Discord has
+	-- called its API. Succeeding also means Discord is online; READY lands within a few seconds,
+	-- and only then does the server cache stop being yesterday's copy from disk.
+	astral.discord.request({ method = "GET", path = "/users/@me/relationships" }, fn(response)
+		local parsed, friends = pcall(parse_relationships, response.ok and response.body or nil)
+		friends = parsed and friends or nil
+		if not friends then
+			astral.log("Couldn't load relationships yet:", response.status, response.error)
+			if retry() then
+				refreshing = false
+				return
+			end
+		end
+		astral.time.after(SETTLE_MS, fn()
+			local guilds = cached_guilds() or (out_of_retries and {} or nil)
+			if account != astral.discord.me() or not guilds or in_background then
+				-- In the background Discord may still be reconnecting, with its cache half loaded:
+				-- the comparison waits for the next foreground, which refreshes again.
+				refreshing = false
+				last_refresh = 0
+				return
+			end
+			local previous = baseline(account)
+			local seen = { friends = friends, guilds = guilds }
+			local missing = (setting("offline", true) and setting("guilds", true))
+				and missing_guilds(previous, guilds, since)
+				or {}
+			if #missing == 0 then
+				refreshing = false
+				apply(account, previous, seen, since)
+				return
+			end
+			listed_guilds(fn(listed)
+				refreshing = false
+				if account != astral.discord.me() or in_background then
+					last_refresh = 0
+					return
+				end
+				-- Put back each missing server Discord still lists, or all of them when it couldn't
+				-- answer, so only confirmed removals are reported and the rest are checked again.
+				for _, id in ipairs(missing) do
+					if not listed or listed[id] then
+						guilds[id] = named(previous.guilds[id]) or (listed and listed[id]) or true
+					end
+				end
+				apply(account, previous, seen, since)
+			end)
+		end)
+	end)
+end
+
+-- Live events ----------------------------------------------------------------
+
+local fn on_relationship_change(data)
+	local id = data.id or data.user_id or (type(data.user) == "table" and data.user.id)
+	local kind = relationship_type(data.type)
+	if not id or not kind then
+		return
+	end
+	local existing = state.friends[id]
+	state.friends[id] = {
+		type = kind,
+		name = user_name(data.user) or data.nickname or (existing?.name) or cached_user_name(id),
+	}
+	note_live("friends", id, state.friends[id])
+	save_soon()
+end
+
+local fn on_relationship_remove(data)
+	local id = data.id or data.user_id or (type(data.user) == "table" and data.user.id)
+	if not id then
+		return
+	end
+	local existing = state.friends[id]
+	-- The event's own type first: what we sto

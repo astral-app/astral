@@ -1,0 +1,12 @@
+id = "astral.always-animate"
+name = "Always Animate"
+description = "Animates anything that can be animated: avatars, decorations, nameplates, profile effects, server icons, emojis, stickers and GIFs."
+version = "0.1.1"
+min_api_version = "0.16.0"
+icon = "ReactionIcon"
+main = "main.lua"
+permissions = ["discord.messages", "discord.guilds", "discord.settings", "events.gateway", "ui.images"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

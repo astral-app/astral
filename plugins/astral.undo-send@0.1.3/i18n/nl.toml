@@ -1,0 +1,6 @@
+SECONDS = "Wachttijd in seconden"
+SECONDS_SUBTITLE = "Hoe lang elk bericht wacht voordat het wordt verstuurd. Tot dan kun je het ongedaan maken."
+SENDING = "Wordt over {seconds} s verstuurd"
+UNDO = "Ongedaan maken"
+COPIED_INSTEAD = "De tekst kon niet terug in de chat en is daarom gekopieerd."
+FILES_AGAIN = "Voeg de bestanden opnieuw toe. Ongedaan maken haalt alleen de tekst terug."

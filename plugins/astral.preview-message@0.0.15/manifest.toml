@@ -1,0 +1,21 @@
+id = "astral.preview-message"
+name = "Preview Message"
+description = "Preview a message before sending it."
+version = "0.0.15"
+min_api_version = "0.22.0"
+icon = "ChatDotsIcon"
+main = "main.lua"
+permissions = [
+	"ui.composer",
+	"ui.insert",
+	"ui.dialogs",
+	"ui.toasts",
+	"discord.users",
+	"discord.guilds",
+	"discord.members",
+	"events.gateway",
+]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

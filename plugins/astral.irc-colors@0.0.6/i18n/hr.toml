@@ -1,0 +1,8 @@
+LIGHTNESS = "Svjetlina"
+SATURATION = "Zasićenost"
+SEED = "Početna vrijednost"
+SEED_SUBTITLE = "Bilo koji tekst ovdje iznova miješa svačije boje."
+ONLY_WITHOUT_COLOR = "Samo korisnici bez boje uloge"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Članovi s obojenom ulogom zadržavaju njezinu boju."
+ONLY_IN_DMS = "Samo u izravnim porukama"
+ONLY_IN_DMS_SUBTITLE = "Ne dira korisnička imena na serverima."

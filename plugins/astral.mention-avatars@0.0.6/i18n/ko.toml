@@ -1,0 +1,3 @@
+MENTIONS = "멘션"
+SHOW_AT_SYMBOL = "@ 기호 표시"
+SHOW_AT_SYMBOL_SUBTITLE = "사용자 이름 앞의 @를 아바타 옆에 그대로 둬요."

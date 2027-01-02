@@ -1,0 +1,2 @@
+CANCEL = "Renunță"
+WAITING = "Se trimite în {seconds} s, când se termină modul lent"

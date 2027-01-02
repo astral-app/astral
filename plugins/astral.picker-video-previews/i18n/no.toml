@@ -1,0 +1,4 @@
+DOWNLOADING = "Laster ned …"
+PLAYBACK = "Avspilling"
+SOUND = "Spill av lyd"
+SOUND_SUBTITLE = "Forhåndsvisninger spilles av med lyd i stedet for uten."

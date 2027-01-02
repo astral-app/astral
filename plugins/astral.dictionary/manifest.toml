@@ -1,0 +1,24 @@
+id = "astral.dictionary"
+name = "Dictionary"
+description = "Looks up the words of a message: definitions, pronunciation with audio, and a vocabulary list of words you save."
+version = "0.0.8"
+min_api_version = "0.31.0"
+icon = "LanguageIcon"
+main = "main.lua"
+start = "idle"
+permissions = [
+	"audio",
+	"commands",
+	"discord.messages",
+	"discord.messages.content",
+	"network",
+	"storage",
+	"ui.message_actions",
+	"ui.dialogs",
+	"ui.toasts",
+]
+network_hosts = ["api.dictionaryapi.dev", "commons.wikimedia.org", "en.wiktionary.org"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
