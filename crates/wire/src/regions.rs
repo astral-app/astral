@@ -142,7 +142,13 @@ fn forget(out: &mut Out, removed: &[i32]) {
     }
 }
 
-fn render(out: &mut Out, registered: &[Registered], node: i32, anchor: &mut Anchor) -> bool {
+fn render(
+    out: &mut Out,
+    registered: &[Registered],
+    node: i32,
+    anchor: &mut Anchor,
+    children_changed: bool,
+) -> bool {
     let region = registered
         .iter()
         .find(|region| region.identifier == anchor.region);
@@ -163,7 +169,7 @@ fn render(out: &mut Out, registered: &[Registered], node: i32, anchor: &mut Anch
         }
     };
 
-    if anchor.shown.is_none() || anchor.drawn.as_ref().map(Drawn::id) != root {
+    if children_changed || anchor.shown.is_none() || anchor.drawn.as_ref().map(Drawn::id) != root {
         out.put_children(
             node,
             &merged(node, anchor, region.is_some_and(|region| region.at_start)),
@@ -269,7 +275,7 @@ pub unsafe fn wire_regions(
 
         for node in touched {
             if let Some(anchor) = state.anchors.get_mut(&node)
-                && !render(&mut update, &registered, node, anchor)
+                && !render(&mut update, &registered, node, anchor, true)
             {
                 let at_start = registered
                     .iter()
@@ -282,7 +288,7 @@ pub unsafe fn wire_regions(
         }
     });
 
-    if any && update.failed == 0 {
+    if any && update.failed == 0 && !update.bytes.is_null() {
         if *changed == 0 {
             out.put(unsafe { core::slice::from_raw_parts(bytes, length) });
         }
@@ -365,7 +371,7 @@ pub unsafe fn astral_wire_refresh_regions(buffer: *mut AstralWireBuffer) -> c_in
         let mut sent = false;
 
         for (node, anchor) in &mut state.anchors {
-            sent |= render(&mut out, &registered, *node, anchor);
+            sent |= render(&mut out, &registered, *node, anchor, false);
         }
 
         state.anchors.retain(|_, anchor| {
