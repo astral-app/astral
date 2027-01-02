@@ -323,6 +323,7 @@ pub fn configure_category() {
                 button_key: core::ptr::null(),
                 button_title: core::ptr::null(),
                 button_destructive: 0,
+                button_picture: core::ptr::null(),
             });
         }
     }

@@ -6,7 +6,8 @@ use std::time::Duration;
 use astral_core::plugins::marketplace::{
     DiscordBuild, InstallStatus, astral_marketplace_catalog, astral_marketplace_configure,
     astral_marketplace_install, astral_marketplace_refresh, astral_marketplace_state,
-    catalog_sequence, counts_due, install_status, stop_list_reason, stop_reason, when_installed,
+    catalog_sequence, counts_due, install_status, stop_install, stop_list_reason, stop_reason,
+    when_installed,
 };
 
 use astral_core::plugins::signers;
@@ -68,6 +69,10 @@ unsafe fn installed(context: *mut c_void, kind: c_int, identifier: *const c_char
 }
 
 unsafe fn changed(_: *mut c_void) {}
+
+unsafe fn stops_the_plugin(_: *mut c_void) {
+    stop_install("astral.fix-gif-download");
+}
 
 unsafe fn print_log(
     _: *mut c_void,
@@ -311,6 +316,40 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
             .iter()
             .all(|identifier| install_status(identifier).is_none())
     });
+    let plugin_folder = state.join("plugins/astral.fix-gif-download");
+    std::fs::remove_dir_all(&plugin_folder).unwrap();
+
+    unsafe {
+        astral_marketplace_install(
+            plugin.as_ptr().cast(),
+            plugin.len(),
+            0,
+            Some(stops_the_plugin),
+            core::ptr::null_mut(),
+            None,
+        )
+    };
+    end_of("astral.fix-gif-download");
+    assert_eq!(install_status("astral.fix-gif-download"), None);
+    assert!(!plugin_folder.exists());
+    assert!(
+        !state
+            .join("plugins/.astral.fix-gif-download.installing")
+            .exists()
+    );
+
+    unsafe {
+        astral_marketplace_install(
+            plugin.as_ptr().cast(),
+            plugin.len(),
+            0,
+            Some(changed),
+            core::ptr::null_mut(),
+            None,
+        )
+    };
+    receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(end_of("astral.fix-gif-download"), None);
     let served_main = catalog.join("plugins/astral.fix-gif-download/main.lua");
     let installed_main = state.join("plugins/astral.fix-gif-download/main.lua");
     let original_main = std::fs::read(&installed_main).unwrap();

@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use astral_core::plugins::rollback::{
-    finish_replacements, forget, previous_path, replace_keeping_previous, roll_back, settle,
-    undone_version,
+    expect_flush, finish_replacements, flush_installed, forget, previous_path,
+    replace_keeping_previous, roll_back, settle, undone_version,
 };
 
 fn scratch(name: &str) -> PathBuf {
@@ -197,5 +197,39 @@ fn an_update_cut_off_halfway_keeps_a_complete_version() {
     finish_replacements(&root);
     assert_eq!(version(&root, "app.example"), "2");
     assert!(!away.exists());
+    clean(&root);
+}
+
+#[test]
+fn a_start_drops_a_new_addon_whose_files_never_reached_the_disk() {
+    let root = scratch("unflushed");
+    let folder = root.join("app.example");
+    let marker = root.join(".app.example.unflushed");
+    let write = |main: &str| {
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("main.lua"), main).unwrap();
+        let digest =
+            astral_core::support::crypto::hex(&astral_core::support::crypto::sha256(b"return {}"));
+        std::fs::write(
+            folder.join("signature"),
+            format!("[files]\n\"main.lua\" = \"{digest}\"\n"),
+        )
+        .unwrap();
+        assert!(expect_flush(&root, "app.example"));
+    };
+
+    write("return {}");
+    finish_replacements(&root);
+    assert!(folder.exists());
+    assert!(!marker.exists());
+
+    write("");
+    finish_replacements(&root);
+    assert!(!folder.exists());
+    assert!(!marker.exists());
+
+    write("return {}");
+    flush_installed(&root, "app.example");
+    assert!(!marker.exists());
     clean(&root);
 }

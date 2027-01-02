@@ -958,6 +958,7 @@ impl Config {
         }
 
         let _ = disk::create_dir_all(&directory);
+        super::install_progress::commit(identifier)?;
 
         if !write_atomically(&file, &contents) {
             return Err("could not write theme".to_owned());
@@ -985,9 +986,11 @@ impl Config {
         let next = AtomicUsize::new(0);
         let failure: Mutex<Option<String>> = Mutex::new(None);
         super::install_progress::expect(stage.identifier, files.len());
+        let running = super::install_progress::running();
 
         if cfg!(target_os = "wasi") {
             return files.iter().try_for_each(|(relative, digest)| {
+                super::install_progress::check(&running)?;
                 self.stage_file(stage, relative, digest)?;
                 super::install_progress::advance(stage.identifier);
                 Ok(())
@@ -1010,7 +1013,10 @@ impl Config {
 
                         drop(failed);
 
-                        if let Err(error) = self.stage_file(stage, relative, digest) {
+                        let staged = super::install_progress::check(&running)
+                            .and_then(|()| self.stage_file(stage, relative, digest));
+
+                        if let Err(error) = staged {
                             failed = failure
                                 .lock()
                                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -1319,6 +1325,11 @@ impl Config {
             return Err(problem);
         }
 
+        if let Err(stopped) = super::install_progress::commit(&identifier) {
+            let _ = disk::remove_dir_all(&staging);
+            return Err(stopped);
+        }
+
         super::packs::replace(&root, &identifier, &staging)?;
         super::signers::record(&addon, &signer);
         Ok(identifier)
@@ -1345,8 +1356,7 @@ impl Config {
         let _ = disk::remove_dir_all(&staging);
 
         let installed = root.join(identifier);
-        let flushes_later =
-            !installed.exists() && super::rollback::expect_flush(&root, identifier);
+        let flushes_later = !installed.exists() && super::rollback::expect_flush(&root, identifier);
 
         let stage = PackageStage {
             identifier,
@@ -1398,6 +1408,11 @@ impl Config {
         if let Err(refusal) = refuse_takeover(package, identifier, &signer, &installed) {
             let _ = disk::remove_dir_all(&staging);
             return Err(refusal);
+        }
+
+        if let Err(stopped) = super::install_progress::commit(identifier) {
+            let _ = disk::remove_dir_all(&staging);
+            return Err(stopped);
         }
 
         super::rollback::replace_keeping_previous(&root, identifier, &staging)?;
@@ -1947,6 +1962,10 @@ pub fn when_installed(identifier: &str, end: InstallEnd) {
 
 #[optimize(size)]
 pub fn install_status(identifier: &str) -> Option<InstallStatus> {
+    if super::install_progress::is_stopping(identifier) {
+        return None;
+    }
+
     let status = with_catalog(|catalog| catalog.installs.get(identifier).cloned())?;
 
     Some(match status {
@@ -1955,6 +1974,41 @@ pub fn install_status(identifier: &str) -> Option<InstallStatus> {
         },
         failed @ InstallStatus::Failed { .. } => failed,
     })
+}
+
+#[optimize(size)]
+pub fn stop_install(identifier: &str) {
+    super::install_progress::stop(identifier);
+}
+
+/// Forgets an install that stopped, unless the user asked for it again in the meantime.
+#[optimize(size)]
+fn end_stopped(identifier: &str) -> Option<Vec<InstallEnd>> {
+    with_catalog(|catalog| {
+        if !super::install_progress::is_stopping(identifier) {
+            return None;
+        }
+
+        super::install_progress::finish(identifier);
+        catalog.installs.remove(identifier);
+        Some(catalog.waiting.remove(identifier).unwrap_or_default())
+    })
+}
+
+#[optimize(size)]
+fn install_once(config: &Config, package: &Value, kind: c_int) -> Result<String, String> {
+    match kind {
+        KIND_THEME => config
+            .install_theme(package)
+            .map(|()| package["id"].as_str().unwrap_or_default().to_owned()),
+        KIND_ICON_PACK => config.install_pack(package, "icon-packs"),
+        KIND_EMOJI_PACK => config.install_pack(package, "emoji-packs"),
+        KIND_FONT_PACK => config.install_pack(package, "font-packs"),
+        KIND_SOUND_PACK => config.install_pack(package, "sound-packs"),
+        KIND_SHADER => config.install_pack(package, "shaders"),
+        KIND_BUNDLE => config.install_pack(package, bundle::FOLDER),
+        _ => install_with_dependencies(config, package, DEPENDENCY_DEPTH),
+    }
 }
 
 #[optimize(size)]
@@ -1973,6 +2027,7 @@ fn install(package: Value, kind: c_int, notify: Notify) {
 
     let claimed = with_catalog(|catalog| {
         if is_installing(catalog, &identifier) {
+            super::install_progress::resume(&identifier);
             return false;
         }
 
@@ -1984,6 +2039,7 @@ fn install(package: Value, kind: c_int, notify: Notify) {
     });
 
     if !claimed {
+        notify.changed();
         return;
     }
 
@@ -1992,17 +2048,31 @@ fn install(package: Value, kind: c_int, notify: Notify) {
     let listener = Arc::clone(&notify);
     super::install_progress::begin(&identifier, Arc::new(move || listener.changed()));
     crate::support::executor::spawn(move || {
-        let result = match kind {
-            KIND_THEME => config.install_theme(&package).map(|()| identifier.clone()),
-            KIND_ICON_PACK => config.install_pack(&package, "icon-packs"),
-            KIND_EMOJI_PACK => config.install_pack(&package, "emoji-packs"),
-            KIND_FONT_PACK => config.install_pack(&package, "font-packs"),
-            KIND_SOUND_PACK => config.install_pack(&package, "sound-packs"),
-            KIND_SHADER => config.install_pack(&package, "shaders"),
-            KIND_BUNDLE => config.install_pack(&package, bundle::FOLDER),
-            _ => install_with_dependencies(&config, &package, DEPENDENCY_DEPTH),
+        super::install_progress::run_as(&identifier);
+
+        let result = loop {
+            let result = install_once(&config, &package, kind);
+            let Err(failure) = &result else { break result };
+
+            if let Some(waiting) = end_stopped(&identifier) {
+                super::install_progress::run_as("");
+                notify.changed();
+
+                for end in waiting {
+                    end(Some(super::install_progress::STOPPED.to_owned()));
+                }
+
+                return;
+            }
+
+            if !failure.ends_with(super::install_progress::STOPPED) {
+                break result;
+            }
+
+            super::install_progress::restart(&identifier);
         };
 
+        super::install_progress::run_as("");
         super::install_progress::finish(&identifier);
         let failure = result.as_ref().err().cloned();
 
