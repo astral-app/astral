@@ -2043,10 +2043,10 @@ fn install(package: Value, kind: c_int, notify: Notify) {
         return;
     }
 
-    notify.changed();
     let notify = Arc::new(notify);
     let listener = Arc::clone(&notify);
     super::install_progress::begin(&identifier, Arc::new(move || listener.changed()));
+    notify.changed();
     crate::support::executor::spawn(move || {
         super::install_progress::run_as(&identifier);
 

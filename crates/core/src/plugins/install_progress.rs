@@ -1,15 +1,19 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 pub type Listener = Arc<dyn Fn() + Send + Sync>;
 
 const STEP_PERCENT: u8 = 5;
+/// Drawing the page again takes longer than writing a small file, so a quick install draws it only at its end.
+const STEP_TIME: Duration = Duration::from_millis(150);
 
 struct Progress {
     done: usize,
     total: usize,
     reported: u8,
+    reported_at: Instant,
     stopping: bool,
     committed: bool,
     listener: Listener,
@@ -44,6 +48,7 @@ pub fn begin(identifier: &str, listener: Listener) {
             done: 0,
             total: 0,
             reported: 0,
+            reported_at: Instant::now(),
             stopping: false,
             committed: false,
             listener,
@@ -66,11 +71,14 @@ pub fn advance(identifier: &str) {
         entry.done += 1;
         let now = percent(entry.done, entry.total);
 
-        if now < entry.reported.saturating_add(STEP_PERCENT) {
+        if now < entry.reported.saturating_add(STEP_PERCENT)
+            || entry.reported_at.elapsed() < STEP_TIME
+        {
             return;
         }
 
         entry.reported = now;
+        entry.reported_at = Instant::now();
         entry.listener.clone()
     };
 

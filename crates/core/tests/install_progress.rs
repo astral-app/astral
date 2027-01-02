@@ -14,7 +14,7 @@ fn percent_rounds_down_and_caps() {
 }
 
 #[test]
-fn listeners_hear_each_five_percent_step_once() {
+fn listeners_hear_steps_only_now_and_then() {
     let heard = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&heard);
     begin(
@@ -30,7 +30,12 @@ fn listeners_hear_each_five_percent_step_once() {
     }
 
     assert_eq!(percent_of("progress.test"), Some(10));
-    assert_eq!(heard.load(Ordering::Relaxed), 2);
+    assert_eq!(heard.load(Ordering::Relaxed), 0);
+
+    std::thread::sleep(std::time::Duration::from_millis(160));
+    advance("progress.test");
+    advance("progress.test");
+    assert_eq!(heard.load(Ordering::Relaxed), 1);
     finish("progress.test");
     assert_eq!(percent_of("progress.test"), None);
 }
