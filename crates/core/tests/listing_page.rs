@@ -1,4 +1,5 @@
 use astral_core::plugins::listing_details::{has_page, parse};
+use astral_core::plugins::reviews;
 use astral_core::settings::listing_page::{self, by_the_same_authors};
 use serde_json::{Value, json};
 
@@ -68,4 +69,33 @@ fn an_installed_addon_leads_to_where_it_is_switched_on() {
         "bundle:hear-ye"
     );
     assert_eq!(listing_page::installed_route("theme", "ember"), "design");
+}
+
+#[test]
+fn bundles_and_what_they_hold_link_to_each_other() {
+    let bundle = json!({ "includes": ["theme.a", "sound-pack.b", "theme.gone"] });
+    let listed = [
+        ("theme.a".to_owned(), json!({})),
+        ("sound-pack.b".to_owned(), json!({})),
+        ("theme.c".to_owned(), json!({})),
+        ("bundle.a".to_owned(), bundle.clone()),
+    ];
+
+    assert_eq!(
+        listing_page::linked(&bundle, "bundle.a", &listed),
+        ["theme.a", "sound-pack.b"]
+    );
+    assert_eq!(
+        listing_page::linked(&json!({}), "sound-pack.b", &listed),
+        ["bundle.a"]
+    );
+    assert!(listing_page::linked(&json!({}), "theme.c", &listed).is_empty());
+}
+
+#[test]
+fn many_very_good_ratings_stand_above_a_single_perfect_one() {
+    let rating = |count, average| reviews::Rating { count, average };
+
+    assert!(reviews::standing(rating(20, 4.8)) > reviews::standing(rating(1, 5.0)));
+    assert!(reviews::standing(rating(1, 5.0)) > reviews::standing(rating(1, 2.0)));
 }

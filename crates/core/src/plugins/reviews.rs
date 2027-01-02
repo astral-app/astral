@@ -100,6 +100,18 @@ pub fn rating(identifier: &str) -> Option<Rating> {
         .filter(|rating| rating.count > 0)
 }
 
+const EXPECTED_RATING: f64 = 3.5;
+const EXPECTED_VOTES: f64 = 2.0;
+const STANDING_STEPS: f64 = 1000.0;
+
+/// Where a rating stands among others. A few votes count less, so one perfect vote stays behind many very good ones.
+pub fn standing(rating: Rating) -> u32 {
+    let votes = rating.count as f64;
+    let expected = EXPECTED_RATING * EXPECTED_VOTES;
+
+    ((rating.average * votes + expected) / (votes + EXPECTED_VOTES) * STANDING_STEPS) as u32
+}
+
 pub fn listing(identifier: &str) -> Option<Listing> {
     held(&LISTINGS).get(identifier).cloned()
 }
