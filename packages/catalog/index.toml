@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.103.0"
 published = "0.103.0"
-sequence = 273
+sequence = 274
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -4059,7 +4059,7 @@ id = "224617799434108928"
 id = "freedom-units-theme"
 name = "Freedom Units Theme"
 version = "0.0.1"
-description = "The flag on your wall with an idol where the eagle should be, navy blue rooms, rocket-red buttons and gold stars."
+description = "The flag on your wall, navy blue rooms, rocket-red buttons and gold stars."
 base = "themes/freedom-units-theme.toml"
 
 [[themes.authors]]
@@ -4195,7 +4195,7 @@ id = "224617799434108928"
 id = "freedom-units-emoji"
 name = "Freedom Units Emoji"
 version = "0.0.1"
-description = "Bald eagles, monster trucks, triple cheeseburgers, a raccoon in the trash and that flag with the idol on it. Supersized."
+description = "Bald eagles, monster trucks, triple cheeseburgers, a raccoon in the trash and the flag on a pole. Supersized."
 base = "emoji-packs/freedom-units-emoji/"
 
 [[emoji-packs.authors]]
@@ -4431,7 +4431,7 @@ id = "224617799434108928"
 id = "freedom-units"
 name = "Freedom Units"
 version = "0.0.1"
-description = "God bless this mess: the flag with the idol on it, gunfire for messages, bald eagles at the door, cowboy hats on everyone and a triple cheeseburger in the emoji. Measured in football fields."
+description = "God bless this mess: the flag behind every chat, gunfire for messages, bald eagles at the door, cowboy hats on everyone and a triple cheeseburger in the emoji. Measured in football fields."
 base = "bundles/freedom-units/"
 includes = [
 	"theme.freedom-units-theme",

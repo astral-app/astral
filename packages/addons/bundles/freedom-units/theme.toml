@@ -1,7 +1,7 @@
 id = "freedom-units"
 name = "Freedom Units"
 version = "0.0.1"
-description = "The flag on your wall with an idol where the eagle should be, navy blue rooms, rocket-red buttons and gold stars."
+description = "The flag on your wall, navy blue rooms, rocket-red buttons and gold stars."
 
 [colors]
 FF121214 = "FF060D22"
@@ -67,7 +67,7 @@ FF945300 = "FF7F4300"
 [background]
 gradient = ["#0A1A44", "#101C48", "#2A1338", "#5A1224", "#3A0A16"]
 image = "https://astral.llc/wallpapers/freedom-units.jpg"
-opacity = 0.24
+opacity = 0.2
 
 [radius]
 scale = 0.8
