@@ -18,6 +18,8 @@ const KEYCAP: char = '\u{20e3}';
 const EDITED: &str = "(edited)";
 const EDITED_SCALE: f64 = 0.625;
 const CODE_SCALE: f64 = 0.85;
+const MENTION_START: &str = "\u{2009}\u{2060}";
+const MENTION_END: &str = "\u{2060}\u{2009}";
 const CHIP_RADIUS: f64 = 4.0;
 const BULLET: &str = "•";
 const LIST_GUTTER: f64 = 16.0;
@@ -305,12 +307,16 @@ impl Writing<'_> {
 
         if let Some(mention) = &run.mention {
             let (name, color, fill) = self.mention(mention, &run.text);
-            let mut span = Self::styled(run, look, format!("\u{2009}{name}\u{2009}"), color);
-            span.push(("weight", 600.into()));
-            span.push(("bg", fill.into()));
-            span.push(("bgRadius", CHIP_RADIUS.into()));
-            span.push(("link", spans.len().to_string().into()));
-            spans.push(Prop::Map(span));
+            let link = spans.len().to_string();
+
+            for part in [MENTION_START, name.as_str(), MENTION_END] {
+                let mut span = Self::styled(run, look, part.to_owned(), color);
+                span.push(("weight", 600.into()));
+                span.push(("bg", fill.into()));
+                span.push(("bgRadius", CHIP_RADIUS.into()));
+                span.push(("link", link.clone().into()));
+                spans.push(Prop::Map(span));
+            }
         } else if let Some(emoji) = &run.emoji {
             let uri = custom_emoji_uri(emoji);
             spans.push(emoji_span(&run.text, uri, emoji_size, color, spans.len()));

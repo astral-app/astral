@@ -37,15 +37,16 @@ const THUMBNAIL: f64 = 60.0;
 const PLAY: f64 = 64.0;
 pub const LINKED: &str = "media.link:";
 const PLAY_SHARE: f64 = 28.0 / 64.0;
-pub const DEFAULT_AVATAR: &str = "/discord-icons/default_avatar_0.png";
+pub const RECORDED_AVATAR: &str = "/discord-icons/default_avatar_0.png";
+const DEFAULT_AVATAR: &str = "https://cdn.discordapp.com/embed/avatars/0.png";
 
 const SHADES: [&str; 6] = [
     DEFAULT_AVATAR,
-    "/discord-icons/default_avatar_1.png",
-    "/discord-icons/default_avatar_2.png",
-    "/discord-icons/default_avatar_3.png",
-    "/discord-icons/default_avatar_4.png",
-    "/discord-icons/default_avatar_5.png",
+    "https://cdn.discordapp.com/embed/avatars/1.png",
+    "https://cdn.discordapp.com/embed/avatars/2.png",
+    "https://cdn.discordapp.com/embed/avatars/3.png",
+    "https://cdn.discordapp.com/embed/avatars/4.png",
+    "https://cdn.discordapp.com/embed/avatars/5.png",
 ];
 
 const STICKER: f64 = 160.0;
