@@ -21,6 +21,7 @@ const ASTRAL_ART = new Map([
 ]);
 const ICON_SIZES = [24, 20, 18, 16, 14, 12];
 const PACK_MAGIC = 'AIP1';
+const DEFAULT_AVATAR = /^https:\/\/cdn\.discordapp\.com\/embed\/avatars\/(\d)\.png/;
 const [packed, setPacked] = createSignal(new Map<string, Blob>());
 const packedUrls = new Map<string, string>();
 const packedSources = new Set<string>();
@@ -125,6 +126,12 @@ function discordFile(name: string): string | undefined {
  */
 export function isDiscordArt(source: string): boolean {
 	return source.startsWith('/discord-icons/') || packedSources.has(source);
+}
+
+export function defaultAvatar(source: string): string | undefined {
+	const shade = DEFAULT_AVATAR.exec(source)?.[1];
+
+	return shade && `/default-avatars/${shade}.png`;
 }
 
 function sizedFile(name: string): string | undefined {

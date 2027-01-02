@@ -3,7 +3,7 @@ import type { JsonValue } from '~/json';
 
 import { discordAsset } from '../discord-assets/assets';
 
-import { discordIcon, iconSource, isDiscordArt } from './icons';
+import { defaultAvatar, discordIcon, iconSource, isDiscordArt } from './icons';
 import { phoneFile } from './phone-files';
 import { sampleFile } from './sample-files';
 
@@ -83,7 +83,9 @@ export function pictureSource(node: PhoenixNode): string {
 		return glyphSource(source.slice(EMOJI.length));
 	}
 
-	return /^(https?:|picked:|data:|blob:|\/)/.test(source) ? (sampleFile(source) ?? source) : '';
+	return /^(https?:|picked:|data:|blob:|\/)/.test(source)
+		? (defaultAvatar(source) ?? sampleFile(source) ?? source)
+		: '';
 }
 
 /**

@@ -7,6 +7,7 @@ use astral_core::support::translations::tr;
 use astral_graphics::picture_file;
 use astral_graphics::typeface::Typeface;
 use astral_phone::Simulator;
+use astral_phone::hunt::Attempt;
 use astral_phone::hunt::effect::{Effect, Search};
 use astral_tools_checks::site_addons::{bundle_parts, part_kind};
 use base64::Engine as _;
@@ -17,10 +18,12 @@ use serde_json::{Value, json};
 use crate::studio_phone::{Look, copy_plugin, start_phone};
 use crate::{preview_card, preview_pages, preview_sounds, repo, studio_screenshot};
 
-pub const USAGE: &str = "usage: astral previews <one <kind> <folder> <output folder> | all <pages folder> <folder of earlier pictures>>";
+pub const USAGE: &str = "usage: astral previews <one <kind> <folder> <output folder> | find <seconds> <seed> <plugin folder> <output folder> | try <steps as JSON> <plugin folder> <output folder> | all <pages folder> <folder of earlier pictures>>";
 const PUBLISHER: &str = "astral.";
 pub const CARD: &str = "card.png";
 const SCENE: &str = include_str!("preview_scene.toml");
+const STEPS: &str = include_str!("preview_steps.toml");
+const NOT_FOUND: &str = "";
 const THEME: &str = "theme";
 const THEME_FILE: &str = "theme.toml";
 const BUNDLE: &str = "bundle";
@@ -46,7 +49,6 @@ const LIST_WIDTH: u32 = 786;
 const LIST_RATIO: f64 = 0.41;
 const LIST_PICTURE: &str = "list.webp";
 const SEED: u64 = 1;
-const MOST_TRIES: usize = 60;
 const LONGEST_SEARCH: Duration = Duration::from_secs(90);
 const SETTLE_MS: f64 = 600.0;
 const SETTLE_TICKS: usize = 30;
@@ -393,30 +395,16 @@ impl Studio {
         std::fs::write(output, picture).map_err(|error| format!("{}: {error}", output.display()))
     }
 
-    fn compare(&mut self, plugin: &str, output: &Path) -> Result<bool, String> {
-        let mut search = Search::begin(&mut self.simulator, plugin, SEED)?;
-
-        let deadline = Instant::now() + LONGEST_SEARCH;
-        search.finish_by(deadline);
-
-        for _ in 0..MOST_TRIES {
-            search.step(&mut self.simulator);
-
-            if search.is_done() || Instant::now() > deadline {
-                break;
-            }
+    fn compare(
+        &mut self,
+        search: &mut Search,
+        attempt: &Attempt,
+        output: &Path,
+    ) -> Result<bool, String> {
+        for (name, with_addon) in COMPARED {
+            search.show(&mut self.simulator, attempt, with_addon);
+            self.photograph(&output.join(name))?;
         }
-
-        let found = search.report().found.filter(Effect::is_noticed);
-
-        if let Some(found) = &found {
-            for (name, with_addon) in COMPARED {
-                search.show(&mut self.simulator, &found.attempt, with_addon);
-                self.photograph(&output.join(name))?;
-            }
-        }
-
-        search.end(&mut self.simulator);
 
         let changed = match self.taken.as_slice() {
             [before, after] => picture_file::changed_pixels(before, after).unwrap_or_default(),
@@ -427,13 +415,57 @@ impl Studio {
             return Ok(true);
         }
 
-        for (name, _) in COMPARED.iter().take(self.taken.len()) {
+        for (name, _) in COMPARED {
             std::fs::remove_file(output.join(name)).map_err(|error| error.to_string())?;
         }
 
         self.taken.clear();
 
         Ok(false)
+    }
+
+    fn look_for(
+        &mut self,
+        search: &mut Search,
+        longest: Duration,
+        output: &Path,
+    ) -> Result<Option<Attempt>, String> {
+        let deadline = Instant::now() + longest;
+        search.finish_by(deadline);
+        search.look_only();
+
+        while Instant::now() < deadline {
+            search.step(&mut self.simulator);
+
+            if let Some(found) = search.report().found.filter(Effect::is_noticed) {
+                if self.compare(search, &found.attempt, output)? {
+                    return Ok(Some(found.attempt));
+                }
+
+                search.pass_over();
+            }
+        }
+
+        Ok(None)
+    }
+
+    fn act(&mut self, plugin: &str, output: &Path) -> Result<bool, String> {
+        let known = known_steps(plugin)?;
+
+        if known == Some(None) {
+            return Ok(false);
+        }
+
+        let mut search = Search::begin(&mut self.simulator, plugin, SEED)?;
+        let is_shown = match known.flatten() {
+            Some(attempt) => self.compare(&mut search, &attempt, output)?,
+            None => self
+                .look_for(&mut search, LONGEST_SEARCH, output)?
+                .is_some(),
+        };
+        search.end(&mut self.simulator);
+
+        Ok(is_shown)
     }
 }
 
@@ -447,7 +479,7 @@ fn plugin_pictures(
     studio.simulator.go_to(&scene.plugins_start)?;
     studio.settle();
 
-    if studio.compare(&plugin, output)? {
+    if studio.act(&plugin, output)? {
         return Ok(());
     }
 
@@ -460,6 +492,116 @@ fn plugin_pictures(
 
     studio.settle();
     studio.photograph(&output.join("1-settings.webp"))
+}
+
+pub fn steps_of(kind: &str, identifier: &str) -> Option<String> {
+    let known: BTreeMap<String, String> = toml::from_str(STEPS).ok()?;
+
+    known.get(identifier).filter(|_| kind == PLUGIN).cloned()
+}
+
+fn known_steps(plugin: &str) -> Result<Option<Option<Attempt>>, String> {
+    steps_of(PLUGIN, plugin)
+        .map(|steps| {
+            if steps == NOT_FOUND {
+                return Ok(None);
+            }
+
+            serde_json::from_str(&steps)
+                .map(Some)
+                .map_err(|error| format!("The steps of {plugin}: {error}"))
+        })
+        .transpose()
+}
+
+struct Stage {
+    studio: Studio,
+    search: Search,
+    output: PathBuf,
+    plugin: String,
+    _state: repo::Scratch,
+}
+
+fn staged(folder: &str, output: &str, seed: u64) -> Result<Stage, String> {
+    let scene: Scene = toml::from_str(SCENE).map_err(|error| error.to_string())?;
+    let path = repo::path(&[folder]);
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let plugin = format!("{PUBLISHER}{name}");
+    let output = PathBuf::from(output);
+    std::fs::create_dir_all(&output).map_err(|error| error.to_string())?;
+    let state = repo::scratch()?;
+    let mut studio = Studio::open(PLUGIN, &path, &state.0)?;
+    studio.converse(&scene, PLUGIN)?;
+    studio.simulator.go_to(&scene.plugins_start)?;
+    studio.settle();
+    let search = Search::begin(&mut studio.simulator, &plugin, seed)?;
+
+    Ok(Stage {
+        studio,
+        search,
+        output,
+        plugin,
+        _state: state,
+    })
+}
+
+fn find(arguments: &[String]) -> Result<(), String> {
+    let [seconds, seed, folder, output] = arguments else {
+        return Err(USAGE.into());
+    };
+    let seconds: u64 = seconds.parse().map_err(|_| USAGE)?;
+    let seed: u64 = seed.parse().map_err(|_| USAGE)?;
+    let mut stage = staged(folder, output, seed)?;
+    let found = stage.studio.look_for(
+        &mut stage.search,
+        Duration::from_secs(seconds),
+        &stage.output,
+    )?;
+    stage.search.end(&mut stage.studio.simulator);
+    let steps = found
+        .map(|attempt| serde_json::to_string(&attempt))
+        .transpose()
+        .map_err(|error| error.to_string())?
+        .unwrap_or_default();
+    println!(
+        "{} = {}",
+        toml::Value::from(stage.plugin),
+        toml::Value::from(steps)
+    );
+
+    Ok(())
+}
+
+fn attempt(arguments: &[String]) -> Result<(), String> {
+    let [steps, folder, output] = arguments else {
+        return Err(USAGE.into());
+    };
+    let attempt: Attempt = serde_json::from_str(steps).map_err(|error| error.to_string())?;
+    let mut stage = staged(folder, output, SEED)?;
+
+    for (name, with_addon) in COMPARED {
+        stage
+            .search
+            .show(&mut stage.studio.simulator, &attempt, with_addon);
+        stage.studio.photograph(&stage.output.join(name))?;
+    }
+
+    let changed = match stage.studio.taken.as_slice() {
+        [before, after] => picture_file::changed_pixels(before, after).unwrap_or_default(),
+        _ => 0,
+    };
+    let activity = astral_core::lua::host::activity::handle(&json!({}));
+
+    for entry in activity["entries"].as_array().into_iter().flatten() {
+        if entry["plugin"] == stage.plugin && !entry["error"].is_null() {
+            println!("{}", entry["error"]);
+        }
+    }
+
+    stage.search.end(&mut stage.studio.simulator);
+    println!("{}: {changed} pixels changed", stage.plugin);
+
+    Ok(())
 }
 
 fn sound_pictures(folder: &Path, output: &Path) -> Result<(), String> {
@@ -522,6 +664,8 @@ fn one(arguments: &[String]) -> Result<(), String> {
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
         Some("one") => one(&arguments[1..]),
+        Some("find") => find(&arguments[1..]),
+        Some("try") => attempt(&arguments[1..]),
         Some("all") => preview_pages::all(&arguments[1..]),
         _ => Err(USAGE.into()),
     }
