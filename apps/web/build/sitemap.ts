@@ -1,4 +1,5 @@
 const PAGE_FILE = /(?:^|\/)index\.html$/;
+const ROUTER_ERROR = '>Something went wrong!</strong>';
 const MOVED_PAGES = new Set(['playground', 'studio/phone']);
 
 /**
@@ -20,6 +21,15 @@ export function sitemap(origin: string, files: string[]): string {
 		...addresses,
 		'</urlset>\n',
 	].join('\n');
+}
+
+/**
+ * Whether a page is the router's error text instead of its own content. Building one still counts as a success.
+ * @param page The built page's HTML.
+ * @returns True for a page that failed to draw.
+ */
+export function isBroken(page: string): boolean {
+	return page.includes(ROUTER_ERROR);
 }
 
 /**

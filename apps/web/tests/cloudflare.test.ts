@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { addressSafe, headersFile, redirectsFile, slashlessCopy } from '../build/cloudflare';
 import { SECURITY_HEADERS, inlineScripts, pageHeaders, securityText } from '../build/security';
-import { robots, sitemap } from '../build/sitemap';
+import { isBroken, robots, sitemap } from '../build/sitemap';
 import worker, { engine } from '../worker';
 
 const ENGINE = '/assets/preview-82TXEWFA.wasm';
@@ -147,4 +147,9 @@ test("the website's own server sends the same page headers", () => {
 			...rules('/studio'),
 		].toSorted(),
 	);
+});
+
+test('a page that shows the router error is broken', () => {
+	expect(isBroken('<strong style="font-size:1rem">Something went wrong!</strong>')).toBe(true);
+	expect(isBroken('<p>If something went wrong, start again.</p>')).toBe(false);
 });
