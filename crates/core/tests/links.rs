@@ -1,6 +1,6 @@
 use astral_core::app::links::{
-    addon_page, astral_form, discord_settings_page, find_after, from_the_site, install_target,
-    settings_routes,
+    addon_page, astral_form, discord_settings_page, find_after, from_card, from_the_site,
+    install_target, settings_routes,
 };
 
 use astral_core::settings::pages::known_route;
@@ -173,4 +173,17 @@ fn only_pages_this_version_has_are_known() {
     for route in ["anything", "plugin:", "plugin", "updates-page"] {
         assert!(!known_route(route), "{route}");
     }
+}
+
+#[test]
+fn only_the_button_of_a_card_opens_an_addon_inside_discord() {
+    assert_eq!(
+        from_card("https://astral.llc/addons/campfire?open=astral").as_deref(),
+        Some("astral://addon/campfire")
+    );
+    assert_eq!(from_card("https://astral.llc/addons/campfire"), None);
+    assert_eq!(
+        from_card("https://elsewhere.test/addons/a?open=astral"),
+        None
+    );
 }
