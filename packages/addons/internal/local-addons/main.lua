@@ -255,9 +255,11 @@ local fn greet(addons)
 			return
 		end
 		greeted_at = now
-		for addons as addon do
-			perform(addon, addon.text ?? addon.wish, "")
-		end
+		astral.time.after(SETTLED_AFTER, fn()
+			for addons as addon do
+				perform(addon, addon.text ?? addon.wish, "")
+			end
+		end)
 	end
 	astral.events.on(astral.Event.AppForeground, run)
 	astral.events.on(astral.Event.AppBackground, fn()
