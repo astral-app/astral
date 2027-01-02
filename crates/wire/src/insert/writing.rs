@@ -8,8 +8,8 @@ use super::{
 
 const DEFAULT_SLIDER_STEPS: i32 = 100;
 const MAX_NATIVE_DEPTH: u32 = 4;
-const INPUT_PLACEHOLDER_COLOR: u32 = 0xFF94_9BA4;
-const INPUT_EVENTS: [&[u8]; 2] = [b"changeText", b"submit"];
+pub(crate) const INPUT_PLACEHOLDER_COLOR: u32 = 0xFF94_9BA4;
+pub(crate) const INPUT_EVENTS: [&[u8]; 2] = [b"changeText", b"submit"];
 
 pub(super) fn property_count(node: &AstralInsertNode) -> u16 {
     let mut count = (node.fields & !(PULSE | FOLLOWED | INSERT_MOTION)).count_ones() as u16;
@@ -349,7 +349,7 @@ pub(crate) fn put_node(out: &mut Out, id: i32, node: &AstralInsertNode) {
     }
 }
 
-pub(super) fn input_placeholder_properties() -> Option<(u16, u16)> {
+pub(crate) fn input_placeholder_properties() -> Option<(u16, u16)> {
     Some((
         properties::property_named("placeholder")?,
         properties::property_named("placeholderColor")?,
@@ -381,13 +381,13 @@ pub(super) fn put_input(out: &mut Out, node: &AstralInsertNode, value: &[u8]) {
     }
 }
 
-pub(super) fn holds_long_action(tap: &[u8]) -> bool {
+pub(crate) fn holds_long_action(tap: &[u8]) -> bool {
     tap.iter()
         .position(|byte| *byte == b'|')
         .is_some_and(|at| tap.get(at + 1).is_some_and(|next| *next != b':'))
 }
 
-pub(super) fn encodable(value: &serde_json::Value, depth: u32) -> bool {
+pub(crate) fn encodable(value: &serde_json::Value, depth: u32) -> bool {
     match value {
         serde_json::Value::Bool(_)
         | serde_json::Value::Number(_)
@@ -402,7 +402,16 @@ pub(super) fn encodable(value: &serde_json::Value, depth: u32) -> bool {
     }
 }
 
-pub(super) fn property_key(name: &str) -> Option<u16> {
+/// Whether a name can be one of Phoenix's own view types.
+pub fn is_native_kind(kind: &str) -> bool {
+    (1..32).contains(&kind.len())
+        && kind.starts_with(|first: char| first.is_ascii_alphabetic())
+        && kind
+            .bytes()
+            .all(|byte| byte.is_ascii_alphabetic() || byte == b'_')
+}
+
+pub(crate) fn property_key(name: &str) -> Option<u16> {
     crate::properties::property_named(name)
 }
 

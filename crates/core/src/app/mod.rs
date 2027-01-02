@@ -68,6 +68,7 @@ pub(crate) mod reports;
 pub mod runtime;
 pub mod scheduled_notifications;
 pub mod screen_steps;
+pub mod scrolled;
 pub mod session_environment;
 pub mod shares;
 pub mod shown_screen;
@@ -1082,6 +1083,17 @@ pub fn tween_frame(now_ms: f64) -> Vec<u8> {
     collect(&mut bytes, |buffer| unsafe {
         crate::wire::tween::astral_wire_tween_frame(buffer, now_ms)
     });
+    let drawn = bytes.len();
+    collect(&mut bytes, |buffer| unsafe {
+        crate::wire::regions::astral_wire_refresh_regions(buffer)
+    });
+
+    if bytes.len() > drawn {
+        unsafe {
+            crate::wire::identifiers::astral_wire_note_identifiers(bytes.as_ptr(), bytes.len())
+        };
+    }
+
     collect(&mut bytes, |buffer| unsafe {
         crate::wire::springs::astral_wire_take_springs(buffer)
     });

@@ -37,4 +37,4 @@ mod state;
 mod watched;
 
 pub const API_VERSION: crate::plugins::package::ApiVersion =
-    crate::plugins::package::ApiVersion::new(0, 44, 0);
+    crate::plugins::package::ApiVersion::new(0, 45, 0);

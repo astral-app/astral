@@ -105,10 +105,33 @@ pub fn current_setting() -> Option<u64> {
     crate::discord::settings_override::current_varint(&THEME_PATH)
 }
 
+fn is_dark(color: u32) -> bool {
+    let [blue, green, red, _] = color.to_le_bytes();
+    u32::from(red) + u32::from(green) + u32::from(blue) < 3 * 0x80
+}
+
+/// The scheme an element on screen is drawn with. Background gradients and servers with a theme of their own
+/// draw dark over a light setting, and the other way round.
+pub fn drawn_scheme(setting: &'static str, background: Option<u32>) -> &'static str {
+    match background.map(is_dark) {
+        Some(true) if setting == "light" => "dark",
+        Some(false) if setting != "light" => "light",
+        _ => setting,
+    }
+}
+
+fn background_of(identifier: &str) -> Option<u32> {
+    let (node, _) = crate::wire::children::identified(identifier, false).pop()?;
+    crate::wire::insert::discord_colors(node).map(|(background, _)| background)
+}
+
 pub fn theme(lua: &mut Lua) -> Outcome {
+    let drawn = super::api::optional_text(lua, 1)
+        .as_deref()
+        .and_then(background_of);
     let appearance = appearance();
     let setting = current_setting();
-    let scheme = scheme_of(setting, &appearance);
+    let scheme = drawn_scheme(scheme_of(setting, &appearance), drawn);
     let tokens = palettes().map(|(raw, semantic)| resolve(raw, semantic, scheme));
 
     lua.create_table(0, 4);

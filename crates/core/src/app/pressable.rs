@@ -1,6 +1,6 @@
 pub use crate::lua::host::INSERTED_SLIDER_PREFIX;
-use crate::lua::host::INSERTED_TOUCH_PREFIX;
 use crate::lua::host::OVERLAY_ACTION_PREFIX;
+use crate::lua::host::{INSERTED_TOUCH_PREFIX, INSERTED_WATCH_PREFIX};
 use crate::settings::navigator;
 
 const SLIDER_PREFIX: &str = "astral.slider.";
@@ -30,6 +30,7 @@ pub fn pressable(identifier: &str) -> Pressable {
         Pressable::Slider
     } else if identifier.starts_with(INSERTED_PREFIX)
         || identifier.starts_with(INSERTED_TOUCH_PREFIX)
+        || identifier.starts_with(INSERTED_WATCH_PREFIX)
         || identifier.starts_with(TAG_PREFIX)
         || identifier.starts_with(OVERLAY_ACTION_PREFIX)
         || identifier.starts_with(super::toasts::PREFIX)

@@ -201,14 +201,30 @@ fn frame(node: i32, event: &str, payload: &Value) -> Result<Vec<u8>, Refusal> {
     Ok(frame)
 }
 
+/// The element an addon wants to send an event to.
+pub enum Wanted {
+    Identifier { identifier: String, is_prefix: bool },
+    Node(i32),
+}
+
+impl Wanted {
+    fn found(&self) -> Vec<(i32, NodeRecord)> {
+        match self {
+            Wanted::Identifier {
+                identifier,
+                is_prefix,
+            } => children::identified(identifier, *is_prefix),
+            Wanted::Node(node) => children::node_record(*node)
+                .map(|record| (*node, record))
+                .into_iter()
+                .collect(),
+        }
+    }
+}
+
 /// The frame that sends `event` to the newest element Discord listens to it on.
-pub fn prepared(
-    identifier: &str,
-    is_prefix: bool,
-    event: &str,
-    payload: &Value,
-) -> Result<Vec<u8>, Refusal> {
-    let found = children::identified(identifier, is_prefix);
+pub fn prepared(wanted: &Wanted, event: &str, payload: &Value) -> Result<Vec<u8>, Refusal> {
+    let found = wanted.found();
 
     if found.is_empty() {
         return Err(Refusal::Missing);
@@ -291,17 +307,12 @@ pub fn act_on_message(message: u64, action: &str) -> Result<(), Refusal> {
     }
 }
 
-pub fn send(
-    identifier: &str,
-    is_prefix: bool,
-    event: &str,
-    payload: &Value,
-) -> Result<(), Refusal> {
+pub fn send(wanted: &Wanted, event: &str, payload: &Value) -> Result<(), Refusal> {
     if !is_supported() {
         return Err(Refusal::Unsupported);
     }
 
-    if deliver(&prepared(identifier, is_prefix, event, payload)?) {
+    if deliver(&prepared(wanted, event, payload)?) {
         Ok(())
     } else {
         Err(Refusal::Unsupported)

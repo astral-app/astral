@@ -427,6 +427,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("order_rows", super::row_order::order_rows),
             ("row_keys", super::row_order::row_keys),
             ("region_mount", super::regions::add),
+            ("region_node", super::regions::node),
             ("region_update", super::regions::update),
             ("region_remove", super::regions::remove),
             ("profile_tab", ui::register_profile_tab),
