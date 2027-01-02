@@ -1,0 +1,27 @@
+id = "astral.local-addons"
+name = "Your Addons"
+description = "Runs the addons you described in your own words."
+version = "1.0.0"
+icon = "res://ic_mana_magic_wand"
+main = "main.lua"
+permissions = [
+	"internal",
+	"audio",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.messages.send",
+	"discord.relationships",
+	"discord.users",
+	"events.lifecycle",
+	"events.messages",
+	"events.messages.filter",
+	"messages.display",
+	"ui.clipboard",
+	"ui.haptics",
+	"ui.message_actions",
+	"ui.notifications",
+	"ui.toasts",
+]
+
+[[authors]]
+name = "astral"

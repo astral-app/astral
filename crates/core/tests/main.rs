@@ -18,6 +18,7 @@ mod home_icon;
 mod hook_points;
 mod http3;
 mod install_progress;
+mod local_addons;
 mod multipart;
 mod native_listeners;
 mod plugin_source_edit;

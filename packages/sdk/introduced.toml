@@ -1,3 +1,9 @@
+"0.45.0" = [
+	"astral.client.channel_name",
+	"astral.client.local_addons",
+	"astral.text.lower",
+	"astral.text.upper",
+]
 "0.44.0" = ["astral.time.zone", "astral.time.zones"]
 "0.43.0" = ["astral.ui.refresh_when_loaded"]
 "0.42.0" = ["astral.each"]

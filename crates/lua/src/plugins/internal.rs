@@ -13,7 +13,7 @@ const TRANSLATIONS: &str = "i18n/";
 const LANGUAGE_FILE: &str = ".toml";
 const BYTECODE: &str = "luac";
 
-const PLUGINS: [&str; 9] = [
+const PLUGINS: [&str; 10] = [
     "support-gate",
     "debug",
     "arrange",
@@ -23,6 +23,7 @@ const PLUGINS: [&str; 9] = [
     "badges",
     "storage-guard",
     "theme-pictures",
+    "local-addons",
 ];
 
 struct InternalPlugin {

@@ -63,6 +63,26 @@ pub fn set_app_icon(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+pub fn local_addons(lua: &mut Lua) -> Outcome {
+    lua.require_internal("astral.client.local_addons")?;
+    let addons = crate::runtime::runtime().map_or_else(|| json!([]), |app| app.local_addons());
+    lua.push_json(&addons, 0);
+
+    Ok(1)
+}
+
+pub fn channel_name(lua: &mut Lua) -> Outcome {
+    lua.require_internal("astral.client.channel_name")?;
+    let channel = lua.check_text(1)?;
+
+    match astral_discord::cache::channel_name(&channel) {
+        Some(name) => lua.push_str(&name),
+        None => lua.push_nil(),
+    }
+
+    Ok(1)
+}
+
 pub fn add_home_icon(lua: &mut Lua) -> Outcome {
     lua.require_internal("astral.client.add_home_icon")?;
     lua.push_bool(platform_flag(Call::AddHomeIcon));

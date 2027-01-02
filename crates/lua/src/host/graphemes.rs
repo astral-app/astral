@@ -75,3 +75,17 @@ pub fn truncate(lua: &mut Lua) -> Outcome {
 
     Ok(1)
 }
+
+pub fn lower(lua: &mut Lua) -> Outcome {
+    let text = lua.check_text(1)?;
+    lua.push_str(&text.to_lowercase());
+
+    Ok(1)
+}
+
+pub fn upper(lua: &mut Lua) -> Outcome {
+    let text = lua.check_text(1)?;
+    lua.push_str(&text.to_uppercase());
+
+    Ok(1)
+}

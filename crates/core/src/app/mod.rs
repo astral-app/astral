@@ -42,6 +42,8 @@ pub mod kept_requests;
 pub mod launch;
 pub mod links;
 pub mod living;
+pub mod local_addon_words;
+pub mod local_addons;
 pub mod name_fonts;
 pub mod network;
 pub mod node_pick;
@@ -1747,7 +1749,7 @@ pub fn ai_tool_call(request: u64, name: &str, arguments: &str) -> String {
 }
 
 pub fn complete_ai_generation(request: u64, result: &Value) {
-    if tweak_words::answered(request, result) {
+    if local_addon_words::answered(request, result) || tweak_words::answered(request, result) {
         return;
     }
 

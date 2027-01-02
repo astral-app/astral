@@ -1,0 +1,2 @@
+IN_CHANNEL = "{name} in #{channel}"
+PICTURE = "sent something without text"
