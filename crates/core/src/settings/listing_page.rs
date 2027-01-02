@@ -279,10 +279,7 @@ fn website_section() -> Section {
 
     section(
         "",
-        vec![
-            copy_link_row(),
-            row(WEBSITE, title, "res://ic_mana_globe_earth", ROW_LINK),
-        ],
+        vec![row(WEBSITE, title, "res://ic_mana_globe_earth", ROW_LINK)],
     )
 }
 
@@ -351,7 +348,9 @@ pub fn model(key: &str) -> Page {
     }
 
     let card = listing_card(&package, kind);
-    let mut sections = vec![section("", first_rows(&card, kind, identifier))];
+    let mut first = first_rows(&card, kind, identifier);
+    first.extend(listing_details::has_page(&package).then(copy_link_row));
+    let mut sections = vec![section("", first)];
     let mut shown = Vec::new();
     let listed = market_listings();
     let linked_title = if kind == BUNDLE {
