@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.102.1"
 published = "0.102.1"
-sequence = 269
+sequence = 270
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -3940,7 +3940,7 @@ icon = "ImageIcon"
 permissions = ["discord.users", "media.offer", "net.discord", "ui.insert", "ui.patch", "ui.press", "ui.toasts"]
 base = "plugins/astral.picture-links/"
 added = 1798773494
-updated = 1798773494
+updated = 1798858825
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
