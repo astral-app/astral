@@ -60,7 +60,7 @@ astral = {
 	},
 }
 dofile(arg[1])
-assert(rewrite("https://cdn.discordapp.com/badge-icons/astral-badge-contributor.png") == "https://api.astral.llc/v1/badges/contributor.png?v=2", "a cached profile's badge icon loads before astral has fetched its badges")
+assert(rewrite("https://cdn.discordapp.com/badge-icons/astral-badge-contributor.png") == "https://api.astral.llc/v1/badges/contributor.png?v=3", "a cached profile's badge icon loads before astral has fetched its badges")
 local profile = intercepts[1]
 local request = { id = "7", path = "/api/v9/users/42/profile" }
 assert(profile.request(request) == "hold")

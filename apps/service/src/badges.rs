@@ -7,7 +7,7 @@ use crate::roles::Standing;
 const BADGE_BASE: &str = "https://api.astral.llc/v1/badges/";
 const BADGE_CACHE_SECONDS: u64 = 3_600;
 const ICON_CACHE_SECONDS: u64 = 604_800;
-const ICON_VERSION: u32 = 2;
+const ICON_VERSION: u32 = 3;
 const SPONSOR_ICON: &[u8] = include_bytes!("../assets/badge-sponsor.png");
 const CONTRIBUTOR_ICON: &[u8] = include_bytes!("../assets/badge-contributor.png");
 const ADDON_DEVELOPER_ICON: &[u8] = include_bytes!("../assets/badge-addon-developer.png");
