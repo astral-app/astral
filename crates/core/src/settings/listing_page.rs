@@ -441,7 +441,7 @@ fn details_of(key: &str, package: &Value) -> State {
     if listing_details::has_page(package) {
         listing_details::state(key, crate::settings::navigator::refresh)
     } else {
-        State::Ready(Details::default())
+        State::Ready(Box::default())
     }
 }
 
