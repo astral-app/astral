@@ -108,6 +108,7 @@ const MAX_PREFIX_LENGTH: usize = 256;
 const TARGET_CAPACITY: usize = 256;
 const SEEN_CAPACITY: usize = 8192;
 const TARGET_CHILDREN: usize = 48;
+const MOST_OTHER_WAYS: usize = 8;
 const PATH_SEPARATOR: u8 = 0x1f;
 
 #[repr(C)]
@@ -295,6 +296,18 @@ struct Target {
     built: u64,
     seen: u64,
     left_behind: bool,
+    /// The other names and ways addons have for this same element.
+    other_ways: Vec<(Vec<u8>, Vec<u8>)>,
+}
+
+impl Target {
+    fn is_reached_by(&self, identifier: &[u8], kind: &[u8]) -> bool {
+        (self.identifier == identifier && self.kind == kind)
+            || self
+                .other_ways
+                .iter()
+                .any(|(name, way)| name == identifier && way == kind)
+    }
 }
 
 #[derive(Clone)]
@@ -956,7 +969,12 @@ pub unsafe fn astral_wire_refresh_node_inserts(buffer: *mut AstralWireBuffer) ->
                 ..part_of(*id, &target.identifier)
             };
 
-            if !super::refresh_scope::covers(scope.as_deref(), part) {
+            let covered = super::refresh_scope::covers(scope.as_deref(), part)
+                || target.other_ways.iter().any(|(identifier, _)| {
+                    super::refresh_scope::covers(scope.as_deref(), part_of(*id, identifier))
+                });
+
+            if !covered {
                 continue;
             }
 

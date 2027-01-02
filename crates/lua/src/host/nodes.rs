@@ -74,6 +74,8 @@ const INSERT_ABSOLUTE: u32 = 1 << 20;
 const INSERT_MOTION: u32 = 1 << 24;
 const OVERFLOW_INSERT_PREFIX: &str = "astral.tap.overflow.";
 pub const LONG_ACTION_SEPARATOR: char = '|';
+const COLON_IN_ACTION: char = '\u{1e}';
+const LONGEST_ACTION: usize = 64;
 const INSERT_ALIGN: u32 = 1 << 15;
 const TAG_PILL: c_int = 0;
 const TAG_ORIGINAL_POSTER: c_int = 1;
@@ -2182,22 +2184,31 @@ enum Gesture {
 }
 
 fn node_actions(lua: &mut Lua) -> Option<String> {
-    let usable =
-        |action: &String| !action.is_empty() && action.len() < 32 && !action.contains(['|', ':']);
+    let actions = ["action", "long_action", "drag_action"].map(|field| {
+        let action = field_text(lua, field).unwrap_or_default();
 
-    let actions = ["action", "long_action", "drag_action"]
-        .map(|field| field_text(lua, field).filter(usable).unwrap_or_default());
+        if action.len() < LONGEST_ACTION && !action.contains([LONG_ACTION_SEPARATOR, COLON_IN_ACTION]) {
+            action.replace(':', &COLON_IN_ACTION.to_string())
+        } else {
+            host::developer_log(&format!(
+                "astral.ui.insert: {field} is longer than {} letters or has a |, so the node ignores it: {action}",
+                LONGEST_ACTION - 1
+            ));
+            String::new()
+        }
+    });
     let last = actions.iter().rposition(|action| !action.is_empty())?;
 
     Some(actions[..=last].join(&LONG_ACTION_SEPARATOR.to_string()))
 }
 
 /// The action a gesture sends, from actions written `tap|hold|drag`.
-fn chosen_action(actions: &str, gesture: Gesture) -> &str {
+fn chosen_action(actions: &str, gesture: Gesture) -> String {
     actions
         .split(LONG_ACTION_SEPARATOR)
         .nth(gesture as usize)
         .unwrap_or_default()
+        .replace(COLON_IN_ACTION, ":")
 }
 
 fn press_inserted_node_with(
@@ -2266,7 +2277,7 @@ fn press_inserted_node_with(
             let top = lua.top();
             lua.push_reference(press);
             push_code_target(&mut lua, key, &message, &channel, index, &code);
-            lua.push_str(action);
+            lua.push_str(&action);
 
             if !host::call(plugin, 2, 0, "code block press") {
                 lua.set_top(top);
@@ -2299,7 +2310,7 @@ fn press_inserted_node_with(
         let top = lua.top();
         lua.push_reference(press);
         push_patch_target(&mut lua, &target, prefix.len(), true);
-        lua.push_str(action);
+        lua.push_str(&action);
 
         match &value {
             Some(PressValue::Number(number)) => lua.push_number(*number),

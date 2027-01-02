@@ -7,12 +7,14 @@ local STICKER_RADIUS = 8
 local FRAME_BACKGROUND = "#2B2D31"
 local FRAME_BORDER = 0x14FFFFFF
 local MEDIA = "https://media.discordapp.net/stickers/"
+local SEND_ACTION = "send"
+local REMOVE_ACTION = "remove."
 local FORMAT_APNG, FORMAT_LOTTIE, FORMAT_GIF = 2, 3, 4
 
 local formats = {}
 
 local fn redraw()
-	astral.ui.refresh({ element = { "composer", "Record Voice Message" } })
+	astral.ui.refresh({ element = { "composer", "composer.expressions", "composer-floating", "Record Voice Message" } })
 end
 
 local staged = {}
@@ -213,7 +215,7 @@ astral.ui.patch("Record Voice Message", fn(node)
 	end
 end)
 
-astral.ui.insert({ id = "composer.expressions", around = { id = "composer.attachments" }, path = "^" }, fn(node)
+astral.ui.insert({ id = "composer.expressions", path = "^" }, fn(node)
 	if not show_staged_send(node.channel_id) then
 		return nil
 	end
@@ -228,7 +230,7 @@ astral.ui.insert({ id = "composer.expressions", around = { id = "composer.attach
 		justify = astral.Justify.Center,
 		align = astral.Align.Center,
 		background = 0xFF5865F2,
-		action = astral.names.make("send", node.channel_id),
+		action = SEND_ACTION,
 		children = {
 			{
 				type = astral.InsertNodeType.Image,
@@ -240,7 +242,7 @@ astral.ui.insert({ id = "composer.expressions", around = { id = "composer.attach
 		},
 	}
 end, fn(node, action)
-	if node.channel_id and action == astral.names.make("send", node.channel_id) then
+	if node.channel_id and action == SEND_ACTION then
 		send_stickers(node.channel_id)
 	end
 end)
@@ -262,7 +264,7 @@ astral.ui.insert({ id = "composer-floating" }, fn(node)
 			height = PREVIEW_SIZE,
 			fixed = true,
 			margin = { 8, 0, 0, 0 },
-			action = astral.names.make("remove", index),
+			action = $"{REMOVE_ACTION}{index}",
 			children = {
 				{
 					type = astral.InsertNodeType.View,
@@ -289,7 +291,7 @@ astral.ui.insert({ id = "composer-floating" }, fn(node)
 		children = previews,
 	}
 end, fn(node, action)
-	local index = astral.names.read(action, "remove")
+	local index = math.tointeger(tonumber(action:sub(#REMOVE_ACTION + 1)))
 	if index and node.channel_id then
 		unstage(node.channel_id, index)
 	end
