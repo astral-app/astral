@@ -20,6 +20,7 @@ pub fn on_dispatch(dispatch: fn(&str) -> bool) {
 struct State {
     overrides: BTreeMap<(String, Vec<u32>), u64>,
     original: Option<String>,
+    saved: Option<String>,
     dispatched: HashSet<String>,
 }
 
@@ -73,9 +74,14 @@ pub fn clear_plugin(plugin: &str) -> bool {
     })
 }
 
+/// Answers `current_varint` from the settings saved on the device until Discord sends the account's own.
+pub fn start_from(saved: &[u8]) {
+    with(|state| state.saved = Some(encode_base64(saved)));
+}
+
 pub fn current_varint(path: &[u32]) -> Option<u64> {
     with(|state| {
-        let original = state.original.clone()?;
+        let original = state.original.as_ref().or(state.saved.as_ref())?.clone();
         let proto = apply(state, &original).unwrap_or(original);
 
         crate::protobuf::varint_at_path(&decode_base64(&proto)?, path)
@@ -148,6 +154,7 @@ pub fn rewrite_event(kind: &str, data: &mut Value) -> bool {
 
         if full && !own {
             state.original = Some(text.clone());
+            state.saved = None;
         }
 
         match apply(state, &text) {
