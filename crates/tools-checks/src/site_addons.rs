@@ -331,24 +331,24 @@ fn shipped_size(path: &Path) -> u64 {
 }
 
 fn plugin_icon(entry: &Value, folder: &Path) -> Value {
+    plugin_icon_file(entry, folder).map_or(Value::Null, |file| asset(&file))
+}
+
+pub fn plugin_icon_file(entry: &Value, folder: &Path) -> Option<PathBuf> {
     let assets = packages().join("assets");
 
     if let Some(icon) = text(entry, "icon") {
         let png = assets.join("plugin-icons").join(format!("{icon}.png"));
 
         if png.exists() {
-            return asset(&png);
+            return Some(png);
         }
     }
 
     let name = folder.file_name().unwrap_or_default().to_string_lossy();
     let svg = assets.join("readme-icons").join(format!("{name}.svg"));
 
-    if svg.exists() {
-        asset(&svg)
-    } else {
-        Value::Null
-    }
+    svg.exists().then_some(svg)
 }
 
 fn plugin_settings(folder: &Path) -> Value {
@@ -386,7 +386,7 @@ fn argb(value: &str) -> String {
     }
 }
 
-fn theme_details(path: &Path) -> Value {
+pub fn theme_details(path: &Path) -> Value {
     let theme = read_toml(path);
     let colors = ordered_table(path, "colors");
     let accent = colors

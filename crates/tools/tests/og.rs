@@ -1,4 +1,5 @@
 use astral_tools::og::{catalog_cards, shortened, spec, studio_card};
+use astral_tools::og_pictures::{theme_svg, tile_svg, tint_of};
 
 #[test]
 fn long_descriptions_stop_at_a_word() {
@@ -53,4 +54,21 @@ fn cards_are_link_preview_sized() {
     assert_eq!(card["width"], 600.0);
     assert_eq!(card["height"], 315.0);
     assert_eq!(card["children"][2]["text"], "addon studio");
+}
+
+#[test]
+fn tiles_and_theme_previews_can_be_drawn() {
+    let entry: toml::Value = toml::from_str("icon = \"LanguageIcon\"").expect("entry");
+    let plugin = tile_svg("plugins", "astral.translate", &entry);
+    assert!(plugin.contains(tint_of("astral.translate")));
+    assert!(plugin.contains("data:image/png;base64,"));
+    assert!(astral_graphics::svg::png(plugin.as_bytes(), 192, 192).is_some());
+
+    let theme = theme_svg(&serde_json::json!({
+        "accent": "#F97316",
+        "gradient": ["#2A120B", "#1A0C08"],
+        "swatches": ["#F97316", "#FFF4E6", "#FFE8D1"],
+    }));
+    assert!(theme.contains("#2A120B"));
+    assert!(astral_graphics::svg::png(theme.as_bytes(), 1200, 420).is_some());
 }

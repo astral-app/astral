@@ -16,7 +16,14 @@ export const Route = createFileRoute('/addons/$id')({
 			throw notFound();
 		}
 
-		return { id: addon.id, name: addon.name, description: addon.description };
+		const { addonEmbed } = await import('~/addons/embed');
+
+		return {
+			id: addon.id,
+			name: addon.name,
+			description: addon.description,
+			embed: addonEmbed(addon),
+		};
 	},
 	head: ({ loaderData }) => ({
 		meta: loaderData
@@ -26,6 +33,15 @@ export const Route = createFileRoute('/addons/$id')({
 					...linkPreview(`${loaderData.id}.png`, loaderData.name, loaderData.description),
 				]
 			: [{ title: 'Addon not found ~ astral' }],
+		scripts: loaderData?.embed
+			? [
+					{
+						id: 'discord:component-embed',
+						type: 'application/json',
+						children: loaderData.embed,
+					},
+				]
+			: [],
 	}),
 	component: Addon,
 	notFoundComponent: () => (
