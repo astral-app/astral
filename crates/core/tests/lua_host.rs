@@ -2307,6 +2307,46 @@ fn node_insert_animate() {
 }
 
 #[test]
+fn node_insert_press_with_a_value() {
+    let (_turn, work) = &scenario("node_insert_press_with_a_value");
+    const ADDON: &str = "astral.node-insert-value-test";
+    let root = work.join("node-insert-value-host");
+    plugin(
+        &root,
+        "valued",
+        &manifest(ADDON, &["ui.insert"]),
+        "astral.state.heard = ''\nastral.ui.insert('message.content:', fn()\n  return { type = 'text', text = 'send', action = astral.names.make('send', '709062739581992971') }\nend, fn(node, action)\n  astral.state.heard = astral.names.read(action, 'send')\nend)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let target = patch_target(
+        c"message.content:200000000000000014",
+        c"view",
+        "message.content:".len(),
+        200_000_000_000_000_014,
+        0,
+    );
+    let mut inserted = vec![AstralInsertNode::empty(); INSERT_CAPACITY];
+    let mut at_start = 0;
+
+    let count = unsafe {
+        nodes::astral_lua_insert_nodes(
+            &raw const target,
+            inserted.as_mut_ptr(),
+            INSERT_CAPACITY,
+            &raw mut at_start,
+        )
+    };
+
+    assert_eq!(count, 1);
+    assert!(nodes::press_inserted_node(&c_text(&inserted[0].tap)));
+    assert_eq!(
+        eval(ADDON, "return astral.state.heard"),
+        "709062739581992971"
+    );
+    stop_host();
+}
+
+#[test]
 fn node_insert_drag() {
     let (_turn, work) = &scenario("node_insert_drag");
     use astral_core::app::drags::{self, Touch};
