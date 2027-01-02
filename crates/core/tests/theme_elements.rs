@@ -72,3 +72,21 @@ fn theme_elements_restyle_nodes_by_element_id() {
     assert!(theme_elements::set(Vec::new()));
     assert!(theme_elements::prefixes().is_empty());
 }
+
+#[test]
+fn white_text_does_not_turn_a_dark_grey_white() {
+    let raw =
+        json!({ "WHITE": "#ffffff", "GREY": "#4e5058", "SLATE": "#4d505b", "INK": "#28282d" });
+    let tokens = json!({
+        "HEADER_TINT": { "dark": ["WHITE", 1], "light": ["GREY", 1] },
+        "MUTED": { "dark": ["SLATE", 1], "ash": ["GREY", 1] },
+        "TEXT": { "dark": ["WHITE", 1], "light": ["INK", 1] }
+    });
+    let style = theme_style(
+        &json!({ "colors": { "#ffffff": "#fdf6e1" } }),
+        &raw,
+        &tokens,
+    );
+
+    assert_eq!(style["from"], json!([0xFF28_282D_u32, 0xFFFF_FFFF_u32]));
+}
