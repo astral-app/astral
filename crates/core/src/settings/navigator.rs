@@ -1,5 +1,6 @@
 use core::ffi::c_void;
 use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,7 @@ const BACK: &str = "astral.back";
 const ROW_PREFIX: &str = "astral.row.";
 const SWITCH_PREFIX: &str = "astral.switch.";
 const SLIDER_PREFIX: &str = "astral.slider.";
+static SEARCHING: AtomicBool = AtomicBool::new(false);
 const SEARCH_PREFIX: &str = "astral.search.";
 const SWITCH_ROW_KIND: i64 = 1;
 const SWITCH_DEBOUNCE: Duration = Duration::from_millis(400);
@@ -227,7 +229,10 @@ impl Navigator {
             return;
         };
 
-        match settings_pages::action(&route, key, Arc::new(refresh)).as_deref() {
+        let next = settings_pages::action(&route, key, Arc::new(refresh));
+        settings_pages::everywhere::forget();
+
+        match next.as_deref() {
             Some("..") => self.pop(),
             Some(next) if !next.is_empty() => self.push(next),
             _ => self.refresh_top(),
@@ -406,17 +411,20 @@ pub fn search(identifier: &str, text: &str) -> bool {
         return false;
     };
 
-    enter((), |navigator| {
-        if settings_pages::search(key, text) {
-            navigator.refresh_top();
-        }
-    });
+    if settings_pages::search(key, text) && !SEARCHING.swap(true, Ordering::AcqRel) {
+        crate::support::executor::spawn(|| {
+            SEARCHING.store(false, Ordering::Release);
+            enter((), |navigator| navigator.refresh_top());
+        });
+    }
 
     true
 }
 
 #[optimize(size)]
 pub fn refresh() {
+    settings_pages::everywhere::forget();
+
     if INSIDE.get() {
         PENDING_REFRESH.set(true);
         return;
