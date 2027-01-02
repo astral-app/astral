@@ -1,0 +1,9 @@
+id = "freedom-units-sounds"
+name = "Freedom Units Sounds"
+description = "A gunshot for messages, a pump-action for mute, an eagle when someone joins, a pickup when they leave and the anthem on electric guitar when the phone rings."
+version = "0.0.1"
+volume = 0.7
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

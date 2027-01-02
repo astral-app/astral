@@ -1,0 +1,8 @@
+id = "freedom-units"
+name = "Freedom Units"
+description = "Bald eagles, monster trucks, triple cheeseburgers, a raccoon in the trash and that flag with the idol on it. Supersized."
+version = "0.0.1"
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
