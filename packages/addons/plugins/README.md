@@ -1,6 +1,6 @@
 # Plugins
 
-104 first-party plugins for astral, each in its own folder here.
+105 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -97,6 +97,7 @@
 - <img src="../../assets/readme-icons/video-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Stream Codec Selector](stream-codec-selector/): Pick the video codec your Go Live streams and camera prefer: AV1, H.265, H.264, VP9 or VP8.
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Tap Tap](tap-tap/): Double-tap a message to reply to it, or your own to edit it. Tap a name to mention that person.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Text Replace](text-replace/): Replace text in messages before you send them.
+- <img src="../../assets/readme-icons/globe-earth-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Timezones](timezones/): Shows people's local time in their profile and beside their name in messages.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Tone Indicators](tone-indicators/): Turns tone tags such as /j and /srs into pills that spell out what they mean.
 - <img src="../../assets/readme-icons/language-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Translate](translate/): Translate messages.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Typing Avatars](typing-avatars/): Shows the avatars of people typing in the channel.

@@ -140,6 +140,7 @@ body:
         - Stream Codec Selector
         - Tap Tap
         - Text Replace
+        - Timezones
         - Tone Indicators
         - Translate
         - Typing Avatars

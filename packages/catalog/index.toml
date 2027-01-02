@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.104.0"
 published = "0.104.0"
-sequence = 278
+sequence = 279
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -3982,6 +3982,33 @@ permissions = [
 base = "plugins/astral.permissions-viewer/"
 added = 1798858619
 updated = 1798858619
+
+[[plugins.authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
+
+[[plugins]]
+id = "astral.timezones"
+name = "Timezones"
+version = "0.0.1"
+min_api_version = "0.44.0"
+description = "Shows people's local time in their profile and beside their name in messages."
+icon = "GlobeEarthIcon"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"network",
+	"secrets",
+	"storage",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.message_actions",
+	"ui.toasts",
+	"ui.web_auth",
+]
+base = "plugins/astral.timezones/"
+added = 1798840658
+updated = 1798840658
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
