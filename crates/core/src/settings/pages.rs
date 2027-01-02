@@ -4581,6 +4581,10 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
         return Some("marketplace".into());
     }
 
+    if key == super::local_addons_page::ROUTE {
+        return Some(super::local_addons_page::ROUTE.into());
+    }
+
     if key == NOTIFICATION_LOG_ROUTE {
         return Some(NOTIFICATION_LOG_ROUTE.into());
     }

@@ -7,6 +7,12 @@ settings:text("keywords", t("HIDDEN_KEYWORDS"), "", { max_length = 8192, subtitl
 settings:switch("replies", t("HIDE_REPLIES"), true, t("HIDE_REPLIES_SUBTITLE"))
 settings:switch("blocked", t("HIDE_BLOCKED"), true, t("HIDE_BLOCKED_SUBTITLE"))
 
+local unhoisted = astral.settings.section(t("UNHOISTED"))
+unhoisted:switch("unhoistedMessages", t("UNHOISTED_MESSAGES"), false, t("UNHOISTED_MESSAGES_SUBTITLE"))
+unhoisted:switch("unhoistedMembers", t("UNHOISTED_MEMBERS"), false, t("UNHOISTED_MEMBERS_SUBTITLE"))
+
+local MEMBER_ROW = "channel.details.member:"
+
 local cached_users
 local cached_keywords
 local hidden_users = {}
@@ -54,6 +60,37 @@ local fn hidden_user(id)
 	return hidden_users[id] == true or (astral.settings.values.blocked and astral.discord.relationship(id) == "blocked")
 end
 
+local fn has_hoisted_role(guild)
+	for _, role in pairs(guild.roles) do
+		if role.hoist then
+			return true
+		end
+	end
+	return false
+end
+
+local fn is_unhoisted(guild_id, user_id, known_roles)
+	if not guild_id or not user_id or user_id == astral.discord.me() then
+		return false
+	end
+	local guild = astral.discord.guild(guild_id)
+	local roles = known_roles or astral.discord.member(guild_id, user_id)?.roles
+	if not guild or not roles or astral.discord.user(user_id)?.bot then
+		return false
+	end
+	for _, id in ipairs(roles) do
+		if guild.roles[id]?.hoist then
+			return false
+		end
+	end
+	return has_hoisted_role(guild)
+end
+
+local fn hides_unhoisted(channel_id, user_id, known_roles)
+	return astral.settings.values.unhoistedMessages == true
+		and is_unhoisted(channel_id and astral.discord.channel_guild(channel_id), user_id, known_roles)
+end
+
 local fn hides_content(content)
 	local normalized = astral.i18n.fold(content)
 	for _, keyword in ipairs(keywords) do
@@ -83,6 +120,9 @@ local fn hides_loaded(node)
 	if hidden_user(author) or (message?.content and hides_content(message.content)) then
 		return true
 	end
+	if not message?.author?.bot and hides_unhoisted(node.channel_id, author) then
+		return true
+	end
 	return astral.settings.values.replies and hidden_user(referenced_author(message)) or false
 end
 
@@ -91,6 +131,11 @@ astral.ui.patch("message-row", fn(node)
 		return { hidden = true }
 	end
 	return nil
+end)
+
+astral.ui.patch({ id = MEMBER_ROW }, fn(node)
+	local guild_id = node.channel_id and astral.discord.channel_guild(node.channel_id)
+	return astral.settings.values.unhoistedMembers and is_unhoisted(guild_id, node.key) and { hidden = true } or nil
 end)
 
 astral.events.on(astral.Event.MessageFilter, fn(message)
@@ -117,6 +162,10 @@ end
 
 astral.messages.hook({
 	receive = fn(message, context)
+		local author = type(message.author) == "table" and message.author or {}
+		if not author.bot and not message.webhook_id and hides_unhoisted(message.channel_id, author.id, message.member?.roles) then
+			return false
+		end
 		if not context.history then
 			return nil
 		end
@@ -127,6 +176,14 @@ astral.messages.hook({
 		return nil
 	end,
 })
+
+astral.events.on(astral.Event.Gateway, fn(event)
+	local user = event.data?.user?.id
+	if user and (astral.settings.values.unhoistedMessages or astral.settings.values.unhoistedMembers) then
+		astral.time.after(0, || -> astral.ui.refresh({ user = user }))
+	end
+	return nil
+end, { astral.DispatchType.GuildMemberUpdate })
 
 astral.events.on(astral.Event.Gateway, fn()
 	astral.time.after(0, astral.ui.refresh)

@@ -66,13 +66,14 @@ const MEMBER_FIELDS: [&str; 6] = [
     "flags",
 ];
 
-const USER_FIELDS: [&str; 6] = [
+const USER_FIELDS: [&str; 7] = [
     "avatar",
     "username",
     "global_name",
     "avatar_decoration_data",
     "primary_guild",
     "premium_type",
+    "bot",
 ];
 
 fn request_miss_retry() {
@@ -227,6 +228,10 @@ fn user_from(user_id: &str, record: &Value) -> Value {
 
     if let Some(premium) = record.get("premium_type").filter(|value| value.is_u64()) {
         found.insert("premium_type".into(), premium.clone());
+    }
+
+    if matches!(record.get("bot"), Some(bot) if bot == &json!(true) || bot == &json!(1)) {
+        found.insert("bot".into(), json!(true));
     }
 
     Value::Object(found)

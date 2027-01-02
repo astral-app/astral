@@ -41,8 +41,8 @@ astral = {
 		me = || -> "1",
 		user = |id| -> id == "2" and { username = "mario64", global_name = "Mario K" } or { username = "other" },
 		nickname = || -> nil,
-		channel_guild = |id| -> id == "7" and nil or "5",
-		message = |channel, id| -> id == "50" and { content = "golf?", author = { id = "3" } } or { content = "hello", author = { id = "2" } },
+		channel_guild = |id| -> id != "7" and "5" or nil,
+		message = |_channel, id| -> id == "50" and { content = "golf?", author = { id = "3" } } or { content = "hello", author = { id = "2" } },
 	},
 	events = {
 		on = fn(event, func)
@@ -64,7 +64,7 @@ astral = {
 		message_action = fn(label, func)
 			button = { label = label, press = func }
 		end,
-		patch = fn(target, func)
+		patch = fn(_target, func)
 			patch = func
 		end,
 	},
@@ -80,6 +80,9 @@ astral = {
 }
 
 dofile(arg[1])
+assert(names() == "dismiss", names())
+assert(timers[1].delay > 0, "the greeting waits for a screen")
+timers[1].run()
 assert(names() == "dismiss speak", names())
 assert(calls[2][2] == "Good morning")
 
@@ -113,17 +116,18 @@ button.press({ channel_id = "8", message_id = "51" })
 assert(button.label == "Copy" and calls[1][2] == "Mario K: hello")
 
 calls = {}
-timers[1].run()
-assert(#calls == 7 and calls[1][4].delay == 3600 and calls[1][4].id == "g-0" and calls[7][4].id == "g-6")
-assert(timers[2].delay == 3600000)
-calls = {}
 timers[2].run()
-assert(names() == "chime" and #timers == 3)
+assert(#calls == 7 and calls[1][4].delay == 3600 and calls[1][4].id == "g-0" and calls[7][4].id == "g-6")
+assert(timers[3].delay == 3600000)
+calls = {}
+timers[3].run()
+assert(names() == "chime" and #timers == 4)
 
 calls = {}
 events.foreground()
 assert(#calls == 0, "opening again at once stays quiet")
 now += 600000
 events.foreground()
+timers[5].run()
 assert(names() == "speak")
 print("local addons ok")

@@ -1,0 +1,182 @@
+[sort]
+rules = '''
+Sort a wish about a chat app by what starts it:
+- incoming: a message from someone else arrives
+- outgoing: the user writes a message
+- button: the user taps a button on a message
+- app_opens: the user opens the app
+- every_day: a time of the day comes
+- looks: nothing starts it, a part of the app just looks different or is gone
+Examples:
+beep when Ana writes -> incoming
+let me know if anyone mentions football in #sports -> incoming
+hide messages about football -> incoming
+mute Ana in the games channel -> incoming
+hide messages from Ben in memes -> incoming
+answer everyone that I am away -> incoming
+end my messages with a star -> outgoing
+write omw as on my way -> outgoing
+remind me at noon to stretch -> every_day
+send hello to Ana every morning -> every_day
+greet me when I open the app -> app_opens
+make the timestamps red -> looks
+hide the camera button -> looks
+get rid of the call button -> looks'''
+
+[sort.schema]
+type = "object"
+required = ["kind"]
+
+[sort.schema.properties.kind]
+type = "string"
+enum = ["incoming", "outgoing", "button", "app_opens", "every_day", "looks"]
+
+[incoming]
+rules = '''
+Fill in which messages a wish is about and what happens when one arrives. Copy names and words from the wish exactly. Most wishes name no words, and then words is an empty list. Use direct_messages only for DMs or private messages, mentions_me only for pings or mentions of the user.
+Examples:
+beep when Ana writes -> {"person": "Ana", "channel": "", "words": [], "place": "anywhere", "actions": ["chime"]}
+buzz and notify me whenever Ben messages me -> {"person": "Ben", "channel": "", "words": [], "place": "anywhere", "actions": ["vibrate", "notify"]}
+hide messages in #off-topic about football or golf -> {"person": "", "channel": "off-topic", "words": ["football", "golf"], "place": "anywhere", "actions": ["hide"]}
+make a sound for every dm -> {"person": "", "channel": "", "words": [], "place": "direct_messages", "actions": ["chime"]}
+mute Cem in the games channel -> {"person": "Cem", "channel": "games", "words": [], "place": "anywhere", "actions": ["hide"]}
+read my DMs to me -> {"person": "", "channel": "", "words": [], "place": "direct_messages", "actions": ["read_aloud"]}
+answer everyone that I am away -> {"person": "", "channel": "", "words": [], "place": "anywhere", "actions": ["reply"]}
+translate what Cem writes -> {"person": "Cem", "channel": "", "words": [], "place": "anywhere", "actions": ["translate"]}
+show a banner when I am mentioned -> {"person": "", "channel": "", "words": [], "place": "mentions_me", "actions": ["banner"]}
+let me know if someone says party -> {"person": "", "channel": "", "words": ["party"], "place": "anywhere", "actions": ["notify"]}'''
+
+[incoming.schema]
+type = "object"
+required = ["person", "channel", "words", "place", "actions"]
+
+[incoming.schema.properties.person]
+type = "string"
+description = "the person who writes, empty when the wish names nobody"
+
+[incoming.schema.properties.channel]
+type = "string"
+description = "the name of the channel, empty when the wish names none"
+
+[incoming.schema.properties.words]
+type = "array"
+minItems = 0
+maxItems = 6
+description = "words the message must contain"
+
+[incoming.schema.properties.words.items]
+type = "string"
+
+[incoming.schema.properties.place]
+type = "string"
+enum = ["anywhere", "direct_messages", "servers", "mentions_me"]
+
+[incoming.schema.properties.actions]
+type = "array"
+minItems = 1
+maxItems = 3
+
+[incoming.schema.properties.actions.items]
+type = "string"
+enum = ["notify", "banner", "vibrate", "chime", "read_aloud", "hide", "reply", "delete", "translate", "other"]
+
+[outgoing]
+rules = '''
+Fill in how the user's own messages change. Copy words from the wish exactly and write an emoji when the wish describes one.
+Examples:
+end my messages with a star -> {"change": "add_after", "find": "", "text": "⭐"}
+change hte to the -> {"change": "replace", "find": "hte", "text": "the"}
+I keep writing wierd instead of weird -> {"change": "replace", "find": "wierd", "text": "weird"}
+write omw as on my way -> {"change": "replace", "find": "omw", "text": "on my way"}
+start with >> -> {"change": "add_before", "find": "", "text": ">>"}
+I want to yell -> {"change": "uppercase", "find": "", "text": ""}'''
+
+[outgoing.schema]
+type = "object"
+required = ["change", "find", "text"]
+
+[outgoing.schema.properties.change]
+type = "string"
+enum = ["replace", "add_before", "add_after", "uppercase", "lowercase"]
+
+[outgoing.schema.properties.find]
+type = "string"
+description = "only for replace: the words to look for"
+
+[outgoing.schema.properties.text]
+type = "string"
+description = "the new words or what is added"
+
+[button]
+rules = '''
+Fill in a button for messages. In text, {message} stands for what the message says, {name} for who wrote it and {channel} for where.
+Examples:
+a button that reads a message to me -> {"action": "read_aloud", "text": "{message}", "label": "Read aloud"}
+copy who wrote it -> {"action": "copy", "text": "{name}", "label": "Copy name"}
+copy the message with the name in front -> {"action": "copy", "text": "{name}: {message}", "label": "Copy with name"}'''
+
+[button.schema]
+type = "object"
+required = ["action", "text", "label"]
+
+[button.schema.properties.action]
+type = "string"
+enum = ["copy", "read_aloud"]
+
+[button.schema.properties.text]
+type = "string"
+
+[button.schema.properties.label]
+type = "string"
+description = "one to three words for the button"
+
+[every_day]
+rules = '''
+Fill in a daily event. Write text in the language of the wish, short, as the user would want to read it.
+Examples:
+remind me at noon to stretch -> {"time": "12:00", "actions": ["notify"], "text": "Time to stretch"}
+send hello to Ana every morning at 8 -> {"time": "08:00", "actions": ["send_message"], "text": "Hello"}
+buzz at half past 6 in the evening -> {"time": "18:30", "actions": ["vibrate"], "text": ""}'''
+
+[every_day.schema]
+type = "object"
+required = ["time", "actions", "text"]
+
+[every_day.schema.properties.time]
+type = "string"
+description = "HH:MM, 24 hours"
+
+[every_day.schema.properties.actions]
+type = "array"
+minItems = 1
+maxItems = 3
+
+[every_day.schema.properties.actions.items]
+type = "string"
+enum = ["notify", "banner", "vibrate", "chime", "read_aloud", "send_message", "other"]
+
+[every_day.schema.properties.text]
+type = "string"
+
+[app_opens]
+rules = '''
+Fill in what happens when the app is opened. Write text in the language of the wish.
+Examples:
+greet me with hello -> {"actions": ["banner"], "text": "Hello"}
+say hi out loud -> {"actions": ["read_aloud"], "text": "Hi"}'''
+
+[app_opens.schema]
+type = "object"
+required = ["actions", "text"]
+
+[app_opens.schema.properties.actions]
+type = "array"
+minItems = 1
+maxItems = 3
+
+[app_opens.schema.properties.actions.items]
+type = "string"
+enum = ["banner", "vibrate", "chime", "read_aloud"]
+
+[app_opens.schema.properties.text]
+type = "string"

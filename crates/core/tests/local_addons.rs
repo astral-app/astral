@@ -171,3 +171,11 @@ fn the_model_is_asked_only_for_what_an_addon_can_be() {
         );
     }
 }
+
+#[test]
+fn the_row_on_astrals_page_opens_them() {
+    let destination =
+        astral_core::settings::pages::action("general", "local-addons", std::sync::Arc::new(|| {}));
+
+    assert_eq!(destination.as_deref(), Some("local-addons"));
+}

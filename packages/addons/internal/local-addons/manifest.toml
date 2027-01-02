@@ -7,6 +7,7 @@ main = "main.lua"
 permissions = [
 	"internal",
 	"audio",
+	"discord.guilds",
 	"discord.messages",
 	"discord.messages.content",
 	"discord.messages.send",
@@ -20,6 +21,7 @@ permissions = [
 	"ui.haptics",
 	"ui.message_actions",
 	"ui.notifications",
+	"ui.patch",
 	"ui.toasts",
 ]
 

@@ -21,6 +21,7 @@ extend-exclude = [
 	"apps/web/tests/studio/keyboard-layout.test.ts",
 	"crates/core/tests/search_rank.rs",
 	"crates/studio/src/keyboard.rs",
+	"crates/core/src/app/local_addon_prompts.toml",
 ]
 
 [default]
