@@ -44,6 +44,8 @@ export type Addon = {
 	releases: Release[];
 	permissions: { key: string; text: string }[];
 	settings: { type: string; title: string; subtitle?: string }[];
+	/** The addons a bundle holds, as `kind.id`. */
+	includes?: string[];
 	/** The kinds of addon a bundle holds. */
 	parts?: Exclude<AddonKind, 'plugin' | 'bundle'>[];
 	theme?: {

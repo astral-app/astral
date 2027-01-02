@@ -773,6 +773,7 @@ fn addon(kind: &str, section: &str, entry: &Value, permission_strings: &Value) -
         "version": entry["version"],
         "minApi": min_api,
         "authors": authors(entry, &manifest),
+        "includes": entry.get("includes"),
         "icon": if kind == "plugin" { plugin_icon(entry, &path) } else { Value::Null },
         "platforms": if ios_only { json!(["iOS"]) } else { json!(["iOS", "Android"]) },
         "size": shipped_size(&path),
